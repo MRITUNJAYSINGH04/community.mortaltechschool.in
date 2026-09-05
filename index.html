@@ -1546,8 +1546,8 @@
         const landingView = document.getElementById('landing-view');
         const detailsView = document.getElementById('course-details-view');
 
-        // ================= RAZORPAY CONFIGURATION =================
-        const RAZORPAY_KEY_ID = "rzp_test_TYQgXfD1Q9uPDn"; // Configured Test Key
+        // ================= RAZORPAY LIVE CONFIGURATION =================
+        const RAZORPAY_KEY_ID = "rzp_live_TYTD6mVLSZ79Li"; // Configured Live Key
 
         function getActivePricing(item) {
             const tier = userLocationState.tier;
@@ -1639,7 +1639,7 @@
                 testSection.classList.add('hidden');
             }
 
-            // Render Cross-Selling Recommendations Inside Payment View
+            // Render Cross-Selling Recommendations Inside Details View
             const recGrid = document.getElementById('detailRecommendationsGrid');
             const otherKeys = Object.keys(itemsDatabase).filter(k => k !== itemKey).slice(0, 3);
             recGrid.innerHTML = otherKeys.map(k => {
