@@ -1235,6 +1235,7 @@
                     low_income: { price: 7.99, strike: 29.99, discount: '73% OFF', currency: 'USD', symbol: '$' }
                 },
                 domesticUrl: 'https://superprofile.bio/course/Bootcamp',
+                internationalUrl: 'https://buy.stripe.com/YOUR_INTERNATIONAL_BOOTCAMP_LINK',
                 learningPoints: [
                     'Beginner to Advanced Learning: Start from the basics and progress step by step.',
                     'Practical Skills: Learn through real-world tools, techniques, and hands-on concepts.',
@@ -1727,7 +1728,9 @@
             
             // Razorpay takes subunits: 449 INR -> 44900 paise, 19.99 USD -> 1999 cents
             const amountInSubunits = Math.round(pInfo.price * 100);
-            const redirectCourseUrl = item.domesticUrl; // Superprofile access page
+            const redirectCourseUrl = userLocationState.tier === 'domestic'
+                ? item.domesticUrl
+                : (item.internationalUrl || item.domesticUrl);
 
             const options = {
                 key: RAZORPAY_KEY_ID,
@@ -1830,34 +1833,58 @@
         window.addEventListener('hashchange', handleHashRoute);
         handleHashRoute();
 
-        // ================= 7. MULTI-ENDPOINT IP GEOLOCATION & TIMEZONE RESILIENCE =================
+        // ================= 7. HOSTED-SAFE IP GEOLOCATION & CURRENCY =================
+        async function fetchLocationJson(url, timeoutMs = 4500) {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json' },
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                if (!response.ok) throw new Error(`Location request failed: ${response.status}`);
+                return await response.json();
+            } finally {
+                clearTimeout(timeout);
+            }
+        }
+
         async function detectUserLocation() {
             let detectedCountry = null;
             let detectedCountryName = null;
 
-            // Strategy A: Primary endpoint (ipwho.is - CORS friendly, no key needed)
             try {
-                const res = await fetch('https://ipwho.is/');
-                const data = await res.json();
-                if (data && data.success !== false) {
-                    detectedCountry = data.country_code;
-                    detectedCountryName = data.country;
+                const cached = JSON.parse(localStorage.getItem('mts-location') || 'null');
+                if (cached && cached.countryCode && Date.now() - cached.timestamp < 86400000) {
+                    userLocationState.countryCode = String(cached.countryCode).trim().toUpperCase();
+                    userLocationState.countryName = cached.countryName || 'Global';
+                    applyDetectedCurrency();
                 }
-            } catch (e) {
-                // Ignore and fall through to Strategy B
+            } catch (error) {
+                // Ignore malformed or unavailable browser storage.
             }
 
-            // Strategy B: Fallback endpoint (ipapi.co)
+            // ipapi.co is the primary provider required by the checkout rules.
+            try {
+                const data = await fetchLocationJson('https://ipapi.co/json/');
+                detectedCountry = data && data.country_code;
+                detectedCountryName = data && (data.country_name || data.country);
+            } catch (error) {
+                // Hosted environments can block or rate-limit one public geo API.
+            }
+
+            // Fallback provider for hosted browsers where ipapi.co is unavailable.
             if (!detectedCountry) {
                 try {
-                    const res = await fetch('https://ipapi.co/json/');
-                    const data = await res.json();
-                    if (data && data.country_code) {
+                    const data = await fetchLocationJson('https://ipwho.is/');
+                    if (data && data.success !== false) {
                         detectedCountry = data.country_code;
-                        detectedCountryName = data.country_name;
+                        detectedCountryName = data.country;
                     }
-                } catch (e) {
-                    // Ignore and fall through to Strategy C
+                } catch (error) {
+                    // Continue to the local timezone fallback.
                 }
             }
 
@@ -1880,9 +1907,23 @@
             }
 
             // Set State based on detected region
-            userLocationState.countryCode = detectedCountry || 'IN';
+            userLocationState.countryCode = String(detectedCountry || 'IN').trim().toUpperCase();
             userLocationState.countryName = detectedCountryName || 'Global';
 
+            try {
+                localStorage.setItem('mts-location', JSON.stringify({
+                    countryCode: userLocationState.countryCode,
+                    countryName: userLocationState.countryName,
+                    timestamp: Date.now()
+                }));
+            } catch (error) {
+                // Storage may be disabled by privacy settings.
+            }
+
+            applyDetectedCurrency();
+        }
+
+        function applyDetectedCurrency() {
             if (userLocationState.countryCode === 'IN') {
                 userLocationState.tier = 'domestic';
                 userLocationState.currency = 'INR';
