@@ -1,0 +1,89 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type FormEvent } from "react";
+import type { Product } from "@/lib/catalog";
+import { send, type Reply } from "@/lib/send";
+import { Dialog } from "../dialog";
+import { Cover } from "../ui";
+import { Arrows } from "./fields";
+
+type Row = Product & { published: boolean };
+
+function status(p: Row): { text: string; warn?: boolean } {
+  if (p.kind === "bundle") return p.ready ? { text: `${p.includes.length} products` } : { text: p.includes.length ? "Something inside it isn't ready" : "Empty", warn: true };
+  if (p.kind === "toolkit") return p.files ? { text: `${p.files} ${p.files === 1 ? "file" : "files"}` } : { text: "No files yet, so it can't be sold", warn: true };
+  if (!p.lessonsReady) return { text: "No videos yet, so it can't be sold", warn: true };
+  return { text: `${p.lessonsReady} of ${p.lessons} lessons have a video`, warn: p.lessonsReady < p.lessons };
+}
+
+export function ProductList({ products }: { products: Row[] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  async function act(work: Promise<Reply<unknown>>) {
+    setBusy(true);
+    setError("");
+    const reply = await work;
+    if (!reply.ok) setError(reply.message);
+    router.refresh();
+    setBusy(false);
+  }
+
+  function move(index: number, to: number) {
+    const ids = products.map((p) => p.id);
+    ids.splice(to, 0, ...ids.splice(index, 1));
+    void act(send("/api/admin/products/reorder", { ids }));
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const reply = await send<{ id: string }>("/api/admin/products", { kind: form.get("kind"), title: form.get("title") });
+    if (reply.ok) router.push(`/admin/products/${reply.data.id}`);
+    else { setError(reply.message); dialog.current?.close(); }
+  }
+
+  return (
+    <section>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h1 className="text-[1.7rem]">Products</h1><button type="button" className="btn btn-main" onClick={() => dialog.current?.showModal()}>New product</button></div>
+      {error && <p role="alert" className="mb-4 border-l-2 border-warn pl-3">{error}</p>}
+      {products.length === 0 && <p className="panel px-6 py-10 text-center text-muted">No products yet.</p>}
+      <ul className="grid gap-3">
+        {products.map((p, i) => {
+          const s = status(p);
+          return (
+            <li key={p.id} className="panel flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:p-3 sm:pr-4 transition-colors hover:border-edge">
+              <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className="max-w-28 rounded-md border border-line max-sm:hidden" />
+              <span className="min-w-0 flex-1 basis-64">
+                <Link href={`/admin/products/${p.id}`} className="font-display font-bold hover:underline">{p.title}</Link>
+                <span className="mt-0.5 block text-sm text-muted">{p.kind[0]!.toUpperCase() + p.kind.slice(1)}, <span className="font-mono">₹{p.price.INR} / ${p.price.USD}</span></span>
+                <span className={`block text-sm ${s.warn ? "text-warn" : "text-low"}`}>{s.text}</span>
+              </span>
+              <span className={`text-sm font-semibold ${p.published ? "text-ok" : "text-low"}`}>{p.published ? "Published" : "Hidden"}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <Arrows name={p.title} index={i} count={products.length} disabled={busy} onMove={(to) => move(i, to)} />
+                <Link href={`/admin/products/${p.id}`} className="btn btn-small">Edit<span className="sr-only"> {p.title}</span></Link>
+                <button type="button" disabled={busy} className="btn btn-small sm:w-24" onClick={() => act(send(`/api/admin/products/${p.id}`, { published: !p.published }, "PATCH"))}>{p.published ? "Hide" : "Publish"}<span className="sr-only"> {p.title}</span></button>
+                <button type="button" disabled={busy} className="btn btn-small text-muted" onClick={() => confirm(`Delete "${p.title}" and its lessons? This can't be undone.`) && act(send(`/api/admin/products/${p.id}`, undefined, "DELETE"))}>Delete<span className="sr-only"> {p.title}</span></button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <Dialog ref={dialog} title="New product">
+        <form onSubmit={create} className="grid gap-4">
+          <label><span className="label">Title</span><input name="title" required minLength={2} maxLength={200} className="field" /></label>
+          <label><span className="label">Type</span>
+            <select name="kind" className="field"><option value="course">Course</option><option value="toolkit">Toolkit</option><option value="bundle">Bundle of products</option></select>
+          </label>
+          <button className="btn btn-main">Create</button>
+          <p className="text-sm text-muted">It stays hidden until you publish it.</p>
+        </form>
+      </Dialog>
+    </section>
+  );
+}

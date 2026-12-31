@@ -1,0 +1,59 @@
+import "server-only";
+import { unstable_cache } from "next/cache";
+import { cookies, headers } from "next/headers";
+import type { Product } from "./catalog.ts";
+import { FALLBACK_RATES, isCurrency, regionFor, type Rates, type Region } from "./pricing.ts";
+import { paymentsReady } from "./razorpay.ts";
+import { PRODUCTS } from "./seed.ts";
+import { listProducts } from "./store.ts";
+
+/** Vercel overwrites its own header, so it cannot be faked there. The cookie is only used where no host tells us the country. */
+export async function getRegion(): Promise<Region> {
+  const [head, jar] = await Promise.all([headers(), cookies()]);
+  return regionFor(head.get("x-vercel-ip-country") ?? head.get("cf-ipcountry") ?? jar.get("mts_country")?.value);
+}
+
+export async function getChosenCurrency(): Promise<string | null> {
+  const chosen = (await cookies()).get("mts_currency")?.value;
+  return isCurrency(chosen) ? chosen : null;
+}
+
+/** Live rates, kept for 12 hours. A rate that is missing or far from what we expect is replaced by our own. */
+export async function getRates(): Promise<Rates> {
+  try {
+    const reply = await fetch("https://open.er-api.com/v6/latest/USD", { next: { revalidate: 43_200 }, signal: AbortSignal.timeout(2500) });
+    const live = ((await reply.json()) as { rates?: Record<string, unknown> }).rates ?? {};
+    return Object.fromEntries(
+      Object.entries(FALLBACK_RATES).map(([code, usual]) => {
+        const rate = live[code];
+        return [code, typeof rate === "number" && rate > usual / 2 && rate < usual * 2 ? rate : usual];
+      }),
+    );
+  } catch {
+    return FALLBACK_RATES;
+  }
+}
+
+/** The original catalogue, shown only while the database can't be reached. Nothing in it is marked ready, so nothing is on sale. */
+const SAMPLE: Product[] = PRODUCTS.map((p) => ({
+  ...p,
+  id: p.slug, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, ready: false,
+  modules: p.modules.map((m, i) => ({ title: m.title, handsOn: p.handsOn?.includes(i) ?? false, lessons: m.lessons.map((title) => ({ id: "", title, seconds: null, ready: false, preview: false })) })),
+  lessons: p.modules.reduce((n, m) => n + m.lessons.length, 0),
+}));
+
+/** The public catalogue. Cached so that visitors do not keep the free database awake; saving in the admin panel clears it. */
+export const CATALOG_TAG = "catalog";
+const cached = unstable_cache(listProducts, ["catalog-v2"], { tags: [CATALOG_TAG], revalidate: 3600 });
+
+export async function getCatalog(): Promise<Product[]> {
+  try {
+    return await cached();
+  } catch (error) {
+    console.error("The catalogue could not be loaded:", (error as Error).message);
+    return SAMPLE; // visitors can still read about the courses, but nothing can be bought
+  }
+}
+
+/** We only take money for something we can hand over. */
+export const canSell = (product: Product) => paymentsReady() && product.ready;

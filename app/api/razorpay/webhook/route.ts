@@ -1,0 +1,26 @@
+import { sendReceipt } from "@/lib/receipt";
+import { isSigned } from "@/lib/session";
+import { fulfil, getOrder, refund } from "@/lib/store";
+
+type Event = {
+  event: string;
+  payload?: { payment?: { entity?: { id: string; order_id: string; amount: number; currency: string; amount_refunded?: number } } };
+};
+
+/** Razorpay calls this even if the buyer closed the tab. An error reply makes Razorpay try again later. */
+export async function POST(request: Request) {
+  const raw = await request.text();
+  if (!isSigned(raw, request.headers.get("x-razorpay-signature"), process.env.RAZORPAY_WEBHOOK_SECRET)) return new Response("Bad signature", { status: 400 });
+  const { event, payload } = JSON.parse(raw) as Event;
+  const payment = payload?.payment?.entity;
+  if (!payment) return new Response("Ignored");
+
+  if (event === "order.paid" || event === "payment.captured") {
+    const order = await getOrder(payment.order_id);
+    if (!order || order.amount !== payment.amount || order.currency !== payment.currency) return new Response("Not one of our orders");
+    if (await fulfil(order.id, payment.id)) await sendReceipt(order, payment.id);
+  } else if (event === "refund.processed" && payment.amount_refunded === payment.amount) {
+    await refund(payment.id);
+  }
+  return new Response("OK");
+}

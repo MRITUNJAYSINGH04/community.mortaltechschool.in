@@ -1,0 +1,58 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { z } from "zod";
+import { ADMIN_COOKIE, isAdminToken, readStudentToken, STUDENT_COOKIE } from "./session.ts";
+
+export const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address."));
+
+/** An error whose message is safe to show the visitor. */
+export class Problem extends Error {
+  constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) {
+    super(message);
+  }
+}
+
+/** Stops other websites from using a visitor's cookies against our API. */
+function checkOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (request.method === "GET" || origin === null) return;
+  if (!URL.canParse(origin) || new URL(origin).host !== request.headers.get("host")) throw new Problem(403, "This request came from another site.");
+}
+
+/** Runs a handler and turns any failure into a clean JSON reply. Unexpected errors are logged, never shown. */
+export async function answer(request: Request, run: () => Promise<Response>): Promise<Response> {
+  try {
+    checkOrigin(request);
+    return await run();
+  } catch (error) {
+    if (error instanceof Problem) return Response.json({ message: error.message, ...error.extra }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    console.error(request.method, new URL(request.url).pathname, error);
+    return Response.json({ message: "Something went wrong on our side. Please try again." }, { status: 500 });
+  }
+}
+
+export async function read<T>(request: Request, shape: z.ZodType<T>): Promise<T> {
+  if (Number(request.headers.get("content-length")) > 1_000_000) throw new Problem(413, "That's too much data for one request.");
+  const result = shape.safeParse(await request.json().catch(() => null));
+  if (result.success) return result.data;
+  const issue = result.error.issues[0]!;
+  throw new Problem(400, issue.message, { field: issue.path.join(".") });
+}
+
+export async function requireAdmin() {
+  if (!(await isAdminToken((await cookies()).get(ADMIN_COOKIE)?.value))) throw new Problem(401, "Sign in to the admin panel again.");
+}
+
+export const getViewer = async () => readStudentToken((await cookies()).get(STUDENT_COOKIE)?.value);
+
+export async function requireViewer() {
+  const viewer = await getViewer();
+  if (!viewer) throw new Problem(401, "Sign in to open your courses.");
+  return viewer;
+}
+
+/** Vercel sets these headers itself, so a visitor cannot fake them there. */
+export const clientIp = (request: Request) =>
+  request.headers.get("x-vercel-forwarded-for") ?? request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+
+export const uuid = z.uuid("That item was not found.");

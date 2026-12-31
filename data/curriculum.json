@@ -1,0 +1,660 @@
+{
+ "bootcamp": [
+  {
+   "title": "Introduction & Cybersecurity Fundamentals",
+   "lessons": [
+    "The Truth About Living in a Technology-Based World",
+    "Why the World Needs You to Learn Cybersecurity",
+    "Why Cybersecurity Matters | Protect Your Digital World",
+    "What is Cybersecurity? | Complete Beginner Friendly Explanation",
+    "Cyber Security vs Information Security: What's the Difference?",
+    "Cybersecurity Domains Explained: Which One Is Right for You?",
+    "What Does a Cybersecurity Expert Actually Do? (Beginner Guide)",
+    "Why Cybersecurity Professionals Are Essential for Every Company",
+    "Top Cybersecurity Organizations You Should Know About",
+    "Cyber Security Stats That Will Shock You!",
+    "Computer Security Explained Simply",
+    "History of Cybercrime | From Early Hacking to Modern Cyber Attacks",
+    "The Fascinating History of Cybersecurity: From Viruses to AI Threats",
+    "The Rise of Cybercrime | The Digital Threat Growing Every Day",
+    "What Motivates People to Commit Cybercrime? | Inside the Hacker Mindset",
+    "What Is Hacking? White Hat vs Black Hat vs Grey Hat Hackers",
+    "Who Is an Ethical Hacker? The Real Heroes of Cybersecurity",
+    "Top Skills Every Ethical Hacker Must Learn",
+    "50 Cybersecurity Terms Every Beginner Must Know",
+    "Cybersecurity Threats & Types of Attacks Explained",
+    "Types of Cyber Attacks Explained | Know How Hackers Target Systems",
+    "These 8 Cyber Attacks Fool Millions Every Year",
+    "Identity Theft Explained: How to Protect Yourself Online",
+    "Tackling Cybercrime | How We Fight Digital Threats",
+    "Stop Hackers in Their Tracks: The Ultimate Cyber Defense Guide!",
+    "Networking Full Walkthrough",
+    "Basics of Network Terminology | Learn Networking Fundamentals Easily",
+    "Types of Network Attacks Explained | Complete Cyber Security Guide",
+    "Public WiFi Dangers Explained: Why Free Internet Isn't Really Free",
+    "VPN Explained in 3 Minutes: How It Protects Your Privacy",
+    "VPN & DNS Basics Everyone Should Know",
+    "What Is a Firewall? Your First Line of Defense Against Hackers!",
+    "Network Security Control Explained | Firewalls, IDS, Access Control & More",
+    "MITRE ATT&CK Framework Explained Like You're a Beginner",
+    "MITRE Shield Explained: Active Defense Made Easy"
+   ]
+  },
+  {
+   "title": "Lab Virtualization & Target Setup",
+   "lessons": [
+    "Virtual Machines Explained: Why Every Hacker Uses Them",
+    "How to Download & Install VirtualBox",
+    "How to Install VirtualBox on Windows (Easy Step-by-Step Guide)",
+    "How to Install Kali Linux on VirtualBox (Complete Guide)",
+    "Kali Linux Beginner Setup Guide + Essential Commands",
+    "Navigating Through the Linux System",
+    "Kali Linux for Absolute Beginners (Essential Terminal Commands)",
+    "Level Up Your Terminal Skills: Advanced Kali Linux Commands",
+    "Download and Install Metasploitable",
+    "Vulnerability Scanning | Configuring the Metasploitable",
+    "Setting Up a Vulnerable Target Machine for Practice (Metasploitable Guide)",
+    "How to Install OWASP BWA on VirtualBox (Step by Step)",
+    "Build Your Own Hacker Playground: Installing DVWA on Kali Linux!"
+   ]
+  },
+  {
+   "title": "Cryptography, Malware & Steganography",
+   "lessons": [
+    "Applied Cryptography, PKI, Malware Theory & Steganography",
+    "What is Cryptography? Explained Simply",
+    "How the Internet Keeps Your Secrets Safe: Cryptography 101",
+    "Cryptography Explained with Real Examples and Live Demo",
+    "Secret Codes of the Web: How Modern Ciphers Actually Work",
+    "Symmetric Encryption Explained: The Fastest Way to Hide Data",
+    "AES, DES & More: Real-World Examples of Symmetric Encryption",
+    "What is Asymmetric Encryption",
+    "The Genius Math That Secures the Entire Internet (Asymmetric Crypto)",
+    "Working of Asymmetric Algorithm",
+    "This Algorithm Protects Your Chats and Banking",
+    "How Two Strangers Can Share a Secret Code (Diffie-Hellman Explained)",
+    "What is Secure Sockets Layer Protocol",
+    "Who Actually Controls the Internet's Trust? (Certificate Authorities)",
+    "How Websites Hide Your Passwords (Even From Themselves!) | What is Hashing",
+    "Digital Signatures vs. Written Signatures: What's the Difference?",
+    "How the Internet Proves You Are YOU: Digital Signatures Explained",
+    "How Long Does It Take to Crack Your Password? (Brute Force Explained)",
+    "What is Malware? The Ultimate Beginner's Guide to Cyber Threats!",
+    "How Computer Viruses ACTUALLY Work (It's Not Like the Movies)",
+    "From Boot Sectors to Macros: The Different Types of Computer Viruses",
+    "The Digital Trojan Horse: How Hackers Sneak Into Your PC",
+    "Remote Access & Spyware: The Many Faces of Trojan Malware",
+    "Keyloggers Explained: How Hackers Steal Passwords Secretly",
+    "Zombie Computers: What is a Botnet and Are You Part of One?",
+    "DDoS Attacks Explained: How Hackers Crash Websites",
+    "How Hackers Crash Massive Websites! (DoS Attacks Explained)",
+    "Ransomware Explained: How Hackers Lock Your Files for Money",
+    "The Free Online Tools That Check for File Hacking & Malware",
+    "Hide Secret Data 010101 or Files Inside a Picture",
+    "How to Hide Secret Files Inside Images"
+   ]
+  },
+  {
+   "title": "Digital Investigation & OSINT",
+   "lessons": [
+    "What Is Information Gathering | Types of Information Gathering",
+    "What Is OSINT? The Secret Skill Used by Investigators & Hackers",
+    "OSINT Course Introduction: Start Your Intelligence Gathering Journey",
+    "Introduction to Sock Puppets for OSINT Investigations",
+    "Creating Sock Puppets for OSINT Investigations Explained",
+    "How to Access the Dark Web Safely Using Tor Browser",
+    "Dark Web Search Techniques Explained for Beginners",
+    "Search Engine Operators Every OSINT Researcher Must Know",
+    "Google Dorking Explained: The Hidden Side of Google Search",
+    "400+ OSINT Tools Hidden in ONE Site",
+    "OSINT Framework Explained",
+    "Find Public Information Like an Ethical Hacker",
+    "Username OSINT: Track Online Accounts Easily",
+    "Find Every Social Media Account with Just ONE Command!",
+    "SOCIAL MEDIA OSINT: Private Accounts",
+    "Instagram OSINT",
+    "Twitter OSINT: Find Hidden Information Like a Pro",
+    "Tinder OSINT: Find Info & Social Profiles Fast!",
+    "How to Discover Email Addresses Using OSINT (Part 1)",
+    "How to Discover Email Addresses Using OSINT (Part 2)",
+    "Find Any Company’s Emails Like a Pro: theHarvester & Hunter.io",
+    "Sublist3r Discover Subdomains Quickly",
+    "Website OSINT: How to Gather Information From Any Website Part 1",
+    "How Anyone Can Find Your IP Address! | Track Hackers & Locate Them",
+    "Art of Finding Any Picture's Location",
+    "Find the Exact Location of Any Photo + View Metadata",
+    "Spot Locations with Satellites: Satellite OSINT",
+    "This Tool Can Map People, Websites & Connections | Maltego",
+    "Information Gathering Using Maltego (Part 1)",
+    "Information Gathering Using Maltego (Part 2)",
+    "How to Take Effective OSINT Notes Like a Professional"
+   ]
+  },
+  {
+   "title": "Network & Vulnerability Scanning",
+   "lessons": [
+    "Top Ethical Hacking Techniques Used by Security Experts",
+    "Top Ethical Hacking Tools Every Beginner Should Know",
+    "Ethical Hacking Process Explained Step by Step",
+    "5 Stages of a Penetration Testing",
+    "Security Testing Explained",
+    "What Is a Vulnerability Assessment? Complete Beginner Guide",
+    "Why Vulnerability Assessments Are Critical for Cybersecurity",
+    "10 Steps of Vulnerability Assessment Explained Simply",
+    "Phases of Vulnerability Assessment",
+    "Should Every Security Vulnerability Be Fixed? The Answer May Surprise You",
+    "See Who’s Connected to Your Network | Netdiscover",
+    "Discover Connected Devices with Netdiscover",
+    "Basic Overview of Network Scanning",
+    "Network Scanning Concepts Explained",
+    "Using Nmap for Network Scanning",
+    "This Tool Reveals Open Ports & Services | Zenmap",
+    "Using Nmap for Enumeration",
+    "Using SuperScan for Enumeration",
+    "Enumeration Using Hyena",
+    "How Professionals Scan for Network Weaknesses (Nessus Tutorial)",
+    "Infection Monkey Explained | Breach and Attack Simulation"
+   ]
+  },
+  {
+   "title": "Web Application & OWASP Top 10",
+   "lessons": [
+    "The Biggest Security Flaws on the Internet Right Now (OWASP Top 10 Part 1)",
+    "Fixing the Web: Understanding the OWASP Top 10 Risks (Part 2)",
+    "The Ultimate Hacker Tool: Setting Up Burp Suite for Beginners!",
+    "Hack Websites LEGALLY!",
+    "WordPress Vulnerabilities | WPScan",
+    "RED HAWK | 14 in one Information Gathering & Vulnerability Scanning Tool",
+    "This Tool Reveals Hidden Website Information | RED HAWK",
+    "How Hackers Guess Passwords Automatically (BurpSuite Intruder Tutorial)",
+    "Cross-Site Scripting (XSS) Explained for Absolute Beginners!",
+    "How One Malicious Link Can Ruin Your Day (XSS Attacks Explained)",
+    "Website Hacking Explained Simply | Cross Site Scripting (XSS)",
+    "Ethical Hacking Lab: Basic Exploitation of XSS Vulnerabilities",
+    "Stealing Session Cookies: Intermediate XSS Exploitation",
+    "Bypassing Modern WAFs: Advanced XSS Exploitation Tricks",
+    "How Hackers Break Into Databases: SQL Injection (SQLi) Explained!",
+    "SQL Injection Explained: The Website Hack That Still Works",
+    "Error-Based, Blind, & Union: The Different Types of SQL Injection",
+    "Hands-on Hacking: How to Perform Manual SQL Injection Step-by-Step",
+    "Master SQL Injection: Hacking Websites (1 Hour Full Walkthrough)",
+    "Taking Control: How Basic Command Execution Vulnerabilities Work",
+    "Bypassing Filters: Intermediate Command Execution Hacks",
+    "Why Uploading a Simple Image Can Destroy a Server (File Upload Hacks)",
+    "Outsmarting the Server: Advanced File Upload Exploits",
+    "How Hackers Force You to Click: CSRF Attacks Explained Simply!"
+   ]
+  },
+  {
+   "title": "Social, Client & Cloud Exploitation",
+   "lessons": [
+    "Social Engineering Explained: How Hackers Manipulate People",
+    "The Art of the Con: How Hackers Manipulate Human Psychology",
+    "Advanced Trickery: How Cyber Criminals Bypass Firewalls Using People",
+    "Phishing Explained: The Online Scam That Tricks Millions",
+    "Phishing Attack Demo: See How Hackers Trick Victims Online",
+    "How Websites Are Copied for Phishing Attacks | HTTrack Demo",
+    "The Dangerous Tool Hackers Use to Control Your Browser (BeEF Project)",
+    "Watch a Hacker Steal Passwords in Real-Time! (BeEF Project Demo)",
+    "MetaSploit Attack Explained | Learn Ethical Hacking & Exploitation",
+    "Ethical Hacking in Cloud (2.5 Hour Full Walkthrough)"
+   ]
+  },
+  {
+   "title": "Android Pentesting Specialization",
+   "lessons": [
+    "Android Pentesting Roadmap Explained with Mind Map",
+    "Android Pentesting Mind Map: Everything You Need to Learn",
+    "Android Architecture Explained: The Complete Stack for Beginners",
+    "Android Components Explained",
+    "Android File System Explained: Where Apps Store Data",
+    "Android Data Storage Options Explained",
+    "APK Contents Explained: What's Inside an Android App?",
+    "How to Extract APK Files from Android Apps",
+    "Android App Signing & Verification Explained",
+    "OWASP Mobile Top Risks Explained for Beginners",
+    "Android Platform Tools Explained: Everything You Need to Start",
+    "ADB Explained: Android Debug Bridge for Beginners",
+    "How to Set Up Genymotion Android Emulator for Pentesting",
+    "How to Set Up Mobexler for Android Security Testing",
+    "Android Static Analysis Explained in 90 Seconds",
+    "Android Static Analysis Using MobSF | Complete Beginner Guide",
+    "Android Static Analysis Using BeVigil: Find Security Risks Fast",
+    "Automating Android Vulnerability Detection with Nuclei",
+    "Decompile Android Apps Using JADX GUI | Beginner Guide",
+    "Android Insecure Logging: How Logcat Can Leak Sensitive Data",
+    "Android Shared Preferences Vulnerability Explained",
+    "Android Pentesting with Drozer: Beginner Guide to Security Testing",
+    "How to Connect Burp Suite with Android Devices",
+    "Android SSL Pinning Bypass Explained Using APK-MITM",
+    "How to Set Up Frida & Objection for Android Pentesting",
+    "Android Root Detection Bypass Using Magisk Explained",
+    "Android Root Detection Bypass Using Frida Explained",
+    "Android SSL Pinning Bypass Using Objection"
+   ]
+  },
+  {
+   "title": "Professional Bug Bounty",
+   "lessons": [
+    "What Are Bug Bounty Programs? Get Paid to Find Bugs",
+    "Bug Bounty Explained in 3 Minutes",
+    "Bug Bounty Beginner Guide: Essential Terms You Must Know",
+    "Best Bug Bounty Platforms for Beginners in 2026",
+    "Android Pentesting Checklist: Complete Beginner Guide",
+    "My Android Bug Bounty Journey: Lessons, Mistakes & Tips"
+   ]
+  }
+ ],
+ "osint": [
+  {
+   "title": "Introduction",
+   "lessons": [
+    "Introduction",
+    "Important Disclaimer",
+    "What Is Information Gathering?"
+   ]
+  },
+  {
+   "title": "OSINT Overview",
+   "lessons": [
+    "What is OSINT"
+   ]
+  },
+  {
+   "title": "Note Keeping",
+   "lessons": [
+    "Taking Effective Notes"
+   ]
+  },
+  {
+   "title": "Sock Puppets",
+   "lessons": [
+    "Introduction to Sock Puppets",
+    "Creating Sock Puppets",
+    "Fake IDs & Profiles: How Fake People and IDs Are Built Online"
+   ]
+  },
+  {
+   "title": "Search Engine OSINT",
+   "lessons": [
+    "Search Engine Operators #1",
+    "Search Engine Operators #2",
+    "Search Engine Operators #3",
+    "Advanced Search Operators"
+   ]
+  },
+  {
+   "title": "Image OSINT",
+   "lessons": [
+    "Reverse Image Searching",
+    "Viewing EXIF Data",
+    "Find the Exact Location of Any Photo + View Metadata",
+    "Physical Location OSINT #1",
+    "Physical Location OSINT #2",
+    "Where in the World #1",
+    "Where in the World #2"
+   ]
+  },
+  {
+   "title": "Email OSINT",
+   "lessons": [
+    "Discovering Email Addresses #1",
+    "Discovering Email Addresses #2",
+    "Find Any Company’s Emails Like a Pro"
+   ]
+  },
+  {
+   "title": "Password OSINT",
+   "lessons": [
+    "Introduction",
+    "Hunting Breached Passwords Part 1",
+    "Hunting Breached Passwords Part 2"
+   ]
+  },
+  {
+   "title": "Username OSINT",
+   "lessons": [
+    "Username OSINT #1",
+    "Username OSINT #2",
+    "Art of Google Hacking",
+    "Discover subdomains quickly",
+    "Information Gathering"
+   ]
+  },
+  {
+   "title": "People OSINT",
+   "lessons": [
+    "Searching for People",
+    "Hunting Phone Numbers",
+    "Identify a location from a photo or video",
+    "Hacking with Google Dorking",
+    "Information Gathering"
+   ]
+  },
+  {
+   "title": "Social Media OSINT",
+   "lessons": [
+    "Twitter OSINT",
+    "Facebook OSINT",
+    "Instagram OSINT",
+    "Snapchat OSINT",
+    "Tinder/Bumble OSINT",
+    "Find Every Social Media Account with Just ONE Command!",
+    "Private Accounts"
+   ]
+  },
+  {
+   "title": "Website OSINT",
+   "lessons": [
+    "Website OSINT #1",
+    "Website OSINT #2"
+   ]
+  },
+  {
+   "title": "Satellite OSINT",
+   "lessons": [
+    "Spot Locations with Satellites",
+    "Art of Finding Any Picture's Location"
+   ]
+  },
+  {
+   "title": "Location Investigation",
+   "lessons": [
+    "Track Hackers & Locate Them"
+   ]
+  }
+ ],
+ "blackhat": [
+  {
+   "title": "Introduction",
+   "lessons": [
+    "Introduction",
+    "Why learn ethical hacking!"
+   ]
+  },
+  {
+   "title": "Basic Terms You Need to Know",
+   "lessons": [
+    "Basic terminology: White Hat, Black Hat & Grey Hat",
+    "Core Cyber Definitions & Security Terms"
+   ]
+  },
+  {
+   "title": "Hacking Environment",
+   "lessons": [
+    "Needed Software and Prerequisites",
+    "Installing VirtualBox on Windows 10",
+    "Kali Linux installation within a virtual environment",
+    "Install and configure Kali Linux"
+   ]
+  },
+  {
+   "title": "Linux Terminal",
+   "lessons": [
+    "Introduction to Kali Linux Terminal & Commands"
+   ]
+  },
+  {
+   "title": "Dark Web",
+   "lessons": [
+    "Learn to Install TOR on Kali Linux",
+    "Using Tor to Access The Hidden Wiki and Dark Web"
+   ]
+  },
+  {
+   "title": "Anonsurf",
+   "lessons": [
+    "Install Anonsurf and start using it!"
+   ]
+  },
+  {
+   "title": "Virtual Private Network",
+   "lessons": [
+    "Install and use VPN in Kali Linux"
+   ]
+  },
+  {
+   "title": "ProxyChains",
+   "lessons": [
+    "ProxyChains Configuration & Chaining"
+   ]
+  },
+  {
+   "title": "Macchanger",
+   "lessons": [
+    "Macchanger Setup",
+    "Change the Network Adapter MAC Address"
+   ]
+  },
+  {
+   "title": "Enable Monitor Mode",
+   "lessons": [
+    "Connecting a Wireless Network Adapter",
+    "Enable monitor Mode on your Network Adapter",
+    "How to enable Monitor Mode Manual Method"
+   ]
+  },
+  {
+   "title": "Footprinting",
+   "lessons": [
+    "Nmap Network Scanning Basics",
+    "Nmap Advanced Scanning & Scripts"
+   ]
+  },
+  {
+   "title": "Wifi Hacking",
+   "lessons": [
+    "WiFi Hacking Introduction",
+    "Attack WiFi with Fern Wifi Hacker",
+    "Word Lists - Bopscrk",
+    "Creating Wordlists - rockyou",
+    "Use Aircrack-ng for Cracking"
+   ]
+  },
+  {
+   "title": "Jam Wifi Signals",
+   "lessons": [
+    "DoS attack demonstration (Denial of Service attacks)"
+   ]
+  },
+  {
+   "title": "Increase your Anonymity",
+   "lessons": [
+    "Who Am I - Increase your Anonymity"
+   ]
+  },
+  {
+   "title": "RootKit",
+   "lessons": [
+    "RootKit - CHK ROOTKIT Checker"
+   ]
+  },
+  {
+   "title": "IOT",
+   "lessons": [
+    "What is Shodan.io and get connected to IoT"
+   ]
+  },
+  {
+   "title": "Beelogger & Attack on Win PC",
+   "lessons": [
+    "Keylogger - Use Beelogger and get Key Strokes",
+    "Key Logger - Beelogger Retried"
+   ]
+  },
+  {
+   "title": "Saint Spyware",
+   "lessons": [
+    "Saint Spyware Deployment & Analysis"
+   ]
+  },
+  {
+   "title": "Payload & Metasploit",
+   "lessons": [
+    "Metasploit Fundamentals",
+    "Use Metasploit Payload and Gain Access to Android devices",
+    "Use AndroRat and gain access to android device!",
+    "Access windows through curl",
+    "Msf Venom Gain Control"
+   ]
+  },
+  {
+   "title": "Pgp Encryption",
+   "lessons": [
+    "Encryption In Windows 10 PGP",
+    "Kali Linux - GNU Privacy Guard"
+   ]
+  },
+  {
+   "title": "Network Security",
+   "lessons": [
+    "Installing Wireshark and the Command Line Tool"
+   ]
+  },
+  {
+   "title": "How To Make Money",
+   "lessons": [
+    "Freelancing on UpWork & LinkedIn as a Security Expert"
+   ]
+  }
+ ],
+ "android": [
+  {
+   "title": "Lab Setup",
+   "lessons": [
+    "Installing Python and Android Studio",
+    "Setting up Decompilation Tools",
+    "Setting up the Insecure Bank App",
+    "Creating a Rooted Emulator"
+   ]
+  },
+  {
+   "title": "Information Gathering",
+   "lessons": [
+    "Setting up Burp Suite for Android",
+    "Analyzing Server Interaction with Burp Suite",
+    "Pulling Apk Files from Android Devices",
+    "Decompiling APKs with Apktool and Dex2Jar",
+    "Installing Drozer and Scanning Attack Surfaces"
+   ]
+  },
+  {
+   "title": "Apk Modification Exploit",
+   "lessons": [
+    "Modifying Resource Files to Gain Escalated Privileges",
+    "Modifying Smali Code to Bypass Root Detection"
+   ]
+  },
+  {
+   "title": "Insecure Authentication Exploits",
+   "lessons": [
+    "Login Backdoors",
+    "Exploiting Unprotected Activities"
+   ]
+  },
+  {
+   "title": "Insecure Storage Exploit",
+   "lessons": [
+    "Exploiting Poorly Implemented Cryptography",
+    "Analyzing SQLite Storage",
+    "Analyzing Logcat for Information Disclosures"
+   ]
+  },
+  {
+   "title": "Broadcast & Content Provider Exploit",
+   "lessons": [
+    "Exploiting Broadcast Receivers",
+    "Exploiting Content Providers"
+   ]
+  },
+  {
+   "title": "General Bug Bounty Tips",
+   "lessons": [
+    "CVSS Scoring and Report Tips"
+   ]
+  },
+  {
+   "title": "Bonus",
+   "lessons": [
+    "All Tools & Cheat Sheets Resource Links"
+   ]
+  }
+ ],
+ "osint900": [
+  {
+   "title": "Reconnaissance & Metadata Categories",
+   "lessons": [
+    "Audio – Analyze and trace sound data",
+    "Images – Reverse search, metadata extraction, and forensic analysis",
+    "Video – Metadata extraction, reverse search, and content verification",
+    "Recon – Footprinting and reconnaissance utilities",
+    "GEOINT – Geolocation, maps, and satellite imagery analysis",
+    "Search – Advanced search engines and indexing tools"
+   ]
+  },
+  {
+   "title": "People & Identity Intelligence",
+   "lessons": [
+    "People – Social footprint, identity research, and background checks",
+    "Phone – Number lookups, carrier data, and fraud detection",
+    "Email – Verification, breach checks, and metadata analysis",
+    "SOCMINT – Social media intelligence and sentiment analysis"
+   ]
+  },
+  {
+   "title": "Infrastructure, Dark Web & Threat Feeds",
+   "lessons": [
+    "Dark Web – Explore hidden networks and underground activity",
+    "Domain – WHOIS, DNS, and IP lookups for digital footprints",
+    "Network – IP tracing, packet analysis, and infrastructure mapping",
+    "Threat Intel – Cyber threat feeds, malware databases, and risk analysis",
+    "Breach – Discover leaked credentials and compromised data"
+   ]
+  },
+  {
+   "title": "Data Mining, Frameworks & Master Index",
+   "lessons": [
+    "Business – Corporate records, company insights, and market intelligence",
+    "Data Mining – Extract and process large datasets for insights",
+    "Framework – Structured OSINT workflows and investigative toolkits",
+    "AllTool Database – Master index with search and filter options"
+   ]
+  }
+ ],
+ "cyber400": [
+  {
+   "title": "Core Tool Categories Included",
+   "lessons": [
+    "OSINT and Investigation Tools (Usernames, images, domains, emails)",
+    "System Security Tools (Windows, Mac, and Linux vulnerability testers)",
+    "Mobile Security Tools (Android/iOS analysis, app testing)",
+    "Website and Web Application Tools (APIs, web flaw scanners)",
+    "Network and WiFi Tools (Traffic monitors, wireless security tools)",
+    "Cloud and Infrastructure Tools (Server and cloud service assessors)",
+    "Utilities and Supporting Tools (Encoders, decoders, daily scanners)"
+   ]
+  }
+ ],
+ "detective": [
+  {
+   "title": "Detective Kit Capabilities",
+   "lessons": [
+    "Advanced Location Analysis & High-Resolution Satellite Mapping",
+    "Username and Multi-Platform Digital Footprint Discovery",
+    "Public Background Intelligence (Email, Phone & Carrier Tracing)",
+    "Reverse Image Intelligence & Forensic Origin Trace"
+   ]
+  }
+ ],
+ "malware": [
+  {
+   "title": "Threat Intelligence & Analysis Categories",
+   "lessons": [
+    "Malware Repositories & Sample Aggregators (Safe Sandbox Environments)",
+    "RAT & Trojan Reverse-Engineering Documentation & Behavioral Analysis Platforms",
+    "Real-Time Cyber Threat Intelligence Feeds & CVE Trackers",
+    "Supporting Incident Response and Forensic Utilities"
+   ]
+  }
+ ]
+}

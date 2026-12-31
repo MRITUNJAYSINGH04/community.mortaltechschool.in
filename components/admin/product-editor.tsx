@@ -1,0 +1,143 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { LEVELS, TRACK_NAMES, type Level, type TrackId } from "@/lib/catalog";
+import { FALLBACK_RATES, format, priceIn } from "@/lib/pricing";
+import { send } from "@/lib/send";
+import type { EditorProduct } from "@/lib/store";
+import { Cover } from "../ui";
+import { Curriculum } from "./curriculum";
+import { Files, Lines, Money, Text } from "./fields";
+
+export type Change = (edit: (draft: EditorProduct) => void) => void;
+
+/** The server stores bare IDs. Show them as links again, because links are what you paste in. */
+function withLinks(product: EditorProduct): EditorProduct {
+  const files = (list: EditorProduct["files"]) => list.map((f) => ({ ...f, link: `https://drive.google.com/file/d/${f.link}/view` }));
+  return {
+    ...product, files: files(product.files),
+    modules: product.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, video: l.video && `https://youtu.be/${l.video}`, files: files(l.files) })) })),
+  };
+}
+
+export function ProductEditor({ initial, others }: { initial: EditorProduct; others: { id: string; title: string }[] }) {
+  const [product, setProduct] = useState(() => withLinks(initial));
+  const [live, setLive] = useState({ slug: initial.slug, published: initial.published });
+  const [tab, setTab] = useState("first");
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+
+  const change: Change = (edit) => {
+    setProduct((current) => {
+      const draft = structuredClone(current);
+      edit(draft);
+      return draft;
+    });
+    setDirty(true);
+    setMessage(null);
+  };
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  async function save() {
+    setBusy(true);
+    const { id, ...body } = product;
+    const reply = await send<EditorProduct>(`/api/admin/products/${id}`, body, "PUT");
+    setBusy(false);
+    if (!reply.ok) return setMessage({ text: reply.message, bad: true });
+    setProduct(withLinks(reply.data));
+    setLive({ slug: reply.data.slug, published: reply.data.published });
+    setDirty(false);
+    setMessage(null);
+  }
+
+  const isBundle = product.kind === "bundle";
+  const tabs = [["first", isBundle ? "Contents" : product.kind === "course" ? "Curriculum" : "What's inside"], ["details", "Details"], ["price", "Pricing"], ...(isBundle ? [] : [["files", "Downloads"]])] as [string, string][];
+  const usd = { INR: product.priceInr, USD: product.priceUsd, ppp: product.pricePpp };
+
+  return (
+    <>
+      <div className="sticky top-0 z-20 -mx-5 -mt-7 bg-canvas px-5 pt-7 max-lg:top-[7.25rem] lg:-mx-9 lg:px-9">
+        <p className="text-sm text-low"><Link href="/admin" className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>Products</Link> / {product.kind[0]!.toUpperCase() + product.kind.slice(1)}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <h1 className="min-w-0 flex-1 basis-72 text-[1.5rem] sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
+          <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
+          {live.published && <a href={`/courses/${live.slug}`} target="_blank" rel="noreferrer" className="btn btn-small">See as a visitor</a>}
+          <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-signal" checked={product.published} onChange={(e) => change((d) => { d.published = e.target.checked; })} />Published</label>
+          <button type="button" className="btn btn-small btn-main px-5" disabled={busy || !dirty} onClick={save}>Save</button>
+        </div>
+        {message && <p role="alert" className="mt-3 border-l-2 border-warn pl-3 text-sm">{message.text}</p>}
+        <div role="tablist" aria-label="Product" className="tabs mt-3">
+          {tabs.map(([id, name]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="editor" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}>{name}</button>)}
+        </div>
+      </div>
+
+      <div role="tabpanel" id="editor" aria-labelledby={`tab-${tab}`} className="pt-6">
+        {tab === "first" && (isBundle ? (
+          <ul className="panel max-w-2xl divide-y divide-line">
+            {others.map((o) => (
+              <li key={o.id}><label className="flex min-h-12 cursor-pointer items-center gap-3 px-5 py-2 hover:bg-raised"><input type="checkbox" className="size-4 accent-signal" checked={product.includes.includes(o.id)}
+                onChange={(e) => change((d) => { d.includes = e.target.checked ? [...d.includes, o.id] : d.includes.filter((id) => id !== o.id); })} />{o.title}</label></li>
+            ))}
+          </ul>
+        ) : <Curriculum product={product} change={change} />)}
+
+        {tab === "details" && (
+          <div className="grid max-w-4xl items-start gap-x-5 gap-y-5 sm:grid-cols-2">
+            <Text label="Title" value={product.title} onChange={(v) => change((d) => { d.title = v; })} />
+            <Text label="Web address" value={product.slug} onChange={(v) => change((d) => { d.slug = v; })} note={`/courses/${product.slug}. Changing it breaks links you have already shared.`} />
+            <label className="sm:col-span-2"><span className="label">Description</span><textarea rows={3} maxLength={600} className="field" value={product.summary} onChange={(e) => change((d) => { d.summary = e.target.value; })} /></label>
+            <label><span className="label">Type</span>
+              <select className="field" value={product.kind} onChange={(e) => change((d) => { d.kind = e.target.value as EditorProduct["kind"]; })}>
+                <option value="course">Course</option><option value="toolkit">Toolkit</option><option value="bundle">Bundle</option>
+              </select></label>
+            <label><span className="label">Category</span>
+              <select className="field" value={product.track ?? ""} onChange={(e) => change((d) => { d.track = (e.target.value || null) as TrackId | null; })}>
+                <option value="">None</option>{Object.entries(TRACK_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select></label>
+            <label><span className="label">Level</span>
+              <select className="field" value={product.level} onChange={(e) => change((d) => { d.level = e.target.value as Level; })}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></label>
+            <Text label="Earlier name (optional)" value={product.formerly} onChange={(v) => change((d) => { d.formerly = v; })} note="Shown small on the course page, so past buyers recognise it." />
+            <div>
+              <Text label="Thumbnail image link (optional)" value={product.thumbnail} placeholder="https://…" onChange={(v) => change((d) => { d.thumbnail = v; })} note="A 16:9 image. Without one, we draw a cover for the course." />
+            </div>
+            <Cover slug={live.slug} kind={product.kind} track={product.track} thumbnail={/^https:\/\/./.test(product.thumbnail) ? product.thumbnail : ""} className="rounded-lg border border-line" />
+            <Lines label="What students will learn" value={product.outcomes} onChange={(v) => change((d) => { d.outcomes = v; })} />
+            <Lines label="Tools" value={product.tools} onChange={(v) => change((d) => { d.tools = v; })} />
+            <Lines label="What students need first" value={product.needs} onChange={(v) => change((d) => { d.needs = v; })} />
+          </div>
+        )}
+
+        {tab === "price" && (
+          <div className="max-w-4xl">
+            <div className="grid items-start gap-5 sm:grid-cols-3">
+              <Money label="India (₹)" value={product.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; })} />
+              <Money label="Everywhere else ($)" value={product.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; })} />
+              <Money label="Lower-income countries ($, optional)" value={product.pricePpp} onChange={(v) => change((d) => { d.pricePpp = v; })} />
+            </div>
+            {product.priceUsd >= 1 && product.priceInr >= 1 && (
+              <div className="panel mt-6 p-5">
+                <p className="text-sm text-muted">Other currencies are converted from the dollar price and rounded. About:</p>
+                <ul className="mt-3 flex flex-wrap gap-x-7 gap-y-2 font-mono">{["EUR", "GBP", "AED", "SGD", "CAD", "AUD"].map((c) => <li key={c}>{format(priceIn(usd, "standard", c, FALLBACK_RATES), c)}</li>)}</ul>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "files" && (
+          <div className="max-w-4xl">
+            <p className="mb-5 text-muted">Files for everyone who has this {product.kind}. {product.kind === "course" && "To attach a file to one lesson, open that lesson under Curriculum. "}Students never see the Google Drive link.</p>
+            <Files files={product.files} onChange={(edit) => change((d) => edit(d.files))} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

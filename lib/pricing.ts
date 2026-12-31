@@ -1,0 +1,83 @@
+import type { BasePrice } from "./catalog.ts";
+
+/**
+ * One set of rules, used by both the page and the server, so the price a visitor sees is the price we charge.
+ * The visitor's country picks the tier. The currency switcher only changes the currency.
+ */
+export type Tier = "india" | "standard" | "ppp";
+export type Rates = Record<string, number>; // units of a currency per 1 USD
+export type Region = { country: string | null; tier: Tier; currency: string };
+
+export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD"] as const;
+
+/** Every currency we price in, with a fallback rate for when the live feed is down (30 December 2026). */
+export const FALLBACK_RATES: Rates = {
+  USD: 1, INR: 93.63, EUR: 0.939, GBP: 0.784, AED: 3.6725, SGD: 1.3, CAD: 1.439, AUD: 1.538, NZD: 1.864, CHF: 0.867,
+  SEK: 10.55, NOK: 9.99, DKK: 7.01, JPY: 162.7, KRW: 1331, MYR: 4.16, THB: 33.99, PHP: 64.33, ZAR: 17.88, KES: 130.1,
+  BRL: 5.68, MXN: 19.9, SAR: 3.75, QAR: 3.64, KWD: 0.312, BHD: 0.376, OMR: 0.384, HKD: 7.84, PLN: 4.17, CZK: 23.04,
+  ILS: 3.32, BDT: 125.3, LKR: 333.9, NPR: 149.8, PKR: 276.5,
+};
+
+const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ");
+const LOCAL: Record<string, string> = {
+  IN: "INR", US: "USD", GB: "GBP", AE: "AED", SG: "SGD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF", SE: "SEK", NO: "NOK",
+  DK: "DKK", JP: "JPY", KR: "KRW", MY: "MYR", TH: "THB", PH: "PHP", ZA: "ZAR", KE: "KES", BR: "BRL", MX: "MXN", SA: "SAR",
+  QA: "QAR", KW: "KWD", BH: "BHD", OM: "OMR", HK: "HKD", PL: "PLN", CZ: "CZK", IL: "ILS", BD: "BDT", LK: "LKR", NP: "NPR", PK: "PKR",
+};
+const FULL_PRICE = new Set([...EURO, ..."US CA GB AU NZ CH SE NO DK IS SG JP KR HK TW AE QA SA KW BH OM IL CZ PL".split(" ")]);
+
+export function regionFor(country: string | null | undefined): Region {
+  const code = country?.trim().toUpperCase() ?? "";
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return { country: null, tier: "standard", currency: "USD" };
+  const currency = EURO.includes(code) ? "EUR" : (LOCAL[code] ?? "USD");
+  return { country: code, tier: code === "IN" ? "india" : FULL_PRICE.has(code) ? "standard" : "ppp", currency };
+}
+
+export const isCurrency = (code: unknown): code is string => typeof code === "string" && Object.hasOwn(FALLBACK_RATES, code);
+
+/** Digits after the decimal point, which also decides the smallest unit Razorpay expects. */
+export const decimals = (currency: string) =>
+  ["JPY", "KRW"].includes(currency) ? 0 : ["KWD", "BHD", "OMR"].includes(currency) ? 3 : 2;
+
+/** 26.4 -> 27, 71.3 -> 70, 1778.9 -> 1799. Rounds a converted amount to one that looks chosen. */
+export function tidy(amount: number, currency: string): number {
+  const places = decimals(currency);
+  if (amount < 5 && places > 0) return places === 3 ? Math.max(0.5, Math.round(amount * 2) / 2) : Math.max(0.99, Math.round(amount * 2) / 2 - 0.01);
+  if (amount < 14) return Math.max(1, Math.round(amount));
+  if (amount < 100) return nearest(amount, [0, 4, 5, 7, 9], 10);
+  if (amount < 1000) return nearest(amount, [49, 79, 99, 19, 29], 100);
+  const step = 10 ** (Math.floor(Math.log10(amount)) - 1);
+  return Math.round(amount / step) * step - 1;
+}
+
+/** The closest number that ends in one of these. */
+function nearest(amount: number, endings: number[], size: number): number {
+  const base = Math.floor(amount / size) * size;
+  const options = [base - size, base, base + size].flatMap((start) => endings.map((ending) => start + ending));
+  return options.reduce((best, option) => (Math.abs(option - amount) < Math.abs(best - amount) ? option : best));
+}
+
+export function priceIn(base: BasePrice, tier: Tier, currency: string, rates: Rates = FALLBACK_RATES): number {
+  const usdPrice = tier === "ppp" ? (base.ppp ?? base.USD) : base.USD;
+  if (tier === "india" ? currency === "INR" : currency === "USD") return tier === "india" ? base.INR : usdPrice;
+  const rate = (code: string) => rates[code] ?? FALLBACK_RATES[code] ?? 1;
+  return tidy((tier === "india" ? base.INR / rate("INR") : usdPrice) * rate(currency), currency);
+}
+
+/** 449 INR -> 44900, 2435 JPY -> 2435, 6.5 KWD -> 6500 (Razorpay wants the last digit of three-decimal currencies to be 0). */
+export function toSubunits(amount: number, currency: string): number {
+  const places = decimals(currency);
+  return places === 3 ? Math.round(amount * 100) * 10 : Math.round(amount * 10 ** places);
+}
+
+export function format(amount: number, currency: string): string {
+  const whole = Number.isInteger(amount);
+  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en", {
+    style: "currency",
+    currency,
+    // NPR, PKR and LKR all shorten to "Rs", so those show their code instead.
+    currencyDisplay: ["NPR", "PKR", "LKR"].includes(currency) ? "code" : ["AUD", "CAD", "SGD"].includes(currency) ? "symbol" : "narrowSymbol",
+    minimumFractionDigits: whole ? 0 : Math.min(2, decimals(currency)),
+    maximumFractionDigits: whole ? 0 : Math.min(2, decimals(currency)),
+  }).format(amount).replace(/^SGD\s?/, "S$").replace(/^CA\$/, "C$");
+}

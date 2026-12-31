@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+export const metadata: Metadata = { title: "Refunds, privacy and terms", description: "Our refund policy, what we store about you, and the rules for using our courses." };
+
+const Mail = () => <a className="link" href="mailto:mortaltechschool@gmail.com">mortaltechschool@gmail.com</a>;
+
+export default function Page() {
+  return (
+    <main className="wrap max-w-3xl py-12">
+      <h1 className="h1">Refunds, privacy and terms</h1>
+      <Part id="refunds" title="Refunds">
+        <p>Courses, toolkits and bundles are digital and open straight away, so sales are final once you have access.</p>
+        <p>We will fix or refund it if you were charged twice, or if you paid and we couldn&apos;t give you access. Email <Mail /> with your payment ID. A refund goes back to the way you paid, and closes access to what was refunded.</p>
+        <p>Nothing here takes away rights you have by law where you live.</p>
+      </Part>
+      <Part id="privacy" title="Privacy">
+        <p>We store your email address, what you bought, your payment ID and country, the lessons you mark as done, the notes you write, and the name you put on a certificate. If you ask for the cheat sheet or a waitlist, we store your email and which one it was.</p>
+        <p>We never see or store card numbers or UPI details. Razorpay handles those.</p>
+        <p>Your email and order ID appear on lesson videos while you watch, to discourage sharing.</p>
+        <p>These companies process data for us: Vercel (hosting), our database host, Razorpay (payments), Resend (email), and Google (lesson videos and downloads). If our host can&apos;t tell which country you&apos;re in, your browser asks ipapi.co or ipwho.is so we can show the right currency.</p>
+        <p>We use cookies to keep you signed in and remember your currency. Your browser also remembers where you stopped in a video. We have no advertising trackers and we don&apos;t sell your data.</p>
+        <p>To see, correct or delete your data, or to stop our emails, write to <Mail />. We keep payment records for as long as tax law requires.</p>
+      </Part>
+      <Part id="terms" title="Terms">
+        <p>A purchase is for one person. Don&apos;t share your access, or copy, record or resell lessons and files. We can close an account that does.</p>
+        <p>Use what you learn only on systems you own or have written permission to test. You are responsible for what you do with it.</p>
+        <p>Certificates show that you completed a course. They are not industry certifications, and we don&apos;t promise a job, income or exam result.</p>
+      </Part>
+      <Part id="contact" title="Contact"><p>Mortal Tech School, <Mail /></p></Part>
+    </main>
+  );
+}
+
+const Part = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => <section id={id} className="mt-10 border-t border-line pt-6"><h2 className="mb-3 text-2xl">{title}</h2><div className="grid gap-3 text-muted">{children}</div></section>;
