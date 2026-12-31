@@ -17,6 +17,7 @@
   --color-violet: #7c3aed;
   --color-osint: #b8ffdd;
   --color-warn: #ffb454;
+  --color-gold: #d9b45b; /* certificates only */
   --radius-lg: 5px; --radius-xl: 6px; --radius-2xl: 8px;
   --font-display: var(--font-funnel), system-ui, sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
@@ -106,6 +107,17 @@
 /* The watermark moves between corners now and then, so it cannot be cropped out. */
 .watermark { animation: wander 96s steps(1) infinite; }
 
+/* The agent cursors: see components/swarm.tsx, which moves them. */
+.swarm-cursor { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; will-change: transform; transform: translate3d(-200px, -200px, 0); opacity: 0.85; }
+.swarm-name { margin: 12px 0 0 1px; display: grid; justify-items: start; gap: 2px; font-family: var(--font-mono); font-size: 0.66rem; line-height: 1.5; white-space: nowrap; }
+.swarm-name > :first-child { padding-inline: 5px; border: 1px solid currentColor; background: rgb(5 5 7 / 0.85); }
+.swarm-says { opacity: 0; transform: translateY(-3px); transition: opacity 0.2s, transform 0.2s; padding-inline: 4px; background: rgb(5 5 7 / 0.85); }
+[data-said="yes"] .swarm-says { opacity: 1; transform: none; }
+.swarm-frame { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 0.25s;
+  background: linear-gradient(currentColor, currentColor) 0 0 / 12px 1px, linear-gradient(currentColor, currentColor) 0 0 / 1px 12px, linear-gradient(currentColor, currentColor) 100% 0 / 12px 1px, linear-gradient(currentColor, currentColor) 100% 0 / 1px 12px,
+    linear-gradient(currentColor, currentColor) 0 100% / 12px 1px, linear-gradient(currentColor, currentColor) 0 100% / 1px 12px, linear-gradient(currentColor, currentColor) 100% 100% / 12px 1px, linear-gradient(currentColor, currentColor) 100% 100% / 1px 12px; background-repeat: no-repeat; }
+.notice { animation: arrive 0.32s cubic-bezier(0.2, 0.75, 0.25, 1); }
+
 .fade { animation: fade 0.25s ease-out; }
 
 /*
@@ -127,6 +139,7 @@
 .status > .settled { animation: assemble 0.3s 0.7s ease-out backwards; }
 
 @keyframes assemble { from { opacity: 0; transform: translateY(10px); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
 @keyframes settle { to { opacity: 0; visibility: hidden; } }
 @keyframes fade { from { opacity: 0.2; } }
 @keyframes pulse { 50% { opacity: 0.45; } }

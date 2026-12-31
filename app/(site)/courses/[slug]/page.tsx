@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { CertificatePreview } from "@/components/certificate-preview";
 import { EnrolButton } from "@/components/checkout";
-import { CurrencyPicker, PaymentMethods, Price } from "@/components/pricing-context";
+import { PaymentMethods, Price } from "@/components/pricing-context";
 import { SectionTabs } from "@/components/section-tabs";
 import { Syllabus } from "@/components/syllabus";
 import { TrackView } from "@/components/track-view";
@@ -12,7 +12,8 @@ import { Avatar, CheckItem, Cover, Instructor, Status } from "@/components/ui";
 import { isFree, kindName, levelName, plural, practiceHours, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
 import { getViewer } from "@/lib/http";
 import { getCatalog } from "@/lib/region";
-import { INSTRUCTOR, SITE } from "@/lib/site";
+import { INSTRUCTOR } from "@/lib/site";
+import { SITE } from "@/lib/site-url";
 import { listOwned } from "@/lib/store";
 import { duration } from "@/lib/time";
 
@@ -84,7 +85,7 @@ export default async function Page(props: Props) {
           <div className="overflow-hidden rounded-md border border-line bg-raised lg:sticky lg:top-[5.75rem]">
             <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className="border-b border-line lg:[@media(max-height:760px)]:hidden" />
             <div className="build p-6">
-              {owned ? <p className="mb-4 font-semibold">You have this {p.kind}.</p> : p.waitlist ? <p className="mb-4"><strong className="block font-display text-xl font-semibold">Planned, not open yet</strong><span className="mt-1.5 block text-sm text-muted">There&apos;s no price or date so far. Join the waitlist and we&apos;ll write once, when it opens.</span></p> : <div className="mb-4 flex items-center justify-between gap-4"><Price product={p} className="text-[2.1rem] font-bold leading-none" /><CurrencyPicker /></div>}
+              {owned ? <p className="mb-4 font-semibold">You have this {p.kind}.</p> : p.waitlist ? <p className="mb-4"><strong className="block font-display text-xl font-semibold">Planned, not open yet</strong><span className="mt-1.5 block text-sm text-muted">There&apos;s no price or date so far. Join the waitlist and we&apos;ll write once, when it opens.</span></p> : <p className="mb-4"><Price product={p} className="text-[2.1rem] font-bold leading-none" /></p>}
               {action("mb-3 w-full")}
               {!owned && p.ready && !isFree(p) && <PaymentMethods />}
               <h2 className="mt-5 border-t border-line pt-5 text-base">{p.waitlist ? "What’s planned" : "What’s included"}</h2>
@@ -111,7 +112,7 @@ export default async function Page(props: Props) {
                   <div><h3 className="text-xl">{INSTRUCTOR.name}</h3><p className="text-sm text-low">{INSTRUCTOR.role}</p><p className="mt-3 text-muted">{INSTRUCTOR.bio}</p><a className="link mt-3 inline-block text-sm" href={INSTRUCTOR.instagram}>Instagram</a></div>
                 </div>
               </Part>
-              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} lessons={p.lessons} heading="text-[1.6rem]" /></section>
+              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} heading="text-[1.6rem]" /></section>
             </>
           )}
         </div>
@@ -139,6 +140,6 @@ function included(p: Product): string[] {
   const all = p.modules.flatMap((m) => m.lessons);
   const count = (kind: string, word: string) => { const n = all.filter((l) => l.kind === kind).length; return n ? [plural(n, word)] : []; };
   return p.kind === "course"
-    ? [...count("video", "video lesson"), ...count("article", "article"), ...count("lab", "lab"), ...count("resource", "resource"), ...files, "Notes and progress on any device", "Certificate with its own check page", "No expiry date"]
+    ? [...count("video", "video lesson"), ...count("article", "article"), ...count("lab", "lab"), ...count("resource", "resource"), ...(p.guides ? [plural(p.guides, "PDF study guide")] : []), ...files, "Notes and progress on any device", "Certificate with its own check page", "No expiry date"]
     : [...(p.includes.length ? [`All ${p.includes.length} products listed below`] : [plural(p.lessons, "item")]), ...files, "Opens on any device", "No expiry date"];
 }

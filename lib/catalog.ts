@@ -21,6 +21,8 @@ export type Product = {
   lessons: number;
   lessonsReady: number;
   files: number;
+  /** Modules with written lessons. Each one is also a PDF study guide. */
+  guides: number;
   /** Planned, not made yet: show the plan and a waitlist, and never a price. */
   waitlist: boolean;
   /** True once there is something to deliver, so it can be sold. */
@@ -54,6 +56,11 @@ export function parts<L extends { part: string }>(lessons: L[]): { name: string;
   }
   return groups;
 }
+
+/** How much of a course earns the certificate. The server checks the same numbers before it issues one. */
+export const PASS_PERCENT = 75;
+export const lessonsToPass = (total: number) => Math.ceil((total * PASS_PERCENT) / 100);
+export const percentDone = (done: number, total: number) => (total ? Math.floor((done / total) * 100) : 0);
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const levelName = (level: Level) => (level === "Offensive/Red Team" ? "Advanced" : level);

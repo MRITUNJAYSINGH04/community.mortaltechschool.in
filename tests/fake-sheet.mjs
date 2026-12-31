@@ -15,11 +15,12 @@ export function fakeSheet(secret) {
   };
   const sheet = (rows) => ({
     getLastRow: () => rows.length,
+    getLastColumn: () => Math.max(0, ...rows.map((r) => r.length)),
     getRange: (row, column, height, width) => ({
       getValues: () => rows.slice(row - 1, row - 1 + height).map((r) => r.slice(column - 1, column - 1 + width)),
       setValues(values) {
         if (values.length !== height || values.some((v) => v.length !== width)) throw new Error("The number of rows or columns does not match");
-        values.forEach((v, i) => { rows[row - 1 + i] = v.map(typed); });
+        values.forEach((v, i) => { const line = (rows[row - 1 + i] ??= []); v.forEach((cell, j) => { line[column - 1 + j] = typed(cell); }); });
         return { setFontWeight() {} };
       },
     }),

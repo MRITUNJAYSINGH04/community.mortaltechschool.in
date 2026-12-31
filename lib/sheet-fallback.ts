@@ -36,7 +36,7 @@ function build(courses: Row[], products: Row[], lessons: Row[]): Copy {
     return {
       id, slug: text(row.Slug), kind, format, title: text(row.Title), formerly: "", outcomes: known?.outcomes ?? [], tools: known?.tools ?? [], needs: known?.needs ?? [],
       price: { INR: price(row.Price_INR) ?? 0, USD: price(row.Price_USD) ?? 0, ppp: null, saleINR: price(row.Discount_Price_INR), saleUSD: price(row.Discount_Price_USD) },
-      includes: [], files: 0, waitlist: false, ready: false, published: row.Published === true,
+      includes: [], files: 0, guides: 0, waitlist: false, ready: false, published: row.Published === true,
     };
   };
   return {
@@ -82,16 +82,16 @@ async function owned(viewer: Viewer) {
 }
 
 export const ownedFromSheet = async (viewer: Viewer): Promise<OwnedCourse[]> =>
-  (await owned(viewer)).map((p) => ({ id: p.id, slug: p.slug, kind: p.kind, format: p.format, track: p.track, title: p.title, thumbnail: p.thumbnail, lessons: p.lessons, done: 0, next: null, files: 0, certificate: null }));
+  (await owned(viewer)).map((p) => ({ id: p.id, slug: p.slug, kind: p.kind, format: p.format, track: p.track, title: p.title, thumbnail: p.thumbnail, lessons: p.lessons, done: 0, next: null, files: 0, certificate: null, guides: [], last: null, lastAt: null }));
 
 export async function pageFromSheet(viewer: Viewer, slug: string): Promise<LearnPage[]> {
   const product = (await owned(viewer)).find((p) => p.slug === slug);
   if (!product) return [];
   const { lessons } = await load();
   return [{
-    id: product.id, slug, kind: product.kind, format: product.format, track: product.track, title: product.title, thumbnail: product.thumbnail, certificate: null, files: [], readOnly: true,
+    id: product.id, slug, kind: product.kind, format: product.format, track: product.track, title: product.title, thumbnail: product.thumbnail, certificate: null, last: null, files: [], readOnly: true,
     modules: product.modules.map((m) => ({
-      title: m.title,
+      id: "", title: m.title, guide: false,
       lessons: m.lessons.map((l) => ({
         id: l.id, title: l.title, kind: l.kind, part: l.part, summary: "", body: text(lessons.get(l.id)?.Notes_Or_Links), link: false, video: Boolean(lessons.get(l.id)?.Video_Source_Encoded),
         seconds: l.seconds, ready: l.ready, done: false, note: "", files: [],

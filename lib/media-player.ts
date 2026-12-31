@@ -12,7 +12,7 @@ export type Media = {
 };
 
 export const openMedia = (source: Source, place: HTMLElement, title: string, from: number, events: Events): Promise<Media> =>
-  source.type === "youtube" ? youTube(source.video, place, title, from, events) : source.type === "vimeo" ? vimeo(source, place, title, from, events) : file(source.video, place, title, from, events);
+  source.type === "youtube" ? youTube(atob(source.video.replaceAll("-", "+").replaceAll("_", "/")), place, title, from, events) : source.type === "vimeo" ? vimeo(source, place, title, from, events) : file(source.video, place, title, from, events);
 
 async function youTube(video: string, place: HTMLElement, title: string, from: number, { onPhase, onError }: Events): Promise<Media> {
   const YT = await loadYouTube();

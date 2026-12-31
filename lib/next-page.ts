@@ -1,4 +1,4 @@
-export const HOME = "/my-courses";
+export const HOME = "/dashboard";
 export const ADMIN_HOME = "/admin";
 
 /** After signing in, only ever send people to one of our own pages. */

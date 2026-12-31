@@ -2,29 +2,31 @@ import type { BasePrice } from "./catalog.ts";
 
 /**
  * One set of rules, used by both the page and the server, so the price a visitor sees is the price we charge.
- * The visitor's country picks the tier. The currency switcher only changes the currency.
+ * The visitor's country decides both the tier and the currency. There is no switcher.
  */
 export type Tier = "india" | "standard" | "ppp";
 export type Rates = Record<string, number>; // units of a currency per 1 USD
 export type Region = { country: string | null; tier: Tier; currency: string };
-
-export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD"] as const;
 
 /** Every currency we price in, with a fallback rate for when the live feed is down (30 December 2026). */
 export const FALLBACK_RATES: Rates = {
   USD: 1, INR: 93.63, EUR: 0.939, GBP: 0.784, AED: 3.6725, SGD: 1.3, CAD: 1.439, AUD: 1.538, NZD: 1.864, CHF: 0.867,
   SEK: 10.55, NOK: 9.99, DKK: 7.01, JPY: 162.7, KRW: 1331, MYR: 4.16, THB: 33.99, PHP: 64.33, ZAR: 17.88, KES: 130.1,
   BRL: 5.68, MXN: 19.9, SAR: 3.75, QAR: 3.64, KWD: 0.312, BHD: 0.376, OMR: 0.384, HKD: 7.84, PLN: 4.17, CZK: 23.04,
-  ILS: 3.32, BDT: 125.3, LKR: 333.9, NPR: 149.8, PKR: 276.5,
+  IDR: 18498, NGN: 1388, EGP: 53.4, HUF: 343, ILS: 3.32, BDT: 125.3, LKR: 333.9, NPR: 149.8, PKR: 276.5,
 };
 
-const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ");
+const EURO = "AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ");
+/**
+ * Countries we price in their own money. Only currencies on Razorpay's international list are here (checked 31 December 2026).
+ * It leaves out JPY, KRW, KWD, BHD, OMR, BRL and PLN, so those countries see US dollars, like any country that isn't listed.
+ */
 const LOCAL: Record<string, string> = {
   IN: "INR", US: "USD", GB: "GBP", AE: "AED", SG: "SGD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF", SE: "SEK", NO: "NOK",
-  DK: "DKK", JP: "JPY", KR: "KRW", MY: "MYR", TH: "THB", PH: "PHP", ZA: "ZAR", KE: "KES", BR: "BRL", MX: "MXN", SA: "SAR",
-  QA: "QAR", KW: "KWD", BH: "BHD", OM: "OMR", HK: "HKD", PL: "PLN", CZ: "CZK", IL: "ILS", BD: "BDT", LK: "LKR", NP: "NPR", PK: "PKR",
+  DK: "DKK", MY: "MYR", TH: "THB", PH: "PHP", ZA: "ZAR", KE: "KES", MX: "MXN", SA: "SAR",
+  QA: "QAR", HK: "HKD", CZ: "CZK", IL: "ILS", ID: "IDR", NG: "NGN", EG: "EGP", HU: "HUF", BD: "BDT", LK: "LKR", NP: "NPR", PK: "PKR",
 };
-const FULL_PRICE = new Set([...EURO, ..."US CA GB AU NZ CH SE NO DK IS SG JP KR HK TW AE QA SA KW BH OM IL CZ PL".split(" ")]);
+const FULL_PRICE = new Set([...EURO, ..."US CA GB AU NZ CH SE NO DK IS SG JP KR HK TW AE QA SA KW BH OM IL CZ PL HU".split(" ")]);
 
 export function regionFor(country: string | null | undefined): Region {
   const code = country?.trim().toUpperCase() ?? "";

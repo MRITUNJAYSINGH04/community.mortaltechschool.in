@@ -24,7 +24,7 @@ test("everything that changes reaches the right tab, once", async () => {
   assert.ok((await store.listProducts()).length > 0);
   assert.deepEqual(await sheet.syncSheet().then((r) => r.problem), "");
   const courses = google.rows("Courses_Catalog"), products = google.rows("Digital_Products");
-  assert.deepEqual([courses.length, products.length], [8, 4]);
+  assert.deepEqual([courses.length, products.length], [10, 4]);
   assert.equal(row("Courses_Catalog", "Slug", "bootcamp")!.Price_INR, 449);
   assert.equal(row("Courses_Catalog", "Slug", "ai-agents")!.Category, "Agents");
   assert.equal(google.rows("Course_Curriculum").length, courses.length ? (await db.query("select 1 from lessons")).length : 0);

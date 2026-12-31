@@ -4,7 +4,7 @@ import { DatabaseDown, query } from "./db.ts";
 import { SUBUNITS } from "./pricing.ts";
 import { sheetReady, writeRow } from "./sheet.ts";
 
-export type EventType = "SIGNUP" | "LOGIN" | "COURSE_VIEW" | "LESSON_COMPLETE" | "PRODUCT_DOWNLOAD" | "CHECKOUT_INIT" | "PURCHASE_SUCCESS" | "FREE_ENROLL";
+export type EventType = "SIGNUP" | "LOGIN" | "COURSE_VIEW" | "LESSON_COMPLETE" | "PRODUCT_DOWNLOAD" | "CHECKOUT_INIT" | "PURCHASE_SUCCESS" | "FREE_ENROLL" | "CERTIFICATE_ISSUED";
 type Detail = { email?: string; id?: string; title?: string; meta?: Record<string, string | number | boolean | null> };
 
 /** Notes something a visitor did. A failure here never breaks what they were doing. */

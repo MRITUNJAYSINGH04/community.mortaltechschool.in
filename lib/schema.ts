@@ -10,6 +10,8 @@ const QUEUE = [
   "create or replace function queue_user() returns trigger language plpgsql set search_path = public as $$ begin insert into sheet_queue (tab, key) select 'Users_Log', u.id::text from users u where u.email = case when tg_op = 'DELETE' then old.email else new.email end on conflict (tab, key) do update set queued_at = clock_timestamp(); return null; end $$;",
   watch("users", "sheet_users", "queue_row('Users_Log')"),
   watch("enrolments", "sheet_enrolments", "queue_user()"),
+  watch("progress", "sheet_progress", "queue_user()"),
+  watch("certificates", "sheet_certificates", "queue_user()"),
   watch("events", "sheet_events", "queue_row('Activity_Telemetry')"),
   watch("products", "sheet_courses", "queue_row('Courses_Catalog')"),
   watch("products", "sheet_products", "queue_row('Digital_Products')"),
@@ -21,7 +23,7 @@ const QUEUE = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads admin_log images users events sheet_queue passwords admin_state".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads admin_log images users events sheet_queue passwords admin_state visits study_days".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -179,6 +181,9 @@ create index if not exists events_at on events (at desc);
 create index if not exists events_type on events (type, at desc);
 create table if not exists sheet_queue (tab text not null, key text not null, queued_at timestamptz not null default clock_timestamp(), primary key (tab, key));
 create table if not exists passwords (email text primary key, hash text not null, updated_at timestamptz not null default now());
+alter table progress add column if not exists at timestamptz not null default now();
+create table if not exists visits (email text not null, product_id uuid not null references products on delete cascade, lesson_id uuid not null references lessons on delete cascade, at timestamptz not null default now(), primary key (email, product_id));
+create table if not exists study_days (email text not null, day date not null, primary key (email, day));
 create table if not exists admin_state (key text primary key, value text not null default '', at timestamptz not null default now());
 ${QUEUE}
 ${POLICIES}

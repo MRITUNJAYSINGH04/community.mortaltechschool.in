@@ -30,6 +30,9 @@ export const TABS: Tab[] = [
     columns: {
       User_ID: "u.id", Timestamp_Joined: at("u.joined_at"), Last_Login: at("u.last_login"), Login_Count: "u.login_count", Full_Name: "u.name", Email: "u.email", Auth_Provider: "u.provider",
       Avatar_URL: "u.avatar", Country: "u.country", Currency: "u.currency", Enrolled_Courses: owned("p.kind = 'course'"), Purchased_Products: owned("p.kind <> 'course'"), Status: "u.status",
+      Course_Progress: `coalesce((select string_agg(c.slug || ' ' || (100 * c.done / c.total) || '%', ', ' order by c.position) from (
+        select p.slug, p.position, count(*) as total, count(x.lesson_id) as done from products p join modules m on m.product_id = p.id join lessons l on l.module_id = m.id left join progress x on x.lesson_id = l.id and x.email = u.email group by p.id) c where c.done > 0), '')`,
+      Certificates: "coalesce((select string_agg(c.id, ', ' order by c.issued_at) from certificates c where c.email = u.email), '')",
     },
     from: `users u where u.id::text in ${IDS} order by u.joined_at`,
   },

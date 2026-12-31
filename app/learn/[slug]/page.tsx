@@ -6,6 +6,7 @@ import { LearnRoom } from "@/components/learn-room";
 import { getViewer } from "@/lib/http";
 import type { Viewer } from "@/lib/session";
 import { getLearnPage } from "@/lib/store";
+import { getUser } from "@/lib/users";
 
 export const metadata: Metadata = { title: "Learn", robots: { index: false } };
 
@@ -17,8 +18,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 }
 
 async function Room({ viewer, slug }: { viewer: Viewer; slug: string }) {
-  const page = await getLearnPage(viewer, slug);
-  if (page) return <LearnRoom page={page} />;
+  const [page, user] = await Promise.all([getLearnPage(viewer, slug), viewer.orderId ? undefined : getUser(viewer.email).catch(() => undefined)]);
+  if (page) return <LearnRoom page={page} name={user?.name ?? ""} />;
   if (viewer.orderId)
     return (
       <main className="wrap max-w-2xl py-20">
@@ -31,7 +32,7 @@ async function Room({ viewer, slug }: { viewer: Viewer; slug: string }) {
     <main className="wrap max-w-2xl py-20">
       <h1 className="h1">This course isn&apos;t in your account</h1>
       <p className="mt-4 text-muted">You&apos;re signed in as {viewer.email}. If you bought it with another email, sign in with that one.</p>
-      <div className="mt-7 flex flex-wrap gap-3"><Link className="btn btn-main" href="/login">Use another email</Link><Link className="btn" href="/my-courses">My library</Link></div>
+      <div className="mt-7 flex flex-wrap gap-3"><Link className="btn btn-main" href="/login">Use another email</Link><Link className="btn" href="/dashboard">My learning</Link></div>
     </main>
   );
 }

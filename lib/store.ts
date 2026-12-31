@@ -1,9 +1,10 @@
 import "server-only";
 import { randomInt } from "node:crypto";
-import type { LessonKind, Product } from "./catalog.ts";
+import { PASS_PERCENT, type LessonKind, type Product } from "./catalog.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
 import { ownedFromSheet, pageFromSheet, videoFromSheet } from "./sheet-fallback.ts";
 import type { Viewer } from "./session.ts";
+import { indianMonth } from "./time.ts";
 
 /* ---------- Public catalogue. Never selects video_id, body, link, drive_id or url. ---------- */
 
@@ -19,6 +20,7 @@ const PRODUCT = `
     (select count(*)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as lessons,
     (select count(*) filter (where l.ready)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as "lessonsReady",
     (select count(*)::int from resources r where r.product_id = p.id) as files,
+    (select count(distinct m.id)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id and l.body <> '') as guides,
     case p.kind
       when 'course' then exists (select 1 from lessons l join modules m on m.id = l.module_id where m.product_id = p.id and l.ready)
       when 'toolkit' then exists (select 1 from resources r where r.product_id = p.id)
@@ -55,7 +57,13 @@ async function orSheet<T>(work: Promise<T>, fallback: () => Promise<T>): Promise
   }
 }
 
-export type OwnedCourse = Pick<Product, "id" | "slug" | "kind" | "format" | "track" | "title" | "thumbnail"> & { lessons: number; done: number; next: string | null; files: number; certificate: string | null };
+export type OwnedCourse = Pick<Product, "id" | "slug" | "kind" | "format" | "track" | "title" | "thumbnail"> & {
+  lessons: number; done: number; next: string | null; files: number; certificate: { id: string; at: string } | null;
+  /** Modules whose written lessons can be downloaded as a PDF. */
+  guides: { id: string; title: string }[];
+  /** The lesson they last opened, and when. */
+  last: string | null; lastAt: Date | null;
+};
 
 export const listOwned = (viewer: Viewer) =>
   orSheet(query<OwnedCourse>(
@@ -66,8 +74,11 @@ export const listOwned = (viewer: Viewer) =>
          and not exists (select 1 from progress x where x.lesson_id = l.id and x.email = $1) order by m.position, l.position limit 1) as next,
        (select count(*)::int from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where m.product_id = p.id and x.email = $1) as done,
        (select count(*)::int from resources r where r.product_id = p.id) as files,
-       (select c.id from certificates c where c.product_id = p.id and c.email = $1) as certificate
-     from products p where p.id in (select product_id from g) order by p.position`,
+       (select jsonb_build_object('id', c.id, 'at', c.issued_at) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
+       coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title) order by m.position) from modules m where m.product_id = p.id and exists (select 1 from lessons l where l.module_id = m.id and l.body <> '')), '[]') as guides,
+       (select l.title from visits v join lessons l on l.id = v.lesson_id where v.product_id = p.id and v.email = $1) as last,
+       (select v.at from visits v where v.product_id = p.id and v.email = $1) as "lastAt"
+     from products p where p.id in (select product_id from g) order by "lastAt" desc nulls last, p.position`,
     [viewer.email, viewer.orderId],
   ), () => ownedFromSheet(viewer));
 
@@ -83,9 +94,12 @@ export type LearnLesson = {
   id: string; title: string; kind: LessonKind; part: string; summary: string; body: string; link: boolean; video: boolean; seconds: number | null; ready: boolean; done: boolean; note: string; files: LearnFile[];
 };
 export type LearnPage = {
-  id: string; slug: string; kind: Product["kind"]; format: Product["format"]; track: Product["track"]; title: string; thumbnail: string; certificate: string | null;
-  modules: { title: string; lessons: LearnLesson[] }[];
+  id: string; slug: string; kind: Product["kind"]; format: Product["format"]; track: Product["track"]; title: string; thumbnail: string; certificate: { id: string; at: string } | null;
+  /** `guide` means the module has written lessons, which can be downloaded as a PDF. */
+  modules: { id: string; title: string; guide: boolean; lessons: LearnLesson[] }[];
   files: LearnFile[];
+  /** The lesson they last opened. */
+  last: string | null;
   /** True while the page comes from the Google Sheet, when progress and notes can't be saved. */
   readOnly?: boolean;
 };
@@ -95,8 +109,9 @@ export async function getLearnPage(viewer: Viewer, slug: string): Promise<LearnP
   const [page] = await orSheet(query<LearnPage>(
     `with g as (${GRANTS})
      select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail,
-       (select c.id from certificates c where c.product_id = p.id and c.email = $1) as certificate,
-       coalesce((select jsonb_agg(jsonb_build_object('title', m.title, 'lessons', coalesce((
+       (select jsonb_build_object('id', c.id, 'at', c.issued_at) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
+       (select v.lesson_id from visits v where v.product_id = p.id and v.email = $1) as last,
+       coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'guide', exists (select 1 from lessons l where l.module_id = m.id and l.body <> ''), 'lessons', coalesce((
          select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'summary', l.summary, 'body', l.body, 'link', l.link <> '', 'video', l.video_id is not null, 'seconds', l.seconds, 'ready', l.ready,
            'note', coalesce((select n.body from notes n where n.lesson_id = l.id and n.email = $1 and ${OWN_NOTE}), ''),
            'done', exists (select 1 from progress x where x.lesson_id = l.id and x.email = $1),
@@ -162,8 +177,48 @@ export async function setDone(viewer: Viewer, lessonId: string, done: boolean): 
   const lesson = await getLesson(viewer, lessonId);
   if (!lesson) return null;
   const rows = await query(done ? "insert into progress (email, lesson_id) values ($1, $2) on conflict do nothing returning 1" : "delete from progress where email = $1 and lesson_id = $2 returning 1", [viewer.email, lessonId]);
+  if (done) await studied(viewer.email);
   return { title: lesson.title, changed: rows.length > 0 };
 }
+
+/** Remembers where someone is in a course, so they can carry on from any device. Returns false if the lesson isn't theirs. */
+export async function setVisit(viewer: Viewer, lessonId: string): Promise<boolean> {
+  const rows = await query(
+    `with g as (${GRANTS})
+     insert into visits (email, product_id, lesson_id) select $1, m.product_id, l.id from lessons l join modules m on m.id = l.module_id where l.id = $3 and l.ready and m.product_id in (select product_id from g)
+     on conflict (email, product_id) do update set lesson_id = excluded.lesson_id, at = now() returning 1`,
+    [viewer.email, viewer.orderId, lessonId]);
+  if (rows.length) await studied(viewer.email);
+  return rows.length > 0;
+}
+
+/** A day of study, counted by the calendar in India. */
+const studied = (email: string) => query("insert into study_days (email, day) values ($1, (now() at time zone 'Asia/Kolkata')::date) on conflict do nothing", [email]);
+
+export type Study = { seconds: number; lessons: number; modules: number; days: string[]; today: string; orders: { id: string; title: string; amount: number; currency: string; status: string; at: Date }[]; downloads: { id: string; title: string; at: Date }[] };
+
+/** The numbers and history on someone's dashboard. Only for a full sign-in: someone who has just paid hasn't proved the email is theirs. */
+export const getStudy = async (email: string) =>
+  (await query<Study>(
+    `with p as (select l.seconds, l.module_id from progress x join lessons l on l.id = x.lesson_id where x.email = $1)
+     select coalesce((select sum(seconds)::int from p), 0) as seconds, (select count(*)::int from p) as lessons,
+       (select count(*)::int from (select module_id, count(*) as n from p group by module_id) d where d.n = (select count(*) from lessons l where l.module_id = d.module_id)) as modules,
+       coalesce((select jsonb_agg(day::text order by day desc) from (select day from study_days where email = $1 order by day desc limit 400) s), '[]') as days,
+       (now() at time zone 'Asia/Kolkata')::date::text as today,
+       coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', o.title, 'amount', o.amount, 'currency', o.currency, 'status', o.status, 'at', coalesce(o.paid_at, o.created_at)) order by o.created_at desc) from orders o where o.email = $1 and o.status <> 'created'), '[]') as orders,
+       coalesce((select jsonb_agg(d order by d.at desc) from (select target_id as id, max(target_title) as title, max(at) as at from events where email = $1 and type = 'PRODUCT_DOWNLOAD' group by target_id order by max(at) desc limit 12) d), '[]') as downloads`, [email]))[0]!;
+
+export type Guide = { course: string; module: string; number: number; lessons: { title: string; summary: string; body: string; kind: LessonKind; seconds: number | null }[] };
+
+/** The written lessons of one module, for the PDF study guide. */
+export const getGuide = async (viewer: Viewer, moduleId: string) =>
+  (await query<Guide>(
+    `with g as (${GRANTS})
+     select p.title as course, m.title as module, m.position + 1 as number,
+       (select jsonb_agg(jsonb_build_object('title', l.title, 'summary', l.summary, 'body', l.body, 'kind', l.kind, 'seconds', l.seconds) order by l.position) from lessons l where l.module_id = m.id and l.body <> '') as lessons
+     from modules m join products p on p.id = m.product_id
+     where m.id = $3 and p.id in (select product_id from g) and exists (select 1 from lessons l where l.module_id = m.id and l.body <> '')`,
+    [viewer.email, viewer.orderId, moduleId]))[0];
 
 /* ---------- Orders ---------- */
 
@@ -223,26 +278,27 @@ export const refund = (orderId: string, paymentId: string) =>
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const block = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
 
-/** Needs every lesson in the course, including any still to be uploaded, so nobody is certified for half a course. Asking again returns the first one. */
-export async function issueCertificate(viewer: Viewer, productId: string, name: string): Promise<string | null> {
+/** Needs three quarters of the whole course, counting lessons still to be uploaded. Asking again returns the first one, with the name it was issued in. */
+export async function issueCertificate(viewer: Viewer, productId: string, name: string): Promise<{ id: string; isNew: boolean } | null> {
   const [course] = await query<{ title: string }>(
     `with g as (${GRANTS}), l as (select l.id from lessons l join modules m on m.id = l.module_id where m.product_id = $3)
      select p.title from products p where p.id = $3 and p.kind = 'course' and p.id in (select product_id from g) and exists (select 1 from l)
-       and not exists (select 1 from l where l.id not in (select lesson_id from progress where email = $1))`,
+       and (select count(*) from progress where email = $1 and lesson_id in (select id from l)) * 100 >= (select count(*) from l) * ${PASS_PERCENT}`,
     [viewer.email, viewer.orderId, productId],
   );
   if (!course) return null;
+  const id = `MTS-${indianMonth(new Date()).year}-${block()}-${block()}`;
   const [row] = await query<{ id: string }>(
     `insert into certificates (id, email, name, product_id, title) values ($1,$2,$3,$4,$5)
      on conflict (email, product_id) do update set email = excluded.email returning id`,
-    [`MTS-${block()}-${block()}`, viewer.email, name, productId, course.title],
+    [id, viewer.email, name, productId, course.title],
   );
-  return row!.id;
+  return { id: row!.id, isNew: row!.id === id };
 }
 
 export const getCertificate = async (id: string) =>
-  (await query<{ id: string; name: string; title: string; issued_at: Date; valid: boolean }>(
-    `select c.id, c.name, c.title, c.issued_at, exists (
+  (await query<{ id: string; email: string; name: string; title: string; issued_at: Date; valid: boolean }>(
+    `select c.id, c.email, c.name, c.title, c.issued_at, exists (
        select 1 from enrolments e left join bundle_items b on b.bundle_id = e.product_id
        where e.email = c.email and e.revoked_at is null and c.product_id in (e.product_id, b.product_id)) as valid
      from certificates c where c.id = $1`,
@@ -384,7 +440,7 @@ export const listOrders = (search: string) =>
 
 export type Person = {
   id: string | null; email: string; name: string; avatar: string; provider: string; country: string | null; login_count: number; joined_at: Date | null; last_login: Date | null; blocked: boolean;
-  access: { id: string; title: string; source: string; orderId: string | null; revoked: boolean }[];
+  access: { id: string; title: string; source: string; orderId: string | null; revoked: boolean; lessons: number; done: number; certificate: string | null }[];
 };
 
 /** Everyone who has signed in, plus anyone given access who hasn't signed in yet. */
@@ -393,7 +449,9 @@ export const listPeople = (search: string) =>
     `select u.id, coalesce(u.email, e.email) as email, coalesce(u.name, '') as name, coalesce(u.avatar, '') as avatar, coalesce(u.provider, '') as provider, u.country,
        coalesce(u.login_count, 0) as login_count, u.joined_at, u.last_login, coalesce(u.status = 'blocked', false) as blocked, coalesce(e.access, '[]') as access
      from users u full join (
-       select n.email, max(n.created_at) as latest, jsonb_agg(jsonb_build_object('id', n.id, 'title', p.title, 'source', n.source, 'orderId', n.order_id, 'revoked', n.revoked_at is not null) order by n.created_at) as access
+       select n.email, max(n.created_at) as latest, jsonb_agg(jsonb_build_object('id', n.id, 'title', p.title, 'source', n.source, 'orderId', n.order_id, 'revoked', n.revoked_at is not null,
+         'lessons', (select count(*) from lessons l join modules m on m.id = l.module_id where m.product_id = p.id), 'done', (select count(*) from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where m.product_id = p.id and x.email = n.email),
+         'certificate', (select c.id from certificates c where c.product_id = p.id and c.email = n.email)) order by n.created_at) as access
        from enrolments n join products p on p.id = n.product_id group by n.email) e on e.email = u.email
      where $1 = '' or coalesce(u.email, e.email) like '%' || $1 || '%' or lower(u.name) like '%' || $1 || '%'
      order by greatest(u.last_login, e.latest) desc nulls last limit 200`, [search]);
@@ -416,6 +474,13 @@ export async function setRevoked(enrolmentId: string, revoked: boolean) {
   if (row) await log(`${revoked ? "Removed" : "Restored"} access for ${row.email}`, enrolmentId);
   return Boolean(row);
 }
+
+/** What has happened lately, with nothing that says who did it. `place` is a city, as the host reported it. */
+export type Pulse = { type: "FREE_ENROLL" | "PURCHASE_SUCCESS" | "CERTIFICATE_ISSUED" | "LESSON_COMPLETE"; title: string; place: string; at: Date };
+export const listPulse = () =>
+  query<Pulse>(
+    `select type, target_title as title, coalesce(meta ->> 'city', '') as place, at from events
+     where type in ('FREE_ENROLL', 'PURCHASE_SUCCESS', 'CERTIFICATE_ISSUED', 'LESSON_COMPLETE') and at > now() - interval '7 days' order by (type <> 'LESSON_COMPLETE') desc, at desc limit 20`);
 
 export const listLeads = () => query<{ email: string; interest: string; created_at: Date }>("select email, interest, created_at from leads order by created_at desc limit 5000");
 export const listLog = () => query<{ action: string; detail: string; at: Date }>("select action, detail, at from admin_log order by id desc limit 30");

@@ -5,6 +5,11 @@ const config: NextConfig = {
   // The local practice database is only used on your own computer, so it is kept out of the deployed site.
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   outputFileTracingExcludes: { "/*": ["node_modules/@electric-sql/**"] },
+  // Certificates and study guides are drawn with these.
+  outputFileTracingIncludes: { "/verify/**": ["assets/fonts/*"], "/api/guides/**": ["assets/fonts/*"] },
+  // The joining form from community.mortaltechschool.in, kept as it was.
+  rewrites: async () => [{ source: "/community", destination: "/community.html" }],
+  redirects: async () => [{ source: "/my-courses", destination: "/dashboard", permanent: true }],
   headers: async () => [
     {
       source: "/:path*",

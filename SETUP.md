@@ -11,7 +11,7 @@ Do the steps in order and test everything on a preview address before it replace
    Optional but better: under **Database Settings**, **SSL Configuration**, download the certificate and paste it into `DATABASE_CA`. The site then also checks that it is really talking to Supabase.
 3. Open **Project Settings**, **API**. Copy the project URL to `NEXT_PUBLIC_SUPABASE_URL` and the `anon` or publishable key to `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
-You don't need to create any tables. The first visit creates them, with row-level security on, and adds the starting catalogue: your 8 products and 4 planned AI courses.
+You don't need to create any tables. The first visit creates them, with row-level security on, and adds the starting catalogue: the two finished flagship courses, your 8 products and 4 planned AI courses.
 
 The `service_role` key isn't used anywhere. It can read and change everything, so leave it in Supabase.
 
@@ -78,7 +78,7 @@ To charge in dollars, euros and other currencies, ask Razorpay to turn on **Inte
 
 Your current site is already on Vercel, so anything pushed to `main` replaces it straight away. Work on a branch until step 8.
 
-1. Push the `redesign/nextjs-platform` branch to GitHub. Vercel builds a preview of it if your project is connected to this repository.
+1. Push this branch to GitHub. Vercel builds a preview of it if your project is connected to this repository. In the project settings, the framework should say **Next.js**, because the old site was a plain page.
 2. Open the project in Vercel. If the repository isn't connected yet, connect it under **Settings**, **Git**.
 3. In **Settings**, **Environment Variables**, add the values you have so far. `.env.example` lists every name. Tick **Preview** and **Production**.
 4. Deploy the branch and open its preview address.
@@ -103,7 +103,15 @@ Vercel protects preview addresses with a login by default, which also blocks Raz
 
 Test and live mode have separate keys and separate webhooks in Razorpay.
 
-## 7. Add your lessons
+## 7. Check the two flagship courses, then add your lessons
+
+**The flagship courses**
+
+*Complete Ethical Hacking & Black Hat Offensive Security Masterclass* and *Ultimate Cybersecurity & AI Defense Bootcamp* open as soon as the database exists. They use public videos from the Mortal Tech School channel, with written notes for every lesson and a PDF study guide for every module. The site makes each PDF from the notes, so editing a lesson updates its guide.
+
+- **Make sure you own every video, or have permission to teach with it.** Remove any you're unsure about in **Course studio**. Its written notes can stay as an article.
+- They start free, because YouTube doesn't allow charging people to watch videos hosted there. To sell a course, change its videos to files you host somewhere that allows it, then set a price under **Pricing**.
+- The channel has no AI videos yet, so the AI defence module is written lessons and a lab. Paste a video link into any of them when you record one.
 
 **Videos**
 
@@ -127,11 +135,27 @@ A course opens as soon as one lesson has content, and buyers are told how many l
 
 Under **Pricing** you can make something free, set a sale price, or put it on a waitlist. The four AI courses start on a waitlist with outlines written for you as a first draft. Edit or hide them before you go live.
 
-Students can claim a certificate once they have finished every lesson, including ones you haven't uploaded yet. If you decide not to record a lesson, remove it from the course.
+**Certificates**
+
+Students can claim a certificate once they have finished 75% of a course's lessons. Lessons you haven't uploaded yet count towards the total, so remove any you decide not to record. The name is fixed once the certificate is issued. Each one has an ID like `MTS-2026-7K4Q-9XWM`, a PDF, a PNG and a page at `/verify/` where anyone can check it. The mark is `PASS_PERCENT` in `lib/catalog.ts`.
+
+The signature on it is your name in a handwriting font, not your real signature.
 
 **Your photo and bio**
 
 These appear on every course page. Put a square photo in the `public` folder, for example `public/instructor.jpg`, then set `photo: "/instructor.jpg"` and edit `bio` in `lib/site.ts`.
+
+**Prices and country**
+
+Visitors don't choose a currency. India sees rupees, the US sees dollars, and other countries see their own money if Razorpay supports it, or dollars. The country comes from Vercel. If that is missing, the browser asks ipapi.co, then ipwho.is.
+
+**The small notices**
+
+The notices in the corner only show things that really happened in the last 7 days, such as "Someone in Pune joined", plus facts about the catalogue. They never name a student. With no activity yet, visitors only see the facts. Invented buyers would mislead people and are banned as a dark pattern in India, so don't add any.
+
+**The community form**
+
+The old page at the community address is kept, unchanged, at `/community`. It is `public/community.html`.
 
 ## 8. Test it, then go live
 
@@ -143,7 +167,8 @@ On the preview, with Razorpay in Test Mode:
 - [ ] Open the site in a private window, sign in with the emailed code, and check the course is there.
 - [ ] Watch a free preview without signing in.
 - [ ] Write a note on a lesson, reload, and check it is still there.
-- [ ] Download a file.
+- [ ] Finish 75% of a course, claim the certificate, and open its PDF, PNG and `/verify/` page. Add it to LinkedIn.
+- [ ] Download a file and a study guide.
 - [ ] In `/admin`, under **People**, remove that student's access. Their next click is refused.
 - [ ] Refund the test payment in Razorpay. Access closes.
 
@@ -185,7 +210,7 @@ Without `DATABASE_URL`, it uses a practice database in the `.data` folder. Witho
 | What you see | What to do |
 | --- | --- |
 | Every course says **Notify me** | Open **Settings** in `/admin` for missing settings, and **Course studio** for products with no content. |
-| Courses show, but **My library** gives an error | Check `DATABASE_URL`, and whether Supabase has paused the project. |
+| Courses show, but **My learning** gives an error | Check `DATABASE_URL`, and whether Supabase has paused the project. |
 | The Sheet isn't updating | Open **Settings** in `/admin`. It shows what is waiting and why. |
 | Google sign-in returns to the login page | Check the redirect URLs in Supabase, and that your email is verified with Google or GitHub. |
 | Codes don't arrive | Check the domain is verified in Resend, and look at its **Logs**. |

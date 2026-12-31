@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { isFree, type Product } from "@/lib/catalog";
-import { CURRENCIES, format, isCurrency, priceIn, regionFor, type Rates, type Region } from "@/lib/pricing";
+import { format, priceIn, regionFor, type Rates, type Region } from "@/lib/pricing";
 
-type Pricing = { region: Region; currency: string; setCurrency: (code: string) => void; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[] };
+type Pricing = { region: Region; currency: string; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[] };
 
 const Context = createContext<Pricing | null>(null);
 export const usePricing = () => useContext(Context)!;
@@ -26,10 +26,9 @@ async function lookUpCountry(): Promise<string | null> {
   return null;
 }
 
-export function PricingProvider(props: { region: Region; chosen: string | null; rates: Rates; onSale: string[]; children: ReactNode }) {
+export function PricingProvider(props: { region: Region; rates: Rates; onSale: string[]; children: ReactNode }) {
   const [region, setRegion] = useState(props.region);
-  const [chosen, choose] = useState(props.chosen);
-  const currency = chosen ?? region.currency;
+  const { currency } = region;
 
   useEffect(() => {
     if (props.region.country) return;
@@ -43,26 +42,11 @@ export function PricingProvider(props: { region: Region; chosen: string | null; 
   const value: Pricing = {
     region, currency, onSale: props.onSale,
     price: (product, code = currency, usual = false) => priceIn(product.price, region.tier, code, props.rates, usual),
-    setCurrency: (code) => { if (isCurrency(code)) { choose(code); remember("mts_currency", code, 365); } },
   };
   return <Context value={value}>{props.children}</Context>;
 }
 
-export function CurrencyPicker() {
-  const { currency, setCurrency, region } = usePricing();
-  const codes = [...new Set<string>([...CURRENCIES, region.currency, currency])];
-  const symbol = (code: string) => format(0, code).replace(/[\d\s]/g, "");
-  return (
-    <label className="shrink-0">
-      <span className="sr-only">Currency</span>
-      <select value={currency} onChange={(event) => setCurrency(event.target.value)} className="h-10 rounded-lg border border-line bg-surface px-2.5 font-mono text-[0.85rem] font-medium transition-colors hover:border-edge">
-        {codes.map((code) => <option key={code} value={code}>{symbol(code) === code ? code : `${code} ${symbol(code)}`}</option>)}
-      </select>
-    </label>
-  );
-}
-
-/** Always the exact price. A new key replays the short fade when the currency changes. */
+/** Always the exact price. A new key replays the short fade if the country is found after the page has loaded. */
 export function Price({ product, className = "" }: { product: Product; className?: string }) {
   const { price, currency } = usePricing();
   const now = price(product), usual = price(product, currency, true);

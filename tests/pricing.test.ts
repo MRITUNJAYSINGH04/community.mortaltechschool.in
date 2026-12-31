@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CURRENCIES, FALLBACK_RATES, format, isCurrency, priceIn, regionFor, tidy, toSubunits } from "../lib/pricing.ts";
+import { FALLBACK_RATES, format, isCurrency, priceIn, regionFor, tidy, toSubunits } from "../lib/pricing.ts";
 import { PRODUCTS } from "../lib/seed.ts";
 
 const bootcamp = PRODUCTS.find((p) => p.slug === "bootcamp")!.price;
@@ -10,6 +10,8 @@ test("country decides the price tier and first currency", () => {
   assert.deepEqual(regionFor("de"), { country: "DE", tier: "standard", currency: "EUR" });
   assert.deepEqual(regionFor("AE"), { country: "AE", tier: "standard", currency: "AED" });
   assert.deepEqual(regionFor("NP"), { country: "NP", tier: "ppp", currency: "NPR" });
+  assert.deepEqual(regionFor("JP"), { country: "JP", tier: "standard", currency: "USD" }, "Razorpay doesn't take yen");
+  for (const code of ["KR", "KW", "BH", "OM", "BR", "PL"]) assert.equal(regionFor(code).currency, "USD", code);
   assert.deepEqual(regionFor("VN"), { country: "VN", tier: "ppp", currency: "USD" });
   for (const bad of [null, undefined, "", "XX", "T1", "<script>"]) assert.deepEqual(regionFor(bad), { country: null, tier: "standard", currency: "USD" });
 });
@@ -22,7 +24,7 @@ test("your own prices are used exactly", () => {
 });
 
 test("every price is close to the real conversion and can be charged", () => {
-  for (const p of PRODUCTS) for (const tier of ["india", "standard", "ppp"] as const) for (const currency of Object.keys(FALLBACK_RATES)) {
+  for (const p of PRODUCTS.filter((x) => x.price.USD > 0)) for (const tier of ["india", "standard", "ppp"] as const) for (const currency of Object.keys(FALLBACK_RATES)) {
     const price = priceIn(p.price, tier, currency);
     const usd = tier === "india" ? p.price.INR / FALLBACK_RATES.INR! : tier === "ppp" ? p.price.ppp! : p.price.USD;
     const exact = usd * FALLBACK_RATES[currency]!;
@@ -31,8 +33,8 @@ test("every price is close to the real conversion and can be charged", () => {
   }
 });
 
-test("switching currency does not unlock another country's price", () => {
-  for (const currency of CURRENCIES) assert.ok(priceIn(bootcamp, "standard", currency) / FALLBACK_RATES[currency]! > 16, currency);
+test("no currency is a way to a cheaper price", () => {
+  for (const currency of ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD"]) assert.ok(priceIn(bootcamp, "standard", currency) / FALLBACK_RATES[currency]! > 16, currency);
 });
 
 test("rounding, smallest units and formatting", () => {

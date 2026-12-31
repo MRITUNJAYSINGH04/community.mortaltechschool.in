@@ -12,6 +12,7 @@ const SAYS: Record<Activity["type"], (row: Row) => string> = {
   PRODUCT_DOWNLOAD: (r) => `opened ${r.target_title}`,
   CHECKOUT_INIT: (r) => `started paying for ${r.target_title}`,
   PURCHASE_SUCCESS: (r) => `bought ${r.target_title} for ${r.meta?.currency} ${r.meta?.amount}`,
+  CERTIFICATE_ISSUED: (r) => `earned the certificate for ${r.target_title}`,
   FREE_ENROLL: (r) => `enrolled free in ${r.target_title}`,
 };
 const time = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });

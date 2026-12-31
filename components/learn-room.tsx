@@ -1,24 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { send } from "@/lib/send";
-import { LESSON_NAMES, parts } from "@/lib/catalog";
+import { LESSON_NAMES, lessonsToPass, parts, percentDone, plural } from "@/lib/catalog";
 import type { LearnFile, LearnLesson, LearnPage } from "@/lib/store";
 import { clock } from "@/lib/time";
+import { Claim } from "./claim";
 import { Notes } from "./notes";
 import { Markdown } from "./markdown";
 import { Player, type PlayerHandle } from "./player";
-import { Cover, Icon, Progress, Status, Tick } from "./ui";
+import { Avatar, Cover, Icon, Progress, Status, Tick } from "./ui";
+import { INSTRUCTOR } from "@/lib/site";
 
 const TABS = ["Overview", "Files and links", "Notes"] as const;
 
-export function LearnRoom({ page }: { page: LearnPage }) {
+export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
   const lessons = useMemo(() => page.modules.flatMap((m, i) => m.lessons.map((l) => ({ ...l, module: `Module ${i + 1}: ${m.title}` }))), [page]);
   const playable = lessons.filter((l) => l.ready);
   const [done, setDone] = useState(() => new Set(lessons.filter((l) => l.done).map((l) => l.id)));
   const [notes, setNotes] = useState(() => new Map(lessons.map((l) => [l.id, l.note])));
-  const [currentId, setCurrentId] = useState((playable.find((l) => !l.done) ?? playable[0])?.id);
+  const [currentId, setCurrentId] = useState(() => { const last = playable.find((l) => l.id === page.last); return (last && !last.done ? last : (playable.find((l) => !l.done) ?? last ?? playable[0]))?.id; });
   const [autoplay, setAutoplay] = useState(false);
   const [listOpen, setListOpen] = useState(true);
   const [error, setError] = useState("");
@@ -29,8 +31,11 @@ export function LearnRoom({ page }: { page: LearnPage }) {
   const current = playable.find((l) => l.id === currentId);
   const at = current ? playable.indexOf(current) : -1;
   const [previous, next] = [playable[at - 1], playable[at + 1]];
-  const finished = page.kind === "course" && lessons.length > 0 && lessons.every((l) => done.has(l.id));
-  const percent = lessons.length ? Math.floor((done.size / lessons.length) * 100) : 0;
+  const percent = percentDone(done.size, lessons.length);
+  const toGo = Math.max(0, lessonsToPass(lessons.length) - done.size);
+
+  // Remember the lesson they are on, so they can carry on from another device. Losing one of these does no harm.
+  useEffect(() => { if (currentId && !page.readOnly) void send("/api/progress", { lessonId: currentId }); }, [currentId, page.readOnly]);
 
   // Keep the current lesson in view in the list, without moving the page itself.
   useEffect(() => {
@@ -44,6 +49,13 @@ export function LearnRoom({ page }: { page: LearnPage }) {
     scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function advance() {
+    const earns = page.kind === "course" && !certificate && toGo === 1 && !done.has(current!.id);
+    if (!done.has(current!.id)) void mark(current!.id, true);
+    // Passing the mark opens the certificate window, so stay here instead of starting the next video behind it.
+    if (earns) player.current?.pause(); else if (next) open(next.id);
+  }
+
   async function mark(id: string, isDone: boolean) {
     const update = (value: boolean) => setDone((set) => { const copy = new Set(set); if (value) copy.add(id); else copy.delete(id); return copy; });
     update(isDone);
@@ -52,13 +64,13 @@ export function LearnRoom({ page }: { page: LearnPage }) {
     if (!reply.ok) update(!isDone);
   }
 
-  const claim = (finished || certificate) && <Claim productId={page.id} certificate={certificate} onIssued={setCertificate} />;
+  const claim = page.kind === "course" && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} certificate={certificate} onIssued={setCertificate} />;
 
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-line bg-surface">
         <div className="flex h-16 items-center gap-4 px-5 sm:px-6">
-          <Link href="/my-courses" className="btn btn-small shrink-0">My library</Link>
+          <Link href="/dashboard" className="btn btn-small shrink-0">My learning</Link>
           <p className="min-w-0 truncate font-display font-semibold max-sm:sr-only">{page.title}</p>
           {playable.length > 0 && (
             <>
@@ -92,7 +104,7 @@ export function LearnRoom({ page }: { page: LearnPage }) {
                 <div className="flex gap-3">
                   <button type="button" className="btn" disabled={!previous} onClick={() => previous && open(previous.id)}>Previous</button>
                   {done.has(current.id) && !next ? <button type="button" className="btn" disabled>Completed</button> : (
-                    <button type="button" className="btn btn-main" onClick={() => { if (!done.has(current.id)) void mark(current.id, true); if (next) open(next.id); }}>
+                    <button type="button" className="btn btn-main" onClick={advance}>
                       {done.has(current.id) ? "Next lesson" : next ? "Complete and continue" : "Mark as complete"}
                     </button>
                   )}
@@ -102,7 +114,7 @@ export function LearnRoom({ page }: { page: LearnPage }) {
               {claim}
               {!current.video && <Written lesson={current} />}
               <LessonTabs key={current.id} count={current.files.length + page.files.length}
-                overview={<>{current.video && current.link && <OpenLink lesson={current} />}{current.video && current.body ? <>{current.summary && <p className="mb-5 max-w-3xl whitespace-pre-line text-muted">{current.summary}</p>}<Markdown text={current.body} /></> : current.video && current.summary ? <p className="max-w-3xl whitespace-pre-line text-muted">{current.summary}</p> : <p className="text-muted">{next ? <>Up next: <button type="button" className="link text-left text-ink" onClick={() => open(next.id)}>{next.title}</button></> : "This is the last lesson."}</p>}</>}
+                overview={<>{current.video && current.link && <OpenLink lesson={current} />}{current.video && current.body ? <>{current.summary && <p className="mb-5 max-w-3xl whitespace-pre-line text-muted">{current.summary}</p>}<Markdown text={current.body} /></> : current.video && current.summary ? <p className="max-w-3xl whitespace-pre-line text-muted">{current.summary}</p> : <p className="text-muted">{next ? <>Up next: <button type="button" className="link text-left text-ink" onClick={() => open(next.id)}>{next.title}</button></> : "This is the last lesson."}</p>}{page.kind === "course" && <Teacher />}</>}
                 downloads={current.files.length + page.files.length === 0 ? <p className="text-muted">This lesson has no files or links.</p> : <>
                   {current.files.length > 0 && <Files files={current.files} />}
                   {page.files.length > 0 && <Files title="For the whole course" files={page.files} />}
@@ -115,6 +127,7 @@ export function LearnRoom({ page }: { page: LearnPage }) {
             <div className="border-b border-line p-5">
               <div className="mb-2.5 flex items-baseline justify-between gap-4"><h2 className="text-base">Course content</h2><p className="text-sm text-low">{done.size} of {lessons.length}</p></div>
               <Progress done={done.size} total={lessons.length} label="Lessons completed" />
+              {page.kind === "course" && !certificate && toGo > 0 && <p className="mt-3 text-sm text-low">{plural(toGo, "more lesson")} until you can claim your certificate.</p>}
             </div>
             {page.modules.map((module, i) => (
               <details key={i} open={module.lessons.some((l) => l.id === currentId)} className="border-b border-line">
@@ -124,6 +137,7 @@ export function LearnRoom({ page }: { page: LearnPage }) {
                   <Icon name="chevron" className="chevron size-[18px]" />
                 </summary>
                 <div className="pb-2">
+                  {module.guide && !page.readOnly && <a className="mx-5 mb-2 mt-1 inline-flex items-center gap-2 text-sm text-mint hover:text-ink" href={`/api/guides/${module.id}`}><Icon name="file" className="size-4" />Study guide (PDF)<span className="sr-only">: {module.title}</span></a>}
                   {parts(module.lessons).map((part, p) => (
                     <div key={p}>
                       {part.name && <h3 className="px-5 pb-1 pt-3 text-[0.82rem] font-semibold text-ink">{part.name}</h3>}
@@ -175,6 +189,13 @@ function LessonTabs({ count, overview, downloads, notes }: { count: number; over
   );
 }
 
+const Teacher = () => (
+  <aside aria-label="Your instructor" className="mt-10 flex max-w-3xl items-start gap-4 border-t border-line pt-6">
+    <Avatar />
+    <div className="text-sm"><p className="text-base font-semibold leading-snug">{INSTRUCTOR.name}</p><p className="text-low">{INSTRUCTOR.role}</p><p className="mt-2 text-muted">{INSTRUCTOR.bio}</p><p className="mt-2 flex gap-4"><a className="link" href={INSTRUCTOR.youtube} target="_blank" rel="noreferrer">YouTube</a><a className="link" href={INSTRUCTOR.instagram} target="_blank" rel="noreferrer">Instagram</a></p></div>
+  </aside>
+);
+
 /** A lesson you read or do, in the space where a video would be. */
 function Written({ lesson }: { lesson: LearnLesson }) {
   return (
@@ -205,26 +226,3 @@ function Files({ title, files }: { title?: string; files: LearnFile[] }) {
   );
 }
 
-function Claim({ productId, certificate, onIssued }: { productId: string; certificate: string | null; onIssued: (id: string) => void }) {
-  const [error, setError] = useState("");
-  async function claim(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const reply = await send<{ id: string }>("/api/certificates", { productId, name: new FormData(event.currentTarget).get("name") });
-    if (reply.ok) onIssued(reply.data.id);
-    else setError(reply.message);
-  }
-  return (
-    <section className="panel mb-6 border-ok/40 p-6">
-      <h2 className="text-lg">{certificate ? "Your certificate is ready" : "You've finished the course"}</h2>
-      {certificate ? (
-        <p className="mt-2">Anyone can check it at <Link className="link font-mono" href={`/verify/${certificate}`}>/verify/{certificate}</Link>.</p>
-      ) : (
-        <form onSubmit={claim} className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 basis-60"><span className="label">Name on the certificate</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" className="field" /></label>
-          <button className="btn btn-main">Get my certificate</button>
-          <p className="w-full text-sm text-muted">{error ? <span role="alert" className="text-warn">{error}</span> : "Check the spelling: it can't be changed later. Anyone with the certificate link can see this name."}</p>
-        </form>
-      )}
-    </section>
-  );
-}

@@ -11,3 +11,9 @@ export function duration(seconds: number): string {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
   return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(" ");
 }
+
+/** Certificates are dated in India, where the school is, so the ID, the printed date and LinkedIn always agree. */
+export function indianMonth(at: Date | string): { year: number; month: number } {
+  const [year, month] = new Date(at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).split("-").map(Number);
+  return { year: year!, month: month! };
+}

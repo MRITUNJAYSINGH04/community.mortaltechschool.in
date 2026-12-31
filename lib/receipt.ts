@@ -2,7 +2,7 @@ import "server-only";
 import { record } from "./events.ts";
 import { sendMail, SUPPORT } from "./mail.ts";
 import { decimals } from "./pricing.ts";
-import { SITE } from "./site.ts";
+import { SITE } from "./site-url.ts";
 import type { PaidOrder } from "./store.ts";
 
 /** Runs once for each payment, whether the buyer's browser or Razorpay told us first. */

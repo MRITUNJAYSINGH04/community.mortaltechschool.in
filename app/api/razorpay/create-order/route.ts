@@ -16,7 +16,7 @@ const Body = z.object({
   email,
 });
 
-/** Creates the order. The browser says what it wants and in which currency; the price is always worked out here. */
+/** Creates the order. The price and the currency are worked out here, from the country the request comes from. */
 export const POST = (request: Request) =>
   answer(request, async () => {
     const body = await read(request, Body);
@@ -26,6 +26,8 @@ export const POST = (request: Request) =>
 
     const [region, rates] = await Promise.all([getRegion(), getRates()]);
     const priceOf = (currency: string) => priceIn(product.price, region.tier, currency, rates);
+    // Dollars are always allowed, because the checkout offers them when a bank refuses the local currency.
+    if (body.currency !== region.currency && body.currency !== "USD") throw new Problem(409, "The price was updated. Check the new one before you pay.", { offer: { currency: region.currency, price: priceOf(region.currency) } });
     if (body.price !== priceOf(body.currency)) throw new Problem(409, "The price was updated. Check the new one before you pay.", { offer: { currency: body.currency, price: priceOf(body.currency) } });
 
     // If Razorpay will not take this currency, make the order in dollars, then rupees. The buyer confirms the new amount before paying.

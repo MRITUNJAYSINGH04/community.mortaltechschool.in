@@ -39,4 +39,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/((?!api/|_next/static|_next/image|icon.svg|robots.txt|sitemap.xml|opengraph-image).*)", "/api/admin/:path*"] };
+export const config = { matcher: ["/((?!api/|community|_next/static|_next/image|icon.svg|robots.txt|sitemap.xml|opengraph-image).*)", "/api/admin/:path*"] };

@@ -12,7 +12,7 @@
 const PROPERTIES = PropertiesService.getScriptProperties();
 
 const TABS = {
-  Users_Log: 'User_ID Timestamp_Joined Last_Login Login_Count Full_Name Email Auth_Provider Avatar_URL Country Currency Enrolled_Courses Purchased_Products Status',
+  Users_Log: 'User_ID Timestamp_Joined Last_Login Login_Count Full_Name Email Auth_Provider Avatar_URL Country Currency Enrolled_Courses Purchased_Products Status Course_Progress Certificates',
   Activity_Telemetry: 'Event_ID Timestamp User_Email Event_Type Target_ID Target_Title Metadata_JSON',
   Courses_Catalog: 'Course_ID Slug Title Subtitle Category Level Thumbnail_URL Price_INR Price_USD Discount_Price_INR Discount_Price_USD Published Created_At Updated_At',
   Course_Curriculum: 'Item_ID Course_ID Section_Order Section_Title SubSection_Title Lesson_Order Lesson_Title Content_Type Video_Source_Encoded Duration Is_Free_Preview Notes_Or_Links',
@@ -103,10 +103,15 @@ function open() {
 
 function tabFor(book, name) {
   if (!TABS[name]) throw new Error('No such tab');
-  const found = book.getSheetByName(name);
-  if (found && found.getLastRow() > 0) return found;
-  const sheet = found || book.insertSheet(name);
   const headers = TABS[name].split(' ');
+  const found = book.getSheetByName(name);
+  if (found && found.getLastRow() > 0) {
+    // Tabs made before a column was added get its heading now.
+    const have = found.getLastColumn();
+    if (have < headers.length) found.getRange(1, have + 1, 1, headers.length - have).setValues([headers.slice(have)]).setFontWeight('bold');
+    return found;
+  }
+  const sheet = found || book.insertSheet(name);
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
   sheet.setFrozenRows(1);
   return sheet;

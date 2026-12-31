@@ -1,11 +1,14 @@
 import curriculum from "../data/curriculum.json" with { type: "json" };
-import type { BasePrice, Kind, Level, TrackId } from "./catalog.ts";
+import flagship from "../data/flagship.json" with { type: "json" };
+import type { BasePrice, Kind, LessonKind, Level, TrackId } from "./catalog.ts";
 import type { Query } from "./db.ts";
 
 /** The starting catalogue, taken from the original site. After the first run, the admin panel is where products change. */
+/** A lesson is only a title until it is made. The two flagship courses arrive with their videos and written notes. */
+type SeedLesson = { title: string; kind: LessonKind; summary: string; body: string; video?: string; seconds?: number; preview?: boolean };
 type Seed = {
   slug: string; track: TrackId | null; kind: Kind; title: string; formerly?: string; summary: string; level: Level;
-  tools: string[]; outcomes: string[]; needs?: string[]; price: BasePrice; modules: { title: string; lessons: string[] }[];
+  tools: string[]; outcomes: string[]; needs?: string[]; price: BasePrice; modules: { title: string; handsOn?: boolean; lessons: (string | SeedLesson)[] }[];
   /** Positions of the modules that are mostly hands-on. */
   handsOn?: number[];
   /** Planned, not made yet. Shown with its plan and a waitlist, never a price. */
@@ -13,6 +16,9 @@ type Seed = {
 };
 
 const modules = curriculum as Record<string, Seed["modules"]>;
+const made = flagship as Record<string, { title: string; handsOn: boolean; lessons: SeedLesson[] }[]>;
+/** The flagship videos are public on YouTube, whose rules don't allow charging people to watch them, so these courses start free. */
+const FREE: BasePrice = { INR: 0, USD: 0, ppp: null };
 const COURSE: BasePrice = { INR: 299, USD: 15, ppp: 5 };
 const VAULT: BasePrice = { INR: 149, USD: 9, ppp: 4 };
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -21,6 +27,44 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 const UNPRICED: BasePrice = { INR: 499, USD: 19, ppp: 7 };
 
 export const PRODUCTS: Seed[] = [
+  {
+    slug: "ethical-hacking-masterclass",
+    track: "hacking",
+    kind: "course",
+    title: "Complete Ethical Hacking & Black Hat Offensive Security Masterclass",
+    summary: "Build a lab, then learn how attackers work inside it: reconnaissance, scanning, web attacks, Metasploit and social engineering, and how to report what you find.",
+    level: "Beginner",
+    tools: ["Kali Linux", "Nmap", "Burp Suite", "Metasploit", "Maltego", "Nessus", "Nikto", "WPScan", "DVWA", "BeEF"],
+    outcomes: [
+      "Build a safe lab with Kali, Metasploitable and DVWA",
+      "Map a target with OSINT, Nmap, Zenmap and subdomain tools",
+      "Find and explain SQL injection, XSS, CSRF, command injection and file upload flaws",
+      "Run a payload in your own lab and see what a defender would see",
+      "Write a finding that a developer can act on",
+    ],
+    needs: ["A computer that can run a virtual machine: 8 GB of memory works, 16 GB is comfortable", "No coding or security experience"],
+    price: FREE,
+    modules: made.masterclass!,
+  },
+  {
+    slug: "cybersecurity-ai-defense",
+    track: "hacking",
+    kind: "course",
+    title: "Ultimate Cybersecurity & AI Defense Bootcamp",
+    summary: "How attacks work and how to stop them: networks, malware, cryptography and risk, then AI threats such as prompt injection, voice cloning and agents with too much power.",
+    level: "Beginner",
+    tools: ["MITRE ATT&CK", "OWASP LLM Top 10", "Tor Browser", "Hashing tools", "Python"],
+    outcomes: [
+      "Explain the main threats and the control that answers each one",
+      "Say what encryption, hashing, signatures and certificates each protect",
+      "Run a vulnerability assessment from planning to retest",
+      "Spot prompt injection and set limits an AI agent can't talk its way past",
+      "Leave with a one-page defence plan for yourself or a small team",
+    ],
+    needs: ["A computer and an internet connection", "No technical background"],
+    price: FREE,
+    modules: made.defense!,
+  },
   {
     slug: "llm-foundations",
     track: "ai",
@@ -260,8 +304,10 @@ export async function seed(query: Query) {
     for (const [index, module] of p.modules.entries()) {
       await query(
         `with m as (insert into modules (product_id, title, hands_on, position) values ($1, $2, $3, $4) returning id)
-         insert into lessons (module_id, title, position) select m.id, t.title, t.n - 1 from m, jsonb_array_elements_text($5::jsonb) with ordinality t(title, n)`,
-        [row!.id, module.title, p.handsOn?.includes(index) ?? false, index, JSON.stringify(module.lessons)],
+         insert into lessons (module_id, title, position, kind, summary, body, video_id, seconds, preview, ready)
+         select m.id, t.l ->> 'title', t.n - 1, coalesce(t.l ->> 'kind', 'video'), coalesce(t.l ->> 'summary', ''), coalesce(t.l ->> 'body', ''), t.l ->> 'video', (t.l ->> 'seconds')::int, coalesce((t.l ->> 'preview')::boolean, false), t.l ? 'body'
+         from m, jsonb_array_elements($5::jsonb) with ordinality t(l, n)`,
+        [row!.id, module.title, module.handsOn ?? p.handsOn?.includes(index) ?? false, index, JSON.stringify(module.lessons.map((l) => (typeof l === "string" ? { title: l } : l)))],
       );
     }
   }

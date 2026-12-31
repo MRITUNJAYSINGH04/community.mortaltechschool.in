@@ -5,7 +5,7 @@ import { allow } from "@/lib/db";
 import { answer, clientIp, email, Problem, read } from "@/lib/http";
 import { mailReady, sendMail, SUPPORT } from "@/lib/mail";
 import { keyedHash } from "@/lib/session";
-import { SITE } from "@/lib/site";
+import { SITE } from "@/lib/site-url";
 import { saveCode } from "@/lib/store";
 import { getUser } from "@/lib/users";
 

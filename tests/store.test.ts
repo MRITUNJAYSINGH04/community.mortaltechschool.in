@@ -12,8 +12,8 @@ const me = (email: string, orderId: string | null = null) => ({ email, orderId }
 
 test("the first query creates the tables and the real catalogue", async () => {
   const products = await store.listProducts();
-  assert.deepEqual(Object.fromEntries(products.map((p) => [p.slug, p.lessons])), { "llm-foundations": 15, "ai-agents": 14, "ai-automation": 12, "ai-security": 10, bootcamp: 199, osint: 47, blackhat: 42, android: 20, osint900: 19, cyber400: 7, detective: 4, malware: 4 });
-  assert.ok(products.every((p) => !p.ready), "nothing can be sold before it has content");
+  assert.deepEqual(Object.fromEntries(products.map((p) => [p.slug, p.lessons])), { "ethical-hacking-masterclass": 68, "cybersecurity-ai-defense": 55, "llm-foundations": 15, "ai-agents": 14, "ai-automation": 12, "ai-security": 10, bootcamp: 199, osint: 47, blackhat: 42, android: 20, osint900: 19, cyber400: 7, detective: 4, malware: 4 });
+  assert.deepEqual(products.filter((p) => p.ready).map((p) => p.slug), ["ethical-hacking-masterclass", "cybersecurity-ai-defense"], "nothing else opens before it has content");
 });
 
 test("saving keeps lesson IDs, and the public catalogue never carries video or Drive IDs", async () => {
@@ -139,22 +139,45 @@ test("a bundle opens what is inside it, and sells only when all of it is ready",
   assert.deepEqual((await store.listOwned(me("c@x.com"))).map((c) => c.slug), ["bootcamp", "osint"]);
 });
 
-test("certificates need every lesson, uploaded or not, and stop being valid if access ends", async () => {
+test("certificates open at 75% of the whole course, and stop being valid if access ends", async () => {
   const { id } = await product("bootcamp");
-  const lesson = (await store.getForEditing(id))!.modules[0]!.lessons[0]!.id!;
-  assert.equal(await store.issueCertificate(me("c@x.com"), id, "Asha Rao"), null);
-  assert.equal(await store.setDone(me("nobody@x.com"), lesson, true), null);
-  await store.setDone(me("c@x.com"), lesson, true);
-  assert.equal(await store.issueCertificate(me("c@x.com"), id, "Asha Rao"), null, "one uploaded lesson out of many is not the whole course");
-  const course = (await store.getForEditing(id))!;
-  course.modules = [{ ...course.modules[0]!, lessons: [course.modules[0]!.lessons[0]!] }];
+  const course = (await store.getForEditing(id))!, extra = course.modules[0]!.lessons.slice(0, 4);
+  course.modules = [{ ...course.modules[0]!, lessons: extra }];
   assert.equal(await store.saveProduct(course), "saved");
-  const code = (await store.issueCertificate(me("c@x.com"), id, "Asha Rao"))!;
-  assert.match(code, /^MTS-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
-  assert.equal(await store.issueCertificate(me("c@x.com"), id, "Someone Else"), code);
-  assert.deepEqual([(await store.getCertificate(code))!.name, (await store.getCertificate(code))!.valid], ["Asha Rao", true]);
+  const lessons = (await store.getForEditing(id))!.modules[0]!.lessons.map((l) => l.id!);
+  await db.query("update lessons set ready = true where id = any($1::uuid[])", [lessons]);
+  const claim = (name: string) => store.issueCertificate(me("c@x.com"), id, name);
+  assert.equal(await store.setDone(me("nobody@x.com"), lessons[0]!, true), null);
+  for (const lesson of lessons.slice(0, 2)) await store.setDone(me("c@x.com"), lesson, true);
+  assert.equal(await claim("Asha Rao"), null, "half is not enough");
+  await store.setDone(me("c@x.com"), lessons[2]!, true);
+  const first = (await claim("Asha Rao"))!;
+  assert.match(first.id, /^MTS-20\d\d-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+  assert.equal(first.isNew, true);
+  assert.deepEqual(await claim("Someone Else"), { id: first.id, isNew: false }, "the name is locked once issued");
+  assert.deepEqual([(await store.getCertificate(first.id))!.name, (await store.getCertificate(first.id))!.valid], ["Asha Rao", true]);
+  assert.equal((await store.listOwned(me("c@x.com"))).find((c) => c.id === id)!.certificate!.id, first.id);
+  const study = await store.getStudy("c@x.com");
+  assert.deepEqual([study.lessons, study.days.length], [3, 1]);
   await store.setRevoked((await store.listPeople("c@x.com"))[0]!.access[0]!.id, true);
-  assert.equal((await store.getCertificate(code))!.valid, false);
+  assert.equal((await store.getCertificate(first.id))!.valid, false);
+});
+
+test("the flagship courses arrive finished, with videos, written notes and a study guide each", async () => {
+  const [masterclass, bootcamp] = (await store.listProducts()).slice(0, 2);
+  assert.deepEqual([masterclass!.slug, bootcamp!.slug], ["ethical-hacking-masterclass", "cybersecurity-ai-defense"]);
+  for (const course of [masterclass!, bootcamp!]) {
+    assert.ok(course.ready && course.lessons > 40 && course.lessons === course.lessonsReady);
+    assert.ok(!JSON.stringify(course).includes("W1G2Pf7Jzi4"), "no video ID in the public catalogue");
+    await store.enrolFree("flag@x.com", course.slug, "IN");
+    const page = (await store.getLearnPage(me("flag@x.com"), course.slug))!;
+    assert.ok(page.modules.every((m) => m.guide && m.lessons.every((l) => l.body.length > 600 && l.summary)));
+    assert.equal((await store.getGuide(me("flag@x.com"), page.modules[0]!.id))!.lessons.length, page.modules[0]!.lessons.length);
+    assert.equal(await store.getGuide(me("stranger@x.com"), page.modules[0]!.id), undefined);
+    assert.equal(await store.setVisit(me("stranger@x.com"), page.modules[0]!.lessons[1]!.id), false);
+    assert.equal(await store.setVisit(me("flag@x.com"), page.modules[0]!.lessons[1]!.id), true);
+    assert.equal((await store.getLearnPage(me("flag@x.com"), course.slug))!.last, page.modules[0]!.lessons[1]!.id);
+  }
 });
 
 test("free products open once, and never for someone the admin removed", async () => {

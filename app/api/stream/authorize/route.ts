@@ -8,7 +8,8 @@ const HOURS = 4;
 
 /**
  * Drive and MP4 videos are passed through our own server, so the browser only gets a sealed ticket that stops working after a few hours.
- * YouTube and Vimeo only play inside their own frame, which needs the video's ID, so that ID is sent, one lesson at a time.
+ * YouTube and Vimeo only play inside their own frame, which needs the video's ID, so that ID is sent, encoded, one lesson at a time.
+ * Encoding keeps it out of plain sight in the reply. It is not a secret: the YouTube frame itself has to know it.
  */
 function source(video: string, lessonId: string, email: string) {
   if (video.startsWith("vimeo:")) {
@@ -16,7 +17,7 @@ function source(video: string, lessonId: string, email: string) {
     return { type: "vimeo" as const, video: id!, hash };
   }
   if (video.includes(":")) return { type: "file" as const, video: `/api/stream/${seal(JSON.stringify({ video, lessonId, email, until: Date.now() + HOURS * 3_600_000 }))}` };
-  return { type: "youtube" as const, video };
+  return { type: "youtube" as const, video: Buffer.from(video).toString("base64url") };
 }
 
 /** The only place a video leaves the server: one lesson at a time, to someone enrolled in it. Free previews are open to everyone. */

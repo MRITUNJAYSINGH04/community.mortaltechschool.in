@@ -14,7 +14,7 @@ const position = {
 };
 
 /** Lets the notes under a video read its position and jump to one. */
-export type PlayerHandle = { time: () => number | null; jump: (seconds: number) => void };
+export type PlayerHandle = { time: () => number | null; jump: (seconds: number) => void; pause: () => void };
 
 /**
  * Plays a lesson inside our own controls. The video is asked for only when someone presses play, and only sent if they are enrolled or the lesson is a free preview.
@@ -61,6 +61,7 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
 
   useImperativeHandle(handle, () => ({
     time: () => player.current?.time() ?? null,
+    pause: () => player.current?.pause(),
     jump: (seconds) => { if (player.current) { player.current.seek(seconds); player.current.play(); } else void start(seconds); frame.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
   }), [start]);
 

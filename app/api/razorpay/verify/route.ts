@@ -30,5 +30,5 @@ export const POST = (request: Request) =>
     // Paying does not prove you own the email you typed, so this session opens this order only.
     const viewer = await getViewer();
     if (!(viewer?.email === order.email && !viewer.orderId)) (await cookies()).set(STUDENT_COOKIE, await makeStudentToken({ email: order.email, orderId: order.id }), studentCookie);
-    return Response.json({ paymentId: body.razorpay_payment_id, url: order.kind === "bundle" ? "/my-courses" : `/learn/${order.slug}` });
+    return Response.json({ paymentId: body.razorpay_payment_id, url: order.kind === "bundle" ? "/dashboard" : `/learn/${order.slug}` });
   });
