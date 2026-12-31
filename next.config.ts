@@ -9,7 +9,10 @@ const config: NextConfig = {
   outputFileTracingIncludes: { "/verify/**": ["assets/fonts/*"], "/api/guides/**": ["assets/fonts/*"] },
   // The joining form from community.mortaltechschool.in, kept as it was.
   rewrites: async () => [{ source: "/community", destination: "/community.html" }],
-  redirects: async () => [{ source: "/my-courses", destination: "/dashboard", permanent: true }],
+  redirects: async () => [
+    { source: "/my-courses", destination: "/dashboard", permanent: true },
+    { source: "/courses", destination: "/#courses", permanent: false },
+  ],
   headers: async () => [
     {
       source: "/:path*",
