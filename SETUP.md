@@ -66,7 +66,7 @@ A button only shows on the site once its provider is on.
 
 - The database is the original and the Sheet is a copy. Editing a row in the Sheet doesn't change the site.
 - Each change is written to the database and to a waiting list in one step, then sent to the Sheet within seconds. If Google doesn't answer, it stays on the list until the next change or the daily job.
-- Video and delivery links are sealed in the Sheet. Only the site can read them, using `JWT_SECRET`. If you change `JWT_SECRET`, press **Send everything again**.
+- Video and delivery links are sealed in the Sheet. Only the site can read them, using `JWT_SECRET`. If you change `JWT_SECRET`, or add it later, press **Send everything again**.
 - If the database is down, visitors still see the catalogue, and students who are signed in can still open their lessons and videos. Buying, progress, notes, downloads and the admin panel wait until it is back.
 
 ## 4. Get Razorpay test keys
@@ -85,7 +85,7 @@ Your current site is already on Vercel, so anything pushed to `main` replaces it
 3. In **Settings**, **Environment Variables**, add the values you have so far. `.env.example` lists every name. Tick **Preview** and **Production**.
 4. Deploy the branch and open its preview address.
 5. Set `ADMIN_EMAILS` to the Google account you want to run the site with. Only accounts listed there can open `/admin`, and the server checks on every page and every request.
-6. Go to `/admin/login`. If you also want a separate password as a way in when Google and email are down, leave `ADMIN_EMAILS` out for a moment. The page then shows a form that makes `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `JWT_SECRET`. The password never leaves your browser. Otherwise set `JWT_SECRET` to at least 32 random characters.
+6. Go to `/admin/login`. If you also want a separate password as a way in when Google and email are down, use the form on that page. It makes `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`, and `JWT_SECRET` if the site has no secret yet. The password never leaves your browser. Otherwise you can leave `JWT_SECRET` out if you connected Supabase through Vercel: the site makes its own from `SUPABASE_JWT_SECRET`. Changing either one signs everyone out.
 7. Redeploy after adding values. Sign in at `/login`, and `/admin` opens.
 
 Use a separate Supabase project for **Preview** if you don't want test orders mixed with real ones.

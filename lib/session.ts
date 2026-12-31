@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, createHmac, pbkdf2, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { jwtVerify, SignJWT } from "jose";
+import { appSecret } from "./app-secret.ts";
 
 export const ADMIN_COOKIE = "__Host-mts_admin";
 export const STUDENT_COOKIE = "__Host-mts_student";
@@ -16,8 +17,8 @@ const STUDENT_DAYS = 30;
 export type Viewer = { email: string; orderId: string | null };
 
 function secret(): Uint8Array {
-  const value = process.env.JWT_SECRET ?? "";
-  if (value.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
+  const value = appSecret();
+  if (!value) throw new Error("JWT_SECRET must be at least 32 characters");
   return new TextEncoder().encode(value);
 }
 
@@ -49,7 +50,7 @@ export const isAdminEmail = (email: string) => adminEmails().includes(email.trim
 const adminStamp = () => createHash("sha256").update(`${process.env.ADMIN_PASSWORD_HASH}`).digest("base64url").slice(0, 16);
 
 /** Whether the separate admin password works. Admins can also sign in like anyone else, with an email in ADMIN_EMAILS. */
-export const adminReady = () => Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD_HASH && (process.env.JWT_SECRET ?? "").length >= 32);
+export const adminReady = () => Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD_HASH && appSecret());
 
 export const makeAdminToken = (email: string) =>
   new SignJWT({ email, stamp: adminStamp() }).setProtectedHeader({ alg: "HS256" }).setAudience("admin").setExpirationTime(`${ADMIN_HOURS}h`).sign(secret());

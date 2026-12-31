@@ -22,7 +22,7 @@ function fromLink(): { code: string; email: string } | null {
   }
 }
 
-export function LoginForm({ next, providers }: { next: string; providers: (keyof typeof NAMES)[] }) {
+export function LoginForm({ next, providers, email: canEmail }: { next: string; providers: (keyof typeof NAMES)[]; email: boolean }) {
   const [way, setWay] = useState<Way>("code");
   const [email, setEmail] = useState("");
   const [linkCode, setLinkCode] = useState("");
@@ -63,6 +63,8 @@ export function LoginForm({ next, providers }: { next: string; providers: (keyof
     setBusy(false);
   }
 
+  // Without a mail service no code can arrive, so don't offer one.
+  if (!canEmail && !providers.length) return <p role="status" className="border-l-2 border-warn pl-3">Sign-in opens very soon. Nothing is wrong with your account.</p>;
   return (
     <div className="grid gap-5">
       {way !== "enter" && providers.length > 0 && (
@@ -72,10 +74,10 @@ export function LoginForm({ next, providers }: { next: string; providers: (keyof
               <a key={id} className="btn" href={`/api/auth/oauth/${id}?next=${encodeURIComponent(next)}`}><svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">{LOGOS[id]}</svg>Continue with {NAMES[id]}</a>
             ))}
           </div>
-          <p className="flex items-center gap-4 text-sm text-low before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or use your email</p>
+          {canEmail && <p className="flex items-center gap-4 text-sm text-low before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or use your email</p>}
         </>
       )}
-      <form key={way} onSubmit={submit} className="grid gap-4">
+      {canEmail && <form key={way} onSubmit={submit} className="grid gap-4">
         {way === "enter" ? (
           <>
             <p role="status">{linkCode ? <>Signing in as <strong className="break-all">{email}</strong>.</> : <>We sent an 8-digit code to <strong className="break-all">{email}</strong>. It works for 10 minutes. Check spam if you don&apos;t see it.</>}</p>
@@ -99,7 +101,7 @@ export function LoginForm({ next, providers }: { next: string; providers: (keyof
         {way === "code" && <button type="button" className="link justify-self-start text-sm" onClick={() => go("password")}>Use a password instead</button>}
         {way === "password" && <button type="button" className="link justify-self-start text-sm" onClick={() => go("code")}>Forgot it, or never set one? Get a code</button>}
         {way === "enter" && <button type="button" className="link justify-self-start text-sm" onClick={() => go("code")}>Use another email or send a new code</button>}
-      </form>
+      </form>}
     </div>
   );
 }

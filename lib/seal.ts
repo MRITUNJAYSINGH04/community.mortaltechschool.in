@@ -1,8 +1,9 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { appSecret } from "./app-secret.ts";
 
-/** A key made from JWT_SECRET and used only for this. Changing JWT_SECRET means pressing "Send everything again" in the admin panel. */
-const key = () => Buffer.from(hkdfSync("sha256", process.env.JWT_SECRET ?? "", "mortal-tech-school", "sheet-links", 32));
+/** A key made from the site's secret and used only for this. Changing that secret means pressing "Send everything again" in the admin panel. */
+const key = () => Buffer.from(hkdfSync("sha256", appSecret(), "mortal-tech-school", "sheet-links", 32));
 
 /** Hides a video source or file link before it goes into the Google Sheet, so someone who can read the Sheet can't open what it points to. */
 export function seal(text: string): string {
