@@ -1,0 +1,29 @@
+import "server-only";
+
+export type RazorpayOrder = { id: string; amount: number; currency: string; status: string };
+export type RazorpayPayment = { id: string; order_id: string; amount: number; currency: string; status: string };
+
+export const keyId = () => process.env.RAZORPAY_KEY_ID ?? "";
+export const paymentsReady = () => Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+
+export class RazorpayError extends Error {}
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const reply = await fetch(`https://api.razorpay.com/v1/${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Basic ${btoa(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`)}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  const result = (await reply.json().catch(() => ({}))) as T & { error?: { description?: string } };
+  if (!reply.ok) throw new RazorpayError(result.error?.description ?? `Razorpay replied ${reply.status}`);
+  return result;
+}
+
+export const createOrder = (order: { amount: number; currency: string; receipt: string; notes: Record<string, string> }) => call<RazorpayOrder>("orders", order);
+export const getPayment = (id: string) => call<RazorpayPayment>(`payments/${encodeURIComponent(id)}`);
+
+/** Takes money the bank has approved but not yet moved. If Razorpay did it first, this fails, so look again. */
+export const capture = (p: RazorpayPayment) =>
+  call<RazorpayPayment>(`payments/${encodeURIComponent(p.id)}/capture`, { amount: p.amount, currency: p.currency }).catch(() => getPayment(p.id));

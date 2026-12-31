@@ -1,0 +1,30 @@
+import { randomInt } from "node:crypto";
+import { after } from "next/server";
+import { z } from "zod";
+import { allow } from "@/lib/db";
+import { answer, clientIp, email, Problem, read } from "@/lib/http";
+import { mailReady, sendMail, SUPPORT } from "@/lib/mail";
+import { keyedHash } from "@/lib/session";
+import { SITE } from "@/lib/site-url";
+import { saveCode } from "@/lib/store";
+import { getUser } from "@/lib/users";
+
+/** Emails a sign-in code and a link that fills it in. It works for new and existing accounts alike, so it doesn't reveal who has one. */
+export const POST = (request: Request) =>
+  answer(request, async () => {
+    const body = await read(request, z.object({ email }));
+    if (!mailReady()) throw new Problem(503, `Sign-in email isn't working right now. Write to ${SUPPORT}.`);
+    if (!(await allow(`code-ip:${clientIp(request)}`, 15, 60)) || !(await allow(`code:${body.email}`, 4, 15))) throw new Problem(429, "Too many codes requested. Wait 15 minutes and try again.");
+    if (!(await allow(`code-day:${body.email}`, 10, 24 * 60))) throw new Problem(429, "You've had 10 codes today. Use Google, GitHub or your password, or try again tomorrow.");
+    // The email plan has a daily limit. Codes leave some of it for receipts, and new addresses leave some for people who already have an account.
+    const limit = Number(process.env.MAIL_DAILY_LIMIT) || 100;
+    if (!(await allow("code-all", Math.floor(limit * 0.85), 24 * 60))) throw new Problem(429, "We can't send more codes today. Use Google, GitHub or your password, or try again tomorrow.");
+    if (!(await getUser(body.email)) && !(await allow("code-new", Math.floor(limit * 0.6), 24 * 60))) throw new Problem(429, "We can't send more sign-up emails today. Try Google or GitHub, or come back tomorrow.");
+    const code = String(randomInt(100_000_000)).padStart(8, "0");
+    await saveCode(body.email, keyedHash(`${body.email}:${code}`));
+    const site = process.env.VERCEL_ENV === "production" ? SITE : new URL(request.url).origin;
+    // The code sits after a #, which browsers never send to a server, so it stays out of logs.
+    const link = `${site}/login#${Buffer.from(`${code}${body.email}`).toString("base64url")}`;
+    after(() => sendMail(body.email, `${code} is your sign-in code`, `Your Mortal Tech School sign-in code is ${code}\n\nOr open this link and press Sign in:\n${link}\n\nBoth work for 10 minutes. If you didn't ask for this, ignore the email and don't share the code.`));
+    return Response.json({ ok: true });
+  });
