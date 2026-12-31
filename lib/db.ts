@@ -1,5 +1,6 @@
 import "server-only";
 import type { Pool } from "pg";
+import { databaseUrl } from "./database-url.ts";
 import { SCHEMA } from "./schema.ts";
 import { seed } from "./seed.ts";
 
@@ -29,7 +30,7 @@ const encryption = (url: string) => {
 };
 
 async function connect(): Promise<Database> {
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (url) {
     const { Pool } = await import("pg");
     const pool: Pool = new Pool({ connectionString: url, ssl: encryption(url), max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 8000 });

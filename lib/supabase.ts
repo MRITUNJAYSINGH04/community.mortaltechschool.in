@@ -7,7 +7,7 @@ import type { Profile, Provider } from "./users.ts";
  * We then start our own session, so people who are signed in stay signed in if a free Supabase project is paused.
  */
 const url = () => (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-const key = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const key = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
 export const PROVIDERS = { google: "Google", github: "GitHub" } as const satisfies Record<string, Provider>;
 export type ProviderId = keyof typeof PROVIDERS;
 export const supabaseReady = () => Boolean(url() && key());
