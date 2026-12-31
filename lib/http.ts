@@ -1,7 +1,10 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
+import { DatabaseDown } from "./db.ts";
 import { ADMIN_COOKIE, isAdminToken, readStudentToken, STUDENT_COOKIE } from "./session.ts";
+import { sheetReady, syncSheet } from "./sheet.ts";
 
 export const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address."));
 
@@ -19,13 +22,21 @@ function checkOrigin(request: Request) {
   if (!URL.canParse(origin) || new URL(origin).host !== request.headers.get("host")) throw new Problem(403, "This request came from another site.");
 }
 
+/** Sends any change this request made to the Google Sheet, once the visitor has their answer. */
+export function sendToSheet() {
+  if (sheetReady()) after(syncSheet);
+}
+
 /** Runs a handler and turns any failure into a clean JSON reply. Unexpected errors are logged, never shown. */
 export async function answer(request: Request, run: () => Promise<Response>): Promise<Response> {
   try {
     checkOrigin(request);
-    return await run();
+    const reply = await run();
+    if (request.method !== "GET" && reply.ok) sendToSheet();
+    return reply;
   } catch (error) {
     if (error instanceof Problem) return Response.json({ message: error.message, ...error.extra }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    if (error instanceof DatabaseDown) return Response.json({ message: "We can't save anything right now. Try again in a few minutes." }, { status: 503, headers: { "Retry-After": "120", "Cache-Control": "no-store" } });
     console.error(request.method, new URL(request.url).pathname, error);
     return Response.json({ message: "Something went wrong on our side. Please try again." }, { status: 500 });
   }

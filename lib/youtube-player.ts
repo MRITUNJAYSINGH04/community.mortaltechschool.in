@@ -26,11 +26,10 @@ export type VideoCheck = { seconds: number } | { problem: string };
 /** Puts a video in `place` and reports its length, or why students wouldn't be able to watch it. Call the result to remove it. */
 export function checkVideo(place: HTMLElement, video: string, report: (result: VideoCheck) => void): () => void {
   let player: YTPlayer | undefined, over = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const finish = (result: VideoCheck) => { if (!over) { over = true; clearTimeout(timer); report(result); } };
   const target = document.createElement("div");
   place.replaceChildren(target);
-  timer = setTimeout(() => finish({ problem: "YouTube didn't answer, so we don't know this video's length yet." }), 15_000);
+  const timer = setTimeout(() => finish({ problem: "YouTube didn't answer, so we don't know this video's length yet." }), 15_000);
   loadYouTube().then((YT) => {
     if (over) return;
     const read = (p: YTPlayer) => { const seconds = Math.round(p.getDuration?.() || 0); if (seconds > 0) finish({ seconds }); else if (!over) setTimeout(() => read(p), 400); };

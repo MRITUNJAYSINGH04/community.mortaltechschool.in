@@ -26,7 +26,7 @@ export function LeadForm({ interest, button, done }: { interest: string; button:
         <button className="btn btn-main shrink-0" disabled={state === "busy"}>{state === "busy" ? "Sending…" : button}</button>
       </div>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute size-px opacity-0" />
-      <p id={`${id}-note`} className="mt-2 text-sm text-muted">{error ? <span role="alert" className="text-warn">{error}</span> : "We'll also send course news. Ask us to stop at any time."}</p>
+      <p id={`${id}-note`} className="mt-2 text-sm text-muted">{error ? <span role="alert" className="text-warn">{error}</span> : interest === "cheat-sheet" ? "We'll also send course news. Ask us to stop at any time." : "One email when it opens, and nothing else."}</p>
     </form>
   );
 }

@@ -1,0 +1,8 @@
+import { listActivity } from "@/lib/events";
+import { answer, requireAdmin } from "@/lib/http";
+
+export const GET = (request: Request) =>
+  answer(request, async () => {
+    await requireAdmin();
+    return Response.json(await listActivity(), { headers: { "Cache-Control": "no-store" } });
+  });

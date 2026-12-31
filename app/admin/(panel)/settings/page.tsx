@@ -1,15 +1,18 @@
+import { SheetPanel } from "@/components/admin/sheet-panel";
 import { PageHead } from "@/components/admin/table";
 import { Tick } from "@/components/ui";
 import { adminPage } from "@/lib/page-guard";
 import { checks } from "@/lib/setup-checks";
+import { sheetReady, sheetStatus } from "@/lib/sheet";
 import { listLog } from "@/lib/store";
 
 export default async function Page() {
   await adminPage();
-  const log = await listLog();
+  const [log, sheet] = await Promise.all([listLog(), sheetStatus()]);
   return (
     <>
-      <PageHead title="Settings check" note="These are set in Vercel, under Settings, then Environment Variables. Redeploy after changing one. SETUP.md explains each step." />
+      <PageHead title="Settings" note="These are set in Vercel, under Settings, then Environment Variables. Redeploy after changing one. SETUP.md explains each step." />
+      <SheetPanel ready={sheetReady()} waiting={sheet.waiting} lastSent={sheet.lastSent && `${new Date(sheet.lastSent).toISOString().slice(0, 16).replace("T", " ")} UTC`} problem={sheet.problem} url={process.env.SHEET_URL ?? ""} />
       <ul className="panel mb-12 divide-y divide-line">
         {checks().map((c) => (
           <li key={c.name} className="flex gap-4 px-5 py-4">

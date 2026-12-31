@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { PrintButton } from "@/components/print-button";
 
@@ -56,7 +57,7 @@ export default function Page() {
           ))}</dl>
         </section>
       ))}
-      <p className="no-print mt-12 border-t border-line pt-6">Want to practise these properly? <a className="link" href="/courses/bootcamp">The bootcamp starts with building the lab</a>.</p>
+      <p className="no-print mt-12 border-t border-line pt-6">Want to practise these properly? <Link className="link" href="/courses/bootcamp">The bootcamp starts with building the lab</Link>.</p>
     </main>
   );
 }

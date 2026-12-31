@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import type { Product } from "@/lib/catalog";
+import { usePathname, useRouter } from "next/navigation";
+import { isFree, type Product } from "@/lib/catalog";
 import { format } from "@/lib/pricing";
 import { send } from "@/lib/send";
 import { Dialog } from "./dialog";
@@ -49,7 +50,12 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<View>({ step: "form" });
   const [email, setEmail] = useState("");
+  const [claiming, setClaiming] = useState(false);
+  const [problem, setProblem] = useState("");
+  const router = useRouter();
+  const path = usePathname();
   const selling = onSale.includes(product.slug);
+  const free = isFree(product);
   const offer: Offer = (view.step === "form" && view.offer) || { currency, price: price(product) };
 
   function open() {
@@ -57,6 +63,17 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
     if (receipt) void confirmPayment(receipt);
     else setView({ step: "form" });
     dialog.current?.showModal();
+  }
+
+  /** Free things open in one click. Someone who isn't signed in comes back here afterwards. */
+  async function claim() {
+    setClaiming(true);
+    setProblem("");
+    const reply = await send<{ url: string }>("/api/enrol", { product: product.slug });
+    if (reply.ok) return router.push(reply.data.url);
+    if (reply.status === 401) return router.push(`/login?next=${encodeURIComponent(path)}`);
+    setProblem(reply.message);
+    setClaiming(false);
   }
 
   async function confirmPayment(receipt: Receipt) {
@@ -84,7 +101,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
     let failure = "";
     const checkout = new window.Razorpay!({
       key: order.key, order_id: order.orderId, amount: order.amount, currency: order.currency,
-      name: "Mortal Tech School", description: order.title, prefill: { email }, theme: { color: "#0D1117" },
+      name: "Mortal Tech School", description: order.title, prefill: { email }, theme: { color: "#050507" },
       handler: (receipt: Receipt) => {
         pending.save(product.slug, receipt);
         dialog.current?.showModal();
@@ -106,13 +123,14 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
 
   return (
     <>
-      <button type="button" onClick={open} className={`btn btn-main ${className}`}>
-        {selling ? "Enrol now" : "Notify me"}<span className="sr-only">: {product.title}</span>
+      <button type="button" disabled={claiming} onClick={selling && free ? claim : open} className={`btn btn-main ${className}`}>
+        {claiming ? "Opening…" : product.waitlist ? "Join the waitlist" : !selling ? "Notify me" : free ? (product.kind === "course" ? "Enrol for free" : "Get it free") : product.kind === "course" ? "Enrol now" : "Buy now"}<span className="sr-only">: {product.title}</span>
       </button>
+      {problem && <p role="alert" className="mb-3 text-sm text-warn">{problem}</p>}
       <Dialog ref={dialog} title={product.title}>
         {!selling && view.step === "form" ? (
           <>
-            <p className="mb-5 text-muted">Enrolment is closed right now. Leave your email and we&apos;ll write when it opens.</p>
+            <p className="mb-5 text-muted">{product.waitlist ? "This is planned and not open yet. Leave your email and we'll write once, when it opens." : "Enrolment is closed right now. Leave your email and we'll write when it opens."}</p>
             <LeadForm interest={product.slug} button="Notify me" done={<p>Saved. We&apos;ll email you when enrolment opens.</p>} />
           </>
         ) : view.step === "form" ? (

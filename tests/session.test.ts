@@ -17,10 +17,11 @@ test("admin password", async () => {
 });
 
 test("a student session can never open the admin panel, and changing the password ends admin sessions", async () => {
-  const admin = await s.makeAdminToken();
+  const admin = await s.makeAdminToken("admin@example.com");
   const student = await s.makeStudentToken({ email: "admin@example.com", orderId: null });
   assert.equal(await s.isAdminToken(admin), true);
   assert.equal(await s.isAdminToken(student), false);
+  assert.equal(await s.isAdminToken(await s.makeAdminToken("someone@example.com")), false, "only listed emails are admins");
   assert.equal(await s.readStudentToken(admin), null);
   assert.equal(await s.isAdminToken(admin.slice(0, -3) + "abc"), false);
   const unsigned = `${Buffer.from('{"alg":"none"}').toString("base64url")}.${admin.split(".")[1]}.`;

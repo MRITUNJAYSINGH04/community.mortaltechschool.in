@@ -19,11 +19,19 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 async function Room({ viewer, slug }: { viewer: Viewer; slug: string }) {
   const page = await getLearnPage(viewer, slug);
   if (page) return <LearnRoom page={page} />;
+  if (viewer.orderId)
+    return (
+      <main className="wrap max-w-2xl py-20">
+        <h1 className="h1">Sign in to open this</h1>
+        <p className="mt-4 text-muted">You&apos;re signed in from a purchase, which only opens that one order. Sign in as {viewer.email} to see everything you own. If you paid twice for the same thing, write to us and we&apos;ll refund one.</p>
+        <Link className="btn btn-main mt-7" href={`/login?next=${encodeURIComponent(`/learn/${slug}`)}`}>Sign in</Link>
+      </main>
+    );
   return (
     <main className="wrap max-w-2xl py-20">
       <h1 className="h1">This course isn&apos;t in your account</h1>
       <p className="mt-4 text-muted">You&apos;re signed in as {viewer.email}. If you bought it with another email, sign in with that one.</p>
-      <div className="mt-7 flex flex-wrap gap-3"><Link className="btn btn-main" href="/login">Use another email</Link><Link className="btn" href="/my-courses">My learning</Link></div>
+      <div className="mt-7 flex flex-wrap gap-3"><Link className="btn btn-main" href="/login">Use another email</Link><Link className="btn" href="/my-courses">My library</Link></div>
     </main>
   );
 }

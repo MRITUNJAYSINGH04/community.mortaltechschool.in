@@ -1,53 +1,76 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { plural, type Lesson, type Product } from "@/lib/catalog";
+import { LESSON_NAMES, parts, plural, type Lesson, type Product } from "@/lib/catalog";
+import type { PreviewText } from "@/lib/store";
 import { clock, duration } from "@/lib/time";
 import { EnrolButton } from "./checkout";
 import { Dialog } from "./dialog";
+import { Markdown } from "./markdown";
 import { Player } from "./player";
 import { Icon } from "./ui";
 
+const ICONS = { video: "watch", article: "text", lab: "lab", resource: "link" } as const;
+
 export function Syllabus({ product }: { product: Product }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [watching, setWatching] = useState<Lesson | null>(null);
+  const [open, setOpen] = useState<Lesson | null>(null);
+  const [text, setText] = useState<PreviewText | string | null>(null);
   const isCourse = product.kind === "course";
+
+  async function preview(lesson: Lesson) {
+    setOpen(lesson);
+    setText(null);
+    dialog.current?.showModal();
+    if (lesson.kind === "video") return;
+    const reply = await fetch(`/api/lessons/${lesson.id}`).then((r) => r.json() as Promise<PreviewText & { message?: string }>, () => null);
+    setText(!reply ? "We couldn't load this. Check your connection and try again." : (reply.message ?? reply));
+  }
+
   return (
     <>
-      <div className="panel divide-y divide-line overflow-hidden">
+      <div className="border border-line bg-surface">
         {product.modules.map((module, i) => {
           const seconds = module.lessons.every((l) => l.seconds) ? module.lessons.reduce((n, l) => n + l.seconds!, 0) : 0;
           return (
-            <details key={i} open={i === 0}>
-              <summary className="flex items-center gap-4 px-4 py-4 hover:bg-raised sm:px-6">
-                <div className="min-w-0 flex-1">
-                  <span className="font-mono text-[0.8rem] text-low">{isCourse ? "Module" : "Part"} {i + 1}</span>
-                  <h3 className="text-[1.05rem] leading-snug">{module.title}</h3>
-                </div>
+            <details key={i} open={i === 0} className="border-b border-line last:border-0">
+              <summary className="flex items-center gap-4 px-4 py-4 transition-colors hover:bg-raised sm:px-6">
+                <span className="w-6 shrink-0 self-start pt-[3px] font-mono text-[0.85rem] text-low">{i + 1}</span>
+                <h3 className="min-w-0 flex-1 text-[1.08rem] leading-snug">{module.title}</h3>
                 <span className="shrink-0 text-right text-sm text-low">{plural(module.lessons.length, isCourse ? "lesson" : "item")}{seconds > 0 && <span className="block">{duration(seconds)}</span>}</span>
                 <Icon name="chevron" className="chevron size-[18px]" />
               </summary>
-              <ol className="bg-white/[0.012] text-[0.92rem] text-muted">
-                {module.lessons.map((lesson, n) => (
-                  <li key={lesson.id || n} className="border-t border-line">
-                    {lesson.preview ? (
-                      <button type="button" onClick={() => { setWatching(lesson); dialog.current?.showModal(); }} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-ink hover:bg-raised sm:px-6">
-                        <Icon name="watch" className="size-[18px] text-osint" /><span className="min-w-0 flex-1">{lesson.title}</span>
-                        <span className="shrink-0 text-[0.82rem] font-semibold text-osint">Free preview</span><Length seconds={lesson.seconds} />
-                      </button>
-                    ) : (
-                      <span className="flex items-center gap-3 px-4 py-2.5 sm:px-6">{isCourse && <Icon name="lock" className="size-[17px] text-low" />}<span className="min-w-0 flex-1">{lesson.title}</span><Length seconds={lesson.seconds} /></span>
-                    )}
-                  </li>
+              <div className="border-t border-line bg-canvas pb-2 text-[0.94rem] text-muted">
+                {parts(module.lessons).map((part, p) => (
+                  <div key={p}>
+                    {part.name && <h4 className="px-4 pb-1 pt-4 font-semibold text-ink sm:pl-[4.25rem] sm:pr-6">{part.name}</h4>}
+                    <ol>
+                      {part.lessons.map((lesson, n) => (
+                        <li key={lesson.id || n}>
+                          {lesson.preview ? (
+                            <button type="button" onClick={() => preview(lesson)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-ink transition-colors hover:bg-raised sm:pl-[4.25rem] sm:pr-6">
+                              <Icon name={ICONS[lesson.kind]} className="size-[18px] text-ok" /><span className="min-w-0 flex-1">{lesson.title}</span>
+                              <span className="shrink-0 text-[0.82rem] font-semibold text-ok">Free preview</span><Length seconds={lesson.seconds} />
+                            </button>
+                          ) : (
+                            <span className="flex items-center gap-3 px-4 py-2.5 sm:pl-[4.25rem] sm:pr-6">{isCourse && <Icon name={lesson.kind === "video" ? "lock" : ICONS[lesson.kind]} className="size-[17px] text-low" />}<span className="min-w-0 flex-1">{lesson.title}</span>{lesson.kind !== "video" && <span className="text-[0.82rem] text-low">{LESSON_NAMES[lesson.kind]}</span>}<Length seconds={lesson.seconds} /></span>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
                 ))}
-              </ol>
+              </div>
             </details>
           );
         })}
       </div>
-      <Dialog ref={dialog} title={watching?.title ?? "Free preview"} wide onClose={() => setWatching(null)}>
-        {watching && <Player lessonId={watching.id} title={watching.title} cover={product} autoplay onEnded={() => {}} />}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4"><p className="text-muted">Like it? The full course has {plural(product.lessons, "lesson")}.</p><div onClick={() => dialog.current?.close()}><EnrolButton product={product} /></div></div>
+      <Dialog ref={dialog} title={open?.title ?? "Free preview"} wide onClose={() => setOpen(null)}>
+        {open?.kind === "video" && <Player lessonId={open.id} title={open.title} cover={product} autoplay onEnded={() => {}} />}
+        {open && open.kind !== "video" && (typeof text === "string" ? <p role="alert">{text}</p> : !text ? <div role="status" aria-label="Loading" className="skeleton h-40" /> : (
+          <div>{text.summary && <p className="mb-4 text-muted">{text.summary}</p>}<Markdown text={text.body} />{text.link && <a className="btn mt-5" href={`/api/lessons/${open.id}?open`} target="_blank" rel="noreferrer">Open the {open.kind === "lab" ? "lab" : "link"}</a>}</div>
+        ))}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5"><p className="text-muted">The full course has {plural(product.lessons, "lesson")}.</p><div onClick={() => dialog.current?.close()}><EnrolButton product={product} /></div></div>
       </Dialog>
     </>
   );

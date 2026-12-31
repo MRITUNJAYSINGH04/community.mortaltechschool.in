@@ -1,7 +1,7 @@
 import "server-only";
 import { importPKCS8, SignJWT } from "jose";
 
-type Download = { body: ReadableStream<Uint8Array>; type: string; name: string | null; size: string | null };
+type Download = { body: ReadableStream<Uint8Array>; type: string; name: string | null; size: string | null; range: string | null };
 type Account = { client_email: string; private_key: string };
 
 let token: { value: string; expires: number } | null = null;
@@ -26,9 +26,9 @@ async function getToken(account: Account): Promise<string> {
  * Opens a Drive file on the server, so its link never reaches the browser.
  * With GOOGLE_SERVICE_ACCOUNT the file can stay private. Without it, the file must be shared as "Anyone with the link".
  */
-export async function openDriveFile(id: string): Promise<Download | null> {
+export async function openDriveFile(id: string, range?: string): Promise<Download | null> {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT;
-  if (!raw) return open(`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`);
+  if (!raw) return open(`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`, range ? { Range: range } : {});
 
   const headers = { Authorization: `Bearer ${await getToken(JSON.parse(raw) as Account)}` };
   const api = `https://www.googleapis.com/drive/v3/files/${id}`;
@@ -36,7 +36,7 @@ export async function openDriveFile(id: string): Promise<Download | null> {
   if (!about.ok) return null;
   const file = (await about.json()) as { name: string; mimeType: string };
   const isGoogleDoc = file.mimeType.startsWith("application/vnd.google-apps.");
-  const found = await open(isGoogleDoc ? `${api}/export?mimeType=application/pdf` : `${api}?alt=media&supportsAllDrives=true`, headers);
+  const found = await open(isGoogleDoc ? `${api}/export?mimeType=application/pdf` : `${api}?alt=media&supportsAllDrives=true`, range ? { ...headers, Range: range } : headers);
   return found && { ...found, name: isGoogleDoc ? `${file.name}.pdf` : file.name };
 }
 
@@ -52,5 +52,5 @@ async function open(url: string, headers: Record<string, string> = {}): Promise<
   const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   let name = disposition.match(/filename="([^"]+)"/)?.[1] ?? null;
   try { if (encoded) name = decodeURIComponent(encoded); } catch { /* keep the plain name */ }
-  return { body: reply.body, type, name, size: reply.headers.get("content-encoding") ? null : reply.headers.get("content-length") };
+  return { body: reply.body, type, name, size: reply.headers.get("content-encoding") ? null : reply.headers.get("content-length"), range: reply.headers.get("content-range") };
 }

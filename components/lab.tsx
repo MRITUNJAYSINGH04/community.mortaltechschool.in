@@ -55,7 +55,7 @@ export function Lab() {
         ))}
         <form onSubmit={type} className="flex items-center gap-2">
           <span className="text-signal" aria-hidden="true">$</span>
-          <input name="command" aria-label="Type a command" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={next ? "type here" : "done"} className="min-h-8 w-full bg-transparent text-base caret-signal outline-none placeholder:text-[#75828f] sm:text-[0.82rem]" />
+          <input name="command" aria-label="Type a command" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={next ? "type here" : "done"} className="min-h-8 w-full bg-transparent text-base caret-signal outline-none placeholder:text-low sm:text-[0.82rem]" />
         </form>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-3">

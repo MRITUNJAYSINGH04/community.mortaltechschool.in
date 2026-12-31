@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Product } from "@/lib/catalog";
+import { isFree, type Product } from "@/lib/catalog";
 import { CURRENCIES, format, isCurrency, priceIn, regionFor, type Rates, type Region } from "@/lib/pricing";
 
-type Pricing = { region: Region; currency: string; setCurrency: (code: string) => void; price: (product: Product, currency?: string) => number; onSale: string[] };
+type Pricing = { region: Region; currency: string; setCurrency: (code: string) => void; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[] };
 
 const Context = createContext<Pricing | null>(null);
 export const usePricing = () => useContext(Context)!;
@@ -42,7 +42,7 @@ export function PricingProvider(props: { region: Region; chosen: string | null; 
 
   const value: Pricing = {
     region, currency, onSale: props.onSale,
-    price: (product, code = currency) => priceIn(product.price, region.tier, code, props.rates),
+    price: (product, code = currency, usual = false) => priceIn(product.price, region.tier, code, props.rates, usual),
     setCurrency: (code) => { if (isCurrency(code)) { choose(code); remember("mts_currency", code, 365); } },
   };
   return <Context value={value}>{props.children}</Context>;
@@ -65,7 +65,13 @@ export function CurrencyPicker() {
 /** Always the exact price. A new key replays the short fade when the currency changes. */
 export function Price({ product, className = "" }: { product: Product; className?: string }) {
   const { price, currency } = usePricing();
-  return <span key={currency} className={`fade inline-block font-mono tabular-nums tracking-[-0.03em] ${className}`}>{format(price(product), currency)}</span>;
+  const now = price(product), usual = price(product, currency, true);
+  if (isFree(product)) return <span className={`font-display ${className}`}>Free</span>;
+  return (
+    <span key={currency} className={`fade inline-flex flex-wrap items-baseline gap-x-2.5 font-mono tabular-nums tracking-[-0.03em] ${className}`}>
+      {usual > now ? <><span className="text-ai"><span className="sr-only">Sale price </span>{format(now, currency)}</span><s className="text-[0.62em] font-normal text-low"><span className="sr-only">Usual price </span>{format(usual, currency)}</s></> : format(now, currency)}
+    </span>
+  );
 }
 
 export function PaymentMethods() {

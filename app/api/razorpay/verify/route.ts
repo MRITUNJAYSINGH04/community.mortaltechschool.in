@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { answer, getViewer, Problem, read } from "@/lib/http";
 import { capture, getPayment } from "@/lib/razorpay";
-import { sendReceipt } from "@/lib/receipt";
+import { afterPurchase } from "@/lib/receipt";
 import { isSigned, makeStudentToken, STUDENT_COOKIE, studentCookie } from "@/lib/session";
 import { fulfil, getOrder } from "@/lib/store";
 
@@ -24,7 +24,7 @@ export const POST = (request: Request) =>
       if (payment.order_id !== order.id || payment.amount !== order.amount || payment.currency !== order.currency) throw new Problem(400, "This payment does not match its order.");
       if (payment.status === "authorized") payment = await capture(payment);
       if (payment.status !== "captured") throw new Problem(402, "The bank has not completed this payment yet.");
-      if (await fulfil(order.id, payment.id)) after(() => sendReceipt(order, payment.id));
+      if (await fulfil(order.id, payment.id)) after(() => afterPurchase(order, payment.id));
     }
 
     // Paying does not prove you own the email you typed, so this session opens this order only.

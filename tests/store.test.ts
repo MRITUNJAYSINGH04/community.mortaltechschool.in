@@ -12,7 +12,7 @@ const me = (email: string, orderId: string | null = null) => ({ email, orderId }
 
 test("the first query creates the tables and the real catalogue", async () => {
   const products = await store.listProducts();
-  assert.deepEqual(Object.fromEntries(products.map((p) => [p.slug, p.lessons])), { bootcamp: 199, osint: 47, blackhat: 42, android: 20, osint900: 19, cyber400: 7, detective: 4, malware: 4 });
+  assert.deepEqual(Object.fromEntries(products.map((p) => [p.slug, p.lessons])), { "llm-foundations": 15, "ai-agents": 14, "ai-automation": 12, "ai-security": 10, bootcamp: 199, osint: 47, blackhat: 42, android: 20, osint900: 19, cyber400: 7, detective: 4, malware: 4 });
   assert.ok(products.every((p) => !p.ready), "nothing can be sold before it has content");
 });
 
@@ -89,6 +89,13 @@ test("notes are private, and paying with someone's email does not show their old
   assert.equal(await store.saveNote(me("other@x.com"), one, "hello"), false, "no access to the course");
   await store.grant("other@x.com", id);
   assert.equal(await note(me("other@x.com"), one), "");
+  // Someone else's active access isn't touched by a stranger's payment, so that session opens nothing of theirs.
+  await order("order_3a", id, "notes@x.com");
+  await store.fulfil("order_3a", "pay_3a");
+  assert.equal(await store.getLearnPage(me("notes@x.com", "order_3a"), "android"), null);
+  await store.refund("order_3a", "pay_3a");
+  assert.equal((await store.listOwned(me("notes@x.com"))).length, 1, "refunding it doesn't lock them out");
+  await store.setRevoked((await store.listPeople("notes@x.com"))[0]!.access[0]!.id, true);
   await order("order_3", id, "notes@x.com");
   await store.fulfil("order_3", "pay_3");
   const stranger = me("notes@x.com", "order_3");
@@ -99,14 +106,27 @@ test("notes are private, and paying with someone's email does not show their old
 });
 
 test("refunds and manual removal close access at once", async () => {
-  await store.refund("pay_1");
+  await store.refund("order_1", "pay_1");
   assert.deepEqual(await store.listOwned(me("a@x.com")), []);
   assert.equal(await store.fulfil("order_1", "pay_1"), false, "a refunded order cannot be reused");
-  const access = (await store.listAccess("victim@x.com")).find((a) => a.source === "admin")!;
+  const access = (await store.listPeople("victim@x.com"))[0]!.access.find((a) => a.source === "admin")!;
   await store.setRevoked(access.id, true);
   assert.deepEqual((await store.listOwned(me("victim@x.com"))).map((c) => c.slug), ["android"]);
   await store.setRevoked(access.id, false);
   assert.equal((await store.listOwned(me("victim@x.com"))).length, 2);
+});
+
+test("a refund that arrives first wins, and a double charge refunded once keeps access", async () => {
+  const { id } = await product("bootcamp");
+  await order("order_late", id, "late@x.com");
+  await store.refund("order_late", "pay_late");
+  assert.equal(await store.fulfil("order_late", "pay_late"), false);
+  assert.deepEqual(await store.listOwned(me("late@x.com")), []);
+  for (const n of ["1", "2"]) { await order(`order_twice${n}`, id, "twice@x.com"); await store.fulfil(`order_twice${n}`, `pay_twice${n}`); }
+  await store.refund("order_twice1", "pay_twice1");
+  assert.equal((await store.listOwned(me("twice@x.com", "order_twice2"))).length, 1, "the other payment still counts");
+  await store.refund("order_twice2", "pay_twice2");
+  assert.deepEqual(await store.listOwned(me("twice@x.com")), []);
 });
 
 test("a bundle opens what is inside it, and sells only when all of it is ready", async () => {
@@ -123,7 +143,7 @@ test("certificates need every lesson, uploaded or not, and stop being valid if a
   const { id } = await product("bootcamp");
   const lesson = (await store.getForEditing(id))!.modules[0]!.lessons[0]!.id!;
   assert.equal(await store.issueCertificate(me("c@x.com"), id, "Asha Rao"), null);
-  assert.equal(await store.setDone(me("nobody@x.com"), lesson, true), false);
+  assert.equal(await store.setDone(me("nobody@x.com"), lesson, true), null);
   await store.setDone(me("c@x.com"), lesson, true);
   assert.equal(await store.issueCertificate(me("c@x.com"), id, "Asha Rao"), null, "one uploaded lesson out of many is not the whole course");
   const course = (await store.getForEditing(id))!;
@@ -133,8 +153,29 @@ test("certificates need every lesson, uploaded or not, and stop being valid if a
   assert.match(code, /^MTS-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
   assert.equal(await store.issueCertificate(me("c@x.com"), id, "Someone Else"), code);
   assert.deepEqual([(await store.getCertificate(code))!.name, (await store.getCertificate(code))!.valid], ["Asha Rao", true]);
-  await store.setRevoked((await store.listAccess("c@x.com"))[0]!.id, true);
+  await store.setRevoked((await store.listPeople("c@x.com"))[0]!.access[0]!.id, true);
   assert.equal((await store.getCertificate(code))!.valid, false);
+});
+
+test("free products open once, and never for someone the admin removed", async () => {
+  const kit = (await store.getForEditing((await product("detective")).id))!;
+  assert.equal(await store.enrolFree("free@x.com", "detective", "IN"), null, "it still has a price");
+  await store.saveProduct({ ...kit, priceInr: 0, priceUsd: 0 });
+  assert.equal(((await store.enrolFree("free@x.com", "detective", "IN")) as { isNew: boolean }).isNew, true);
+  assert.equal(((await store.enrolFree("free@x.com", "detective", "IN")) as { isNew: boolean }).isNew, false);
+  assert.equal((await store.listOrders("free@x.com")).length, 1);
+  await store.setRevoked((await store.listPeople("free@x.com"))[0]!.access[0]!.id, true);
+  assert.equal(await store.enrolFree("free@x.com", "detective", "IN"), "removed");
+  assert.equal(await store.enrolFree("free@x.com", "ai-agents", "IN"), null, "a waitlist can't be enrolled in");
+});
+
+test("blocking someone closes everything they own", async () => {
+  await store.grant("blocked@x.com", (await product("android")).id);
+  const person = (await store.listPeople("blocked@x.com"))[0]!;
+  await store.setBlocked(person.id!, true);
+  assert.deepEqual(await store.listOwned(me("blocked@x.com")), []);
+  await store.setBlocked(person.id!, false);
+  assert.equal((await store.listOwned(me("blocked@x.com"))).length, 1);
 });
 
 test("sign-in codes work once and stop after five guesses", async () => {

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { isFree } from "@/lib/catalog";
 import { allow } from "@/lib/db";
+import { record } from "@/lib/events";
 import { answer, clientIp, email, Problem, read } from "@/lib/http";
 import { isCurrency, priceIn, toSubunits } from "@/lib/pricing";
 import { createOrder, keyId, RazorpayError } from "@/lib/razorpay";
@@ -20,7 +22,7 @@ export const POST = (request: Request) =>
     const body = await read(request, Body);
     if (!(await allow(`order:${clientIp(request)}`, 20, 15))) throw new Problem(429, "Too many attempts. Wait a few minutes and try again.");
     const product = (await getCatalog()).find((p) => p.slug === body.product);
-    if (!product || !canSell(product)) throw new Problem(409, "Enrolment for this one is closed right now. You have not been charged.");
+    if (!product || !canSell(product) || isFree(product)) throw new Problem(409, "Enrolment for this one is closed right now. You have not been charged.");
 
     const [region, rates] = await Promise.all([getRegion(), getRates()]);
     const priceOf = (currency: string) => priceIn(product.price, region.tier, currency, rates);
@@ -37,6 +39,7 @@ export const POST = (request: Request) =>
           notes: { product: product.slug, email: body.email },
         });
         await saveOrder({ id: order.id, productId: product.id, title: product.title, email: body.email, amount: order.amount, currency, country: region.country });
+        await record("CHECKOUT_INIT", { email: body.email, id: product.id, title: product.title, meta: { order: order.id, amount: priceOf(currency), currency, country: region.country } });
         return Response.json({ orderId: order.id, amount: order.amount, currency, price: priceOf(currency), key: keyId(), title: product.title, switched: currency !== body.currency });
       } catch (error) {
         if (!(error instanceof RazorpayError)) throw error;

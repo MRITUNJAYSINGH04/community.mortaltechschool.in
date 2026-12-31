@@ -15,10 +15,11 @@ export default function Page() {
         <p>Nothing here takes away rights you have by law where you live.</p>
       </Part>
       <Part id="privacy" title="Privacy">
-        <p>We store your email address, what you bought, your payment ID and country, the lessons you mark as done, the notes you write, and the name you put on a certificate. If you ask for the cheat sheet or a waitlist, we store your email and which one it was.</p>
+        <p>We store your email address, what you bought, your payment ID and country, the lessons you mark as done, the notes you write, and the name you put on a certificate. If you make an account we also store your name, how you signed in, how often and when you last did. If you use Google or GitHub, they give us your name, email and picture, and nothing else. If you ask for the cheat sheet or a waitlist, we store your email and which one it was.</p>
+        <p>We keep a log of sign-ins, course pages opened, lessons finished, downloads and purchases. We use it to see what is useful and to spot shared accounts.</p>
         <p>We never see or store card numbers or UPI details. Razorpay handles those.</p>
         <p>Your email and order ID appear on lesson videos while you watch, to discourage sharing.</p>
-        <p>These companies process data for us: Vercel (hosting), our database host, Razorpay (payments), Resend (email), and Google (lesson videos and downloads). If our host can&apos;t tell which country you&apos;re in, your browser asks ipapi.co or ipwho.is so we can show the right currency.</p>
+        <p>These companies process data for us: Vercel (hosting), Supabase (database and Google or GitHub sign-in), Razorpay (payments), Resend (email), Vimeo (some lesson videos), and Google (lesson videos, downloads, and a private spreadsheet that keeps a copy of accounts, orders and activity). If our host can&apos;t tell which country you&apos;re in, your browser asks ipapi.co or ipwho.is so we can show the right currency.</p>
         <p>We use cookies to keep you signed in and remember your currency. Your browser also remembers where you stopped in a video. We have no advertising trackers and we don&apos;t sell your data.</p>
         <p>To see, correct or delete your data, or to stop our emails, write to <Mail />. We keep payment records for as long as tax law requires.</p>
       </Part>

@@ -8,6 +8,8 @@ type Seed = {
   tools: string[]; outcomes: string[]; needs?: string[]; price: BasePrice; modules: { title: string; lessons: string[] }[];
   /** Positions of the modules that are mostly hands-on. */
   handsOn?: number[];
+  /** Planned, not made yet. Shown with its plan and a waitlist, never a price. */
+  waitlist?: boolean;
 };
 
 const modules = curriculum as Record<string, Seed["modules"]>;
@@ -15,7 +17,104 @@ const COURSE: BasePrice = { INR: 299, USD: 15, ppp: 5 };
 const VAULT: BasePrice = { INR: 149, USD: 9, ppp: 4 };
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
+/** Shown nowhere while a course is on a waitlist. Set the real price in the admin panel before opening it. */
+const UNPRICED: BasePrice = { INR: 499, USD: 19, ppp: 7 };
+
 export const PRODUCTS: Seed[] = [
+  {
+    slug: "llm-foundations",
+    track: "ai",
+    kind: "course",
+    title: "LLM Foundations & Prompt Engineering",
+    summary: "How language models work, why they get things wrong, and how to write prompts you can test instead of guess at.",
+    level: "Beginner",
+    waitlist: true,
+    tools: ["Python", "LLM APIs", "Embeddings", "RAG"],
+    outcomes: [
+      "Explain what a model does with your prompt, in plain words",
+      "Write prompts that give the same shape of answer every time",
+      "Connect a model to your own documents and show its sources",
+      "Test a prompt against examples before you rely on it",
+    ],
+    needs: ["A computer and an internet connection", "No coding for the first half, a little Python for the second"],
+    price: UNPRICED,
+    modules: [
+      { title: "How a language model works", lessons: ["Tokens and context windows", "What training does and doesn't teach", "Why models make things up", "Temperature and other settings"] },
+      { title: "Prompts that hold up", lessons: ["Instructions, examples and limits", "Getting structured output", "Breaking a task into steps", "Keeping versions of a prompt"] },
+      { title: "Answers from your own documents", lessons: ["Embeddings without the maths", "Splitting and finding text", "Answers that show their sources", "When retrieval fails"] },
+      { title: "Knowing whether it works", lessons: ["Building a small test set", "Grading answers", "Cost and speed"] },
+    ],
+  },
+  {
+    slug: "ai-agents",
+    track: "agents",
+    kind: "course",
+    title: "Building AI Agents",
+    summary: "Give a model tools, memory and a goal. Build one agent, then a small team of them, with limits that keep them in check.",
+    level: "Intermediate",
+    waitlist: true,
+    tools: ["Python", "Tool calling", "MCP", "Agent loops"],
+    outcomes: [
+      "Build an agent that plans, uses tools and checks its own work",
+      "Split a job between a planner, workers and a reviewer",
+      "Set spending limits and ask a person before anything risky",
+      "Read an agent's log and find where it went wrong",
+    ],
+    needs: ["Basic Python", "Comfort with prompts, or the LLM Foundations course"],
+    price: UNPRICED,
+    modules: [
+      { title: "From chatbot to agent", lessons: ["The agent loop", "Giving a model tools", "Memory between steps", "When you don't need an agent"] },
+      { title: "Tools and context", lessons: ["Describing a tool so it gets used well", "Connecting tools with MCP", "Handling errors and retries"] },
+      { title: "Agents that work together", lessons: ["Planner, worker, reviewer", "Handing work over", "Knowing when to stop"] },
+      { title: "Running one safely", lessons: ["Logging every step", "Spending limits", "Asking a person first", "Testing an agent"] },
+    ],
+  },
+  {
+    slug: "ai-automation",
+    track: "agents",
+    kind: "course",
+    title: "AI Automation for Everyday Work",
+    summary: "Pick a task you repeat every week and hand it to a workflow: email, spreadsheets, research and reports.",
+    level: "Beginner",
+    waitlist: true,
+    tools: ["n8n", "Webhooks", "Google Sheets", "LLM APIs"],
+    outcomes: [
+      "Spot which tasks are worth automating and which aren't",
+      "Build a workflow that reads, decides and writes",
+      "Add a check so a wrong answer doesn't go out by itself",
+    ],
+    needs: ["A computer and an internet connection", "No coding"],
+    price: UNPRICED,
+    modules: [
+      { title: "Choosing the right task", lessons: ["Mapping work you repeat", "What a model should and shouldn't decide", "Counting the time you save"] },
+      { title: "Your first workflow", lessons: ["Triggers and steps", "Adding a model to a step", "Reading and writing a spreadsheet"] },
+      { title: "Workflows people use", lessons: ["Sorting an inbox", "A weekly research brief", "Drafting reports from raw notes"] },
+      { title: "Keeping it running", lessons: ["Checks before sending", "When a step fails", "Costs and limits"] },
+    ],
+  },
+  {
+    slug: "ai-security",
+    track: "ai",
+    kind: "course",
+    title: "Attacking & Defending LLM Apps",
+    summary: "Prompt injection, poisoned documents and agent abuse in a closed lab, then how to defend against each one.",
+    level: "Intermediate",
+    waitlist: true,
+    tools: ["OWASP LLM Top 10", "Python", "RAG", "Red-team reports"],
+    outcomes: [
+      "Map where an AI app trusts something it shouldn't",
+      "Run direct and indirect prompt injection against a test app",
+      "Limit what a tool or agent can do when it is tricked",
+      "Write up a finding a developer can act on",
+    ],
+    needs: ["Basic Python", "Curiosity about how things break"],
+    price: UNPRICED,
+    modules: [
+      { title: "How AI apps fail", lessons: ["Trust boundaries", "The OWASP Top 10 for LLM applications", "Threat modelling a chatbot"] },
+      { title: "Attacking", lessons: ["Direct and indirect prompt injection", "Poisoned documents in RAG", "Leaking system prompts", "Abusing tools and agents"] },
+      { title: "Defending", lessons: ["Least privilege for tools", "Handling model output safely", "Testing and reports"] },
+    ],
+  },
   {
     slug: "bootcamp",
     track: "hacking",
@@ -153,10 +252,10 @@ export const PRODUCTS: Seed[] = [
 export async function seed(query: Query) {
   for (const [position, p] of PRODUCTS.entries()) {
     const [row] = await query<{ id: string }>(
-      `insert into products (slug, kind, track, title, formerly, summary, level, price_inr, price_usd, price_ppp, outcomes, tools, needs, published, position)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb,true,$14) returning id`,
+      `insert into products (slug, kind, track, title, formerly, summary, level, price_inr, price_usd, price_ppp, outcomes, tools, needs, published, waitlist, format, position)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb,true,$14,$15,$16) returning id`,
       [p.slug, p.kind, p.track, p.title, p.formerly ?? "", p.summary, p.level, p.price.INR, p.price.USD, p.price.ppp,
-        JSON.stringify(p.outcomes), JSON.stringify(p.tools), JSON.stringify(p.needs ?? []), position],
+        JSON.stringify(p.outcomes), JSON.stringify(p.tools), JSON.stringify(p.needs ?? []), p.waitlist ?? false, p.kind === "toolkit" ? "vault" : null, position],
     );
     for (const [index, module] of p.modules.entries()) {
       await query(

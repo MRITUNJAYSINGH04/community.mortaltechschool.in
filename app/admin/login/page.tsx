@@ -12,7 +12,8 @@ export default async function Page() {
     <main className="wrap grid min-h-dvh place-items-center py-10">
       <div className="panel w-full max-w-md p-6 sm:p-8">
         <h1 className="mb-6 text-2xl">{ready ? "Admin sign-in" : "Set up the admin panel"}</h1>
-        {ready ? <AdminLogin /> : <AdminSetup />}
+        {process.env.ADMIN_EMAILS && <a href="/login" className="btn btn-main mb-6 w-full">Sign in with your own account</a>}
+        {ready ? <AdminLogin /> : !process.env.ADMIN_EMAILS && <AdminSetup />}
       </div>
     </main>
   );

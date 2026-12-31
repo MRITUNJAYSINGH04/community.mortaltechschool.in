@@ -46,3 +46,10 @@ test("rounding, smallest units and formatting", () => {
   assert.match(format(70, "AED"), /^AED\s70$/);
   for (const bad of ["XXX", "inr", "__proto__", "constructor", 5, null]) assert.equal(isCurrency(bad), false);
 });
+
+test("sale prices replace the usual one everywhere, and free is free in every currency", () => {
+  const base = { INR: 449, USD: 19, ppp: 7, saleINR: 299, saleUSD: 5 };
+  assert.deepEqual([priceIn(base, "india", "INR"), priceIn(base, "standard", "USD"), priceIn(base, "ppp", "USD")], [299, 5, 5]);
+  assert.deepEqual([priceIn(base, "india", "INR", undefined, true), priceIn(base, "ppp", "USD", undefined, true)], [449, 7]);
+  for (const currency of ["INR", "USD", "EUR", "JPY", "KWD"]) assert.equal(priceIn({ INR: 0, USD: 0, ppp: null }, "standard", currency), 0);
+});

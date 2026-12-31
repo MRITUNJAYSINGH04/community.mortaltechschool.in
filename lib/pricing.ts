@@ -39,6 +39,9 @@ export const isCurrency = (code: unknown): code is string => typeof code === "st
 export const decimals = (currency: string) =>
   ["JPY", "KRW"].includes(currency) ? 0 : ["KWD", "BHD", "OMR"].includes(currency) ? 3 : 2;
 
+/** The same rule in SQL. Orders hold the smallest unit of their currency, as Razorpay does; dividing by this gives whole units. `o` is the orders table. */
+export const SUBUNITS = "(case when o.currency in ('JPY', 'KRW') then 1 when o.currency in ('KWD', 'BHD', 'OMR') then 1000 else 100 end)";
+
 /** 26.4 -> 27, 71.3 -> 70, 1778.9 -> 1799. Rounds a converted amount to one that looks chosen. */
 export function tidy(amount: number, currency: string): number {
   const places = decimals(currency);
@@ -57,11 +60,15 @@ function nearest(amount: number, endings: number[], size: number): number {
   return options.reduce((best, option) => (Math.abs(option - amount) < Math.abs(best - amount) ? option : best));
 }
 
-export function priceIn(base: BasePrice, tier: Tier, currency: string, rates: Rates = FALLBACK_RATES): number {
-  const usdPrice = tier === "ppp" ? (base.ppp ?? base.USD) : base.USD;
-  if (tier === "india" ? currency === "INR" : currency === "USD") return tier === "india" ? base.INR : usdPrice;
+/** The price to charge. With `usual`, the price before any sale. */
+export function priceIn(base: BasePrice, tier: Tier, currency: string, rates: Rates = FALLBACK_RATES, usual = false): number {
+  if (base.INR === 0 && base.USD === 0) return 0;
+  const inrPrice = usual ? base.INR : (base.saleINR ?? base.INR);
+  const full = usual ? base.USD : (base.saleUSD ?? base.USD);
+  const usdPrice = tier === "ppp" ? Math.min(base.ppp ?? full, full) : full;
+  if (tier === "india" ? currency === "INR" : currency === "USD") return tier === "india" ? inrPrice : usdPrice;
   const rate = (code: string) => rates[code] ?? FALLBACK_RATES[code] ?? 1;
-  return tidy((tier === "india" ? base.INR / rate("INR") : usdPrice) * rate(currency), currency);
+  return tidy((tier === "india" ? inrPrice / rate("INR") : usdPrice) * rate(currency), currency);
 }
 
 /** 449 INR -> 44900, 2435 JPY -> 2435, 6.5 KWD -> 6500 (Razorpay wants the last digit of three-decimal currencies to be 0). */

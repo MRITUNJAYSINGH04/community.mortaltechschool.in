@@ -1,11 +1,13 @@
 import { allow } from "@/lib/db";
 import { openDriveFile } from "@/lib/drive";
-import { answer, Problem, requireViewer, uuid } from "@/lib/http";
+import { record } from "@/lib/events";
+import { answer, Problem, requireViewer, sendToSheet, uuid } from "@/lib/http";
+import { page } from "@/lib/message-page";
 import { getFile } from "@/lib/store";
 
 export const maxDuration = 300;
 
-/** Checks enrolment, then passes the file through from Google Drive. The Drive link is never sent. */
+/** Checks enrolment, then passes the file through from Google Drive, whose link is never sent. Links to other sites are opened from here instead. */
 export async function GET(request: Request, { params }: { params: Promise<{ resourceId: string }> }) {
   const reply = await answer(request, async () => {
     const viewer = await requireViewer();
@@ -14,7 +16,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
     if (!file) throw new Problem(403, "This file isn't part of your courses.");
     if (!(await allow(`file:${viewer.email}`, 40, 60))) throw new Problem(429, "That's a lot of downloads this hour. Try again soon.");
 
-    const found = await openDriveFile(file.drive_id);
+    await record("PRODUCT_DOWNLOAD", { email: viewer.email, id: id.data!, title: file.title, meta: { product: file.product, kind: file.url ? "link" : "file" } });
+    sendToSheet();
+    if (file.url) return new Response(null, { status: 302, headers: { Location: file.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+    const found = await openDriveFile(file.drive_id!);
     if (!found) {
       console.error(`Drive file for "${file.title}" could not be opened. Check its sharing settings.`);
       throw new Problem(502, "We couldn't open this file. Email us and we'll fix it.");
@@ -29,11 +34,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
     if (found.size) headers.set("Content-Length", found.size);
     return new Response(found.body, { headers });
   });
-  if (reply.ok || !request.headers.get("accept")?.includes("text/html")) return reply;
-  // The student clicked a link, so answer with a readable page instead of JSON.
-  const { message } = (await reply.json()) as { message: string };
-  return new Response(`<!doctype html><meta name="viewport" content="width=device-width"><title>Download</title><body style="background:#05070a;color:#e8edf2;font:16px/1.6 system-ui;padding:3rem 1.5rem"><p>${message}</p><p><a style="color:#00ff85" href="/my-courses">Back to my courses</a></p>`, {
-    status: reply.status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-  });
+  return page(request, reply);
 }

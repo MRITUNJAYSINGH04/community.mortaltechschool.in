@@ -5,6 +5,7 @@ import { jwtVerify, SignJWT } from "jose";
 
 export const ADMIN_COOKIE = "__Host-mts_admin";
 export const STUDENT_COOKIE = "__Host-mts_student";
+export const OAUTH_COOKIE = "__Host-mts_oauth";
 const ADMIN_HOURS = 8;
 const STUDENT_DAYS = 30;
 
@@ -40,19 +41,24 @@ export async function isAdminPassword(password: string): Promise<boolean> {
   return same(made.toString("base64url"), hash);
 }
 
-/** Changes when the admin email or password changes, which signs out every existing admin session. */
-const adminStamp = () => createHash("sha256").update(`${process.env.ADMIN_EMAIL}|${process.env.ADMIN_PASSWORD_HASH}`).digest("base64url").slice(0, 16);
+/** The only people who can open the admin panel. Set in the environment, and checked again on every page and request. */
+const adminEmails = () => `${process.env.ADMIN_EMAIL ?? ""},${process.env.ADMIN_EMAILS ?? ""}`.toLowerCase().split(",").map((e) => e.trim()).filter(Boolean);
+export const isAdminEmail = (email: string) => adminEmails().includes(email.trim().toLowerCase());
 
+/** Changes when the admin password changes, which signs out every existing admin session. */
+const adminStamp = () => createHash("sha256").update(`${process.env.ADMIN_PASSWORD_HASH}`).digest("base64url").slice(0, 16);
+
+/** Whether the separate admin password works. Admins can also sign in like anyone else, with an email in ADMIN_EMAILS. */
 export const adminReady = () => Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD_HASH && (process.env.JWT_SECRET ?? "").length >= 32);
 
-export const makeAdminToken = () =>
-  new SignJWT({ stamp: adminStamp() }).setProtectedHeader({ alg: "HS256" }).setAudience("admin").setExpirationTime(`${ADMIN_HOURS}h`).sign(secret());
+export const makeAdminToken = (email: string) =>
+  new SignJWT({ email, stamp: adminStamp() }).setProtectedHeader({ alg: "HS256" }).setAudience("admin").setExpirationTime(`${ADMIN_HOURS}h`).sign(secret());
 
 export async function isAdminToken(token: string | undefined): Promise<boolean> {
-  if (!token || !adminReady()) return false;
+  if (!token) return false;
   try {
     const { payload } = await jwtVerify(token, secret(), { audience: "admin", algorithms: ["HS256"] });
-    return payload.stamp === adminStamp();
+    return payload.stamp === adminStamp() && isAdminEmail(String(payload.email));
   } catch {
     return false;
   }
@@ -75,3 +81,5 @@ const cookie = (sameSite: "strict" | "lax", maxAge: number) => ({ httpOnly: true
 export const adminCookie = cookie("strict", ADMIN_HOURS * 3600);
 /** Lax, so that a student following the link in our email arrives signed in. */
 export const studentCookie = cookie("lax", STUDENT_DAYS * 86_400);
+/** Lives only while someone is away signing in with Google or GitHub. */
+export const oauthCookie = cookie("lax", 600);

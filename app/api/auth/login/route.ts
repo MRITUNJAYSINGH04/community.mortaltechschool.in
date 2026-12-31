@@ -1,17 +1,24 @@
-import { cookies } from "next/headers";
 import { z } from "zod";
 import { allow } from "@/lib/db";
 import { answer, clientIp, email, Problem, read } from "@/lib/http";
-import { keyedHash, makeStudentToken, STUDENT_COOKIE, studentCookie } from "@/lib/session";
+import { keyedHash } from "@/lib/session";
 import { checkCode } from "@/lib/store";
+import { setPassword, signIn } from "@/lib/users";
 
-const Body = z.object({ email, code: z.string().trim().regex(/^\d{6}$/, "The code is 6 digits.") });
+const Body = z.object({
+  email,
+  code: z.string().trim().regex(/^\d{8}$/, "The code is 8 digits."),
+  name: z.string().trim().max(80).optional(),
+  password: z.string().max(200).refine((v) => v === "" || v.length >= 10, "Use at least 10 characters for your password.").optional(),
+});
 
+/** Checks an emailed code. The same step makes a new account, and sets or replaces a password. */
 export const POST = (request: Request) =>
   answer(request, async () => {
     const body = await read(request, Body);
     if (!(await allow(`login:${clientIp(request)}`, 30, 15))) throw new Problem(429, "Too many attempts. Wait 15 minutes and try again.");
     if (!(await checkCode(body.email, keyedHash(`${body.email}:${body.code}`)))) throw new Problem(400, "That code is wrong or has expired. Request a new one if it keeps failing.");
-    (await cookies()).set(STUDENT_COOKIE, await makeStudentToken({ email: body.email, orderId: null }), studentCookie);
-    return Response.json({ ok: true });
+    const { admin } = await signIn({ email: body.email, provider: "Email", name: body.name });
+    if (body.password) await setPassword(body.email, body.password);
+    return Response.json({ admin });
   });

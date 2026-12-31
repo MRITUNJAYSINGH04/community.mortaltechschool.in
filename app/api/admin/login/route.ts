@@ -19,6 +19,6 @@ export const POST = (request: Request) =>
     if (!emailOk || !passwordOk) throw new Problem(401, "Wrong email or password.");
     await query("delete from rate_limits where key = $1", [key]);
     await log("Signed in", clientIp(request));
-    (await cookies()).set(ADMIN_COOKIE, await makeAdminToken(), adminCookie);
+    (await cookies()).set(ADMIN_COOKIE, await makeAdminToken(process.env.ADMIN_EMAIL!), adminCookie);
     return Response.json({ ok: true });
   });

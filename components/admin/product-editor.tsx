@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { LEVELS, TRACK_NAMES, type Level, type TrackId } from "@/lib/catalog";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { FORMAT_NAMES, kindName, LEVELS, TRACK_NAMES, type Format, type Level, type TrackId } from "@/lib/catalog";
+import { driveLink, videoLink } from "@/lib/links";
 import { FALLBACK_RATES, format, priceIn } from "@/lib/pricing";
 import { send } from "@/lib/send";
 import type { EditorProduct } from "@/lib/store";
@@ -14,10 +15,10 @@ export type Change = (edit: (draft: EditorProduct) => void) => void;
 
 /** The server stores bare IDs. Show them as links again, because links are what you paste in. */
 function withLinks(product: EditorProduct): EditorProduct {
-  const files = (list: EditorProduct["files"]) => list.map((f) => ({ ...f, link: `https://drive.google.com/file/d/${f.link}/view` }));
+  const files = (list: EditorProduct["files"]) => list.map((f) => ({ ...f, link: f.link.startsWith("https://") ? f.link : driveLink(f.link) }));
   return {
     ...product, files: files(product.files),
-    modules: product.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, video: l.video && `https://youtu.be/${l.video}`, files: files(l.files) })) })),
+    modules: product.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, video: videoLink(l.video), files: files(l.files) })) })),
   };
 }
 
@@ -59,13 +60,24 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
   }
 
   const isBundle = product.kind === "bundle";
-  const tabs = [["first", isBundle ? "Contents" : product.kind === "course" ? "Curriculum" : "What's inside"], ["details", "Details"], ["price", "Pricing"], ...(isBundle ? [] : [["files", "Downloads"]])] as [string, string][];
-  const usd = { INR: product.priceInr, USD: product.priceUsd, ppp: product.pricePpp };
+  const tabs = [["first", isBundle ? "Contents" : product.kind === "course" ? "Curriculum" : "What's inside"], ["details", "Details"], ["price", "Pricing"], ...(isBundle ? [] : [["files", "Files and links"]])] as [string, string][];
+  const base = { INR: product.priceInr, USD: product.priceUsd, ppp: product.pricePpp, saleINR: product.saleInr, saleUSD: product.saleUsd };
+  const free = product.priceInr === 0 && product.priceUsd === 0;
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const picture = event.target.files?.[0];
+    event.target.value = "";
+    if (!picture) return;
+    setBusy(true);
+    const reply = await fetch("/api/admin/images", { method: "POST", body: picture }).then(async (r) => ({ ok: r.ok, ...(await r.json()) as { url?: string; message?: string } }), () => ({ ok: false, message: "We couldn't reach the server.", url: undefined }));
+    setBusy(false);
+    if (reply.ok && reply.url) { const { url } = reply; change((d) => { d.thumbnail = url; }); } else setMessage({ text: reply.message ?? "That picture couldn't be saved.", bad: true });
+  }
 
   return (
     <>
       <div className="sticky top-0 z-20 -mx-5 -mt-7 bg-canvas px-5 pt-7 max-lg:top-[7.25rem] lg:-mx-9 lg:px-9">
-        <p className="text-sm text-low"><Link href="/admin" className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>Products</Link> / {product.kind[0]!.toUpperCase() + product.kind.slice(1)}</p>
+        <p className="text-sm text-low"><Link href="/admin/products" className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>Course studio</Link> / {kindName(product)}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="min-w-0 flex-1 basis-72 text-[1.5rem] sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
           <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
@@ -93,11 +105,15 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
           <div className="grid max-w-4xl items-start gap-x-5 gap-y-5 sm:grid-cols-2">
             <Text label="Title" value={product.title} onChange={(v) => change((d) => { d.title = v; })} />
             <Text label="Web address" value={product.slug} onChange={(v) => change((d) => { d.slug = v; })} note={`/courses/${product.slug}. Changing it breaks links you have already shared.`} />
-            <label className="sm:col-span-2"><span className="label">Description</span><textarea rows={3} maxLength={600} className="field" value={product.summary} onChange={(e) => change((d) => { d.summary = e.target.value; })} /></label>
+            <label className="sm:col-span-2"><span className="label">Subtitle</span><textarea rows={3} maxLength={600} className="field" value={product.summary} onChange={(e) => change((d) => { d.summary = e.target.value; })} /></label>
             <label><span className="label">Type</span>
               <select className="field" value={product.kind} onChange={(e) => change((d) => { d.kind = e.target.value as EditorProduct["kind"]; })}>
-                <option value="course">Course</option><option value="toolkit">Toolkit</option><option value="bundle">Bundle</option>
+                <option value="course">Course</option><option value="toolkit">Digital product</option><option value="bundle">Bundle</option>
               </select></label>
+            {product.kind === "toolkit" && (
+              <label><span className="label">What kind of product</span>
+                <select className="field" value={product.format ?? "vault"} onChange={(e) => change((d) => { d.format = e.target.value as Format; })}>{Object.entries(FORMAT_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+            )}
             <label><span className="label">Category</span>
               <select className="field" value={product.track ?? ""} onChange={(e) => change((d) => { d.track = (e.target.value || null) as TrackId | null; })}>
                 <option value="">None</option>{Object.entries(TRACK_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -106,9 +122,10 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
               <select className="field" value={product.level} onChange={(e) => change((d) => { d.level = e.target.value as Level; })}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></label>
             <Text label="Earlier name (optional)" value={product.formerly} onChange={(v) => change((d) => { d.formerly = v; })} note="Shown small on the course page, so past buyers recognise it." />
             <div>
-              <Text label="Thumbnail image link (optional)" value={product.thumbnail} placeholder="https://…" onChange={(v) => change((d) => { d.thumbnail = v; })} note="A 16:9 image. Without one, we draw a cover for the course." />
+              <Text label="Cover picture (optional)" value={product.thumbnail} placeholder="https://…" onChange={(v) => change((d) => { d.thumbnail = v; })} note="Paste a link, or upload a 16:9 picture up to 1 MB. Without one, we draw a cover." />
+              <label className="btn btn-small mt-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">Upload a picture<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={upload} /></label>
             </div>
-            <Cover slug={live.slug} kind={product.kind} track={product.track} thumbnail={/^https:\/\/./.test(product.thumbnail) ? product.thumbnail : ""} className="rounded-lg border border-line" />
+            <Cover slug={live.slug} kind={product.kind} track={product.track} thumbnail={/^(https:\/\/.|\/api\/images\/)/.test(product.thumbnail) ? product.thumbnail : ""} className="rounded-lg border border-line" />
             <Lines label="What students will learn" value={product.outcomes} onChange={(v) => change((d) => { d.outcomes = v; })} />
             <Lines label="Tools" value={product.tools} onChange={(v) => change((d) => { d.tools = v; })} />
             <Lines label="What students need first" value={product.needs} onChange={(v) => change((d) => { d.needs = v; })} />
@@ -117,15 +134,26 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
 
         {tab === "price" && (
           <div className="max-w-4xl">
-            <div className="grid items-start gap-5 sm:grid-cols-3">
-              <Money label="India (₹)" value={product.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; })} />
-              <Money label="Everywhere else ($)" value={product.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; })} />
-              <Money label="Lower-income countries ($, optional)" value={product.pricePpp} onChange={(v) => change((d) => { d.pricePpp = v; })} />
+            <div className="mb-6 grid gap-3">
+              <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.waitlist} onChange={(e) => change((d) => { d.waitlist = e.target.checked; })} /><span>Not open yet: show a waitlist<span className="block text-sm text-muted">Visitors see the plan and can leave their email. No price appears and nobody can enrol.</span></span></label>
+              <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={free} onChange={(e) => change((d) => { Object.assign(d, e.target.checked ? { priceInr: 0, priceUsd: 0, pricePpp: null, saleInr: null, saleUsd: null } : { priceInr: 499, priceUsd: 19 }); })} /><span>Free<span className="block text-sm text-muted">Anyone who signs in can open it in one click.</span></span></label>
             </div>
+            {!free && (
+              <>
+                <div className="grid items-start gap-5 sm:grid-cols-3">
+                  <Money label="India (₹)" value={product.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; })} />
+                  <Money label="Everywhere else ($)" value={product.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; })} />
+                  <Money label="Lower-income countries ($, optional)" value={product.pricePpp} onChange={(v) => change((d) => { d.pricePpp = v; })} />
+                  <Money label="Sale price, India (₹, optional)" value={product.saleInr} onChange={(v) => change((d) => { d.saleInr = v; })} />
+                  <Money label="Sale price, everywhere else ($, optional)" value={product.saleUsd} onChange={(v) => change((d) => { d.saleUsd = v; })} />
+                </div>
+                <p className="mt-3 text-sm text-muted">While a sale price is set, it&apos;s what people pay, and the usual price is shown crossed out. Only use a usual price you have really charged.</p>
+              </>
+            )}
             {product.priceUsd >= 1 && product.priceInr >= 1 && (
               <div className="panel mt-6 p-5">
                 <p className="text-sm text-muted">Other currencies are converted from the dollar price and rounded. About:</p>
-                <ul className="mt-3 flex flex-wrap gap-x-7 gap-y-2 font-mono">{["EUR", "GBP", "AED", "SGD", "CAD", "AUD"].map((c) => <li key={c}>{format(priceIn(usd, "standard", c, FALLBACK_RATES), c)}</li>)}</ul>
+                <ul className="mt-3 flex flex-wrap gap-x-7 gap-y-2 font-mono">{["EUR", "GBP", "AED", "SGD", "CAD", "AUD"].map((c) => <li key={c}>{format(priceIn(base, "standard", c, FALLBACK_RATES), c)}</li>)}</ul>
               </div>
             )}
           </div>
@@ -133,7 +161,7 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
 
         {tab === "files" && (
           <div className="max-w-4xl">
-            <p className="mb-5 text-muted">Files for everyone who has this {product.kind}. {product.kind === "course" && "To attach a file to one lesson, open that lesson under Curriculum. "}Students never see the Google Drive link.</p>
+            <p className="mb-5 text-muted">Files, tools and pages for everyone who has this. {product.kind === "course" && "To attach something to one lesson, open that lesson under Curriculum. "}Google Drive files are passed through our server, so students never see their link. Any other https:// link opens on its own site, so its address is visible to them once they get there.</p>
             <Files files={product.files} onChange={(edit) => change((d) => edit(d.files))} />
           </div>
         )}

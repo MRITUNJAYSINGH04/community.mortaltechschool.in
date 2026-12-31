@@ -41,3 +41,19 @@ export function AccessButton({ id, email, revoked }: { id: string; email: string
     </>
   );
 }
+
+export function BlockButton({ id, email, blocked }: { id: string; email: string; blocked: boolean }) {
+  const router = useRouter();
+  const [error, setError] = useState("");
+  return (
+    <>
+      <button type="button" className="btn btn-small text-ink" onClick={async () => {
+        if (!blocked && !confirm(`Block ${email}? They lose access to everything until you unblock them.`)) return;
+        const reply = await send("/api/admin/users", { id, blocked: !blocked }, "PATCH");
+        setError(reply.ok ? "" : reply.message);
+        router.refresh();
+      }}>{blocked ? "Unblock" : "Block"}<span className="sr-only"> {email}</span></button>
+      {error && <span role="alert" className="text-warn">{error}</span>}
+    </>
+  );
+}

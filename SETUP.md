@@ -1,86 +1,131 @@
 # Setup guide
 
-The site runs on Vercel with a free Postgres database. There is no server to look after. Do the steps in order and test everything on a preview address before it replaces the live site.
+The site runs on Vercel. Supabase holds the data, and a private Google Sheet keeps a copy that the site reads from if Supabase is down. All of it can start on free plans.
 
-You need accounts at Vercel, Neon, Resend, Razorpay and Google. Keep every key in Vercel's settings, never in the code or in a chat.
+Do the steps in order and test everything on a preview address before it replaces the live site. You need accounts at Vercel, Supabase, Google, GitHub, Resend and Razorpay. Keep every key in Vercel's settings, never in the code, the Sheet or a chat.
 
-## 1. Create the database (Neon)
+## 1. Create the database (Supabase)
 
-Neon keeps your courses, orders and students. It is separate from the website, so nothing is lost when you deploy.
+1. Sign up at [supabase.com](https://supabase.com) and create a project for this site only. Pick **Mumbai** or the region closest to your students, and save the database password.
+2. Press **Connect** and copy the **Transaction pooler** string (port 6543). Put your password in it. This is `DATABASE_URL`. If the password has symbols such as `@` or `#`, make a new one with only letters and numbers.
+   Optional but better: under **Database Settings**, **SSL Configuration**, download the certificate and paste it into `DATABASE_CA`. The site then also checks that it is really talking to Supabase.
+3. Open **Project Settings**, **API**. Copy the project URL to `NEXT_PUBLIC_SUPABASE_URL` and the `anon` or publishable key to `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
-1. Sign up at [neon.com](https://neon.com) and create a project. Pick the region closest to your students, for example Singapore or Mumbai.
-2. Open **Connect**, keep **Connection pooling** on, and copy the connection string. It starts with `postgresql://`.
-3. This is your `DATABASE_URL`.
+You don't need to create any tables. The first visit creates them, with row-level security on, and adds the starting catalogue: your 8 products and 4 planned AI courses.
 
-You don't need to create any tables. The first visit creates them and adds your existing 8 products.
+The `service_role` key isn't used anywhere. It can read and change everything, so leave it in Supabase.
 
-Supabase works the same way with its connection string, but its free projects pause after a week without activity.
+Supabase pauses a free project after about a week with no activity. The daily job in `vercel.json` visits the database, which should keep it awake.
 
-## 2. Set up email (Resend)
+## 2. Turn on sign-in
 
-Students sign in with a 6-digit code sent by email, so this has to work before you sell.
+**Email codes and links (Resend).** This has to work before you sell.
 
 1. Sign up at [resend.com](https://resend.com), choose **Domains**, and add `mortaltechschool.in`.
 2. Add the DNS records it shows you wherever you manage your domain. Wait until the domain says **Verified**.
 3. Create an API key with permission to send. This is `RESEND_API_KEY`.
 4. Set `MAIL_FROM` to `Mortal Tech School <hello@mortaltechschool.in>`.
 
-The free plan sends up to 100 emails a day and 3,000 a month. Each sale and each sign-in uses one.
+The free plan sends up to 100 emails a day and 3,000 a month. Each sale and each sign-in code uses one. If you move to a bigger plan, set `MAIL_DAILY_LIMIT` to its daily number. Until then the site stops sending codes at 85 a day, so receipts still go out. Google, GitHub and passwords use none.
 
-## 3. Get Razorpay test keys
+**Google.**
+
+1. In [Google Cloud](https://console.cloud.google.com), create a project for this site. Google may ask you to turn on 2-step verification first.
+2. Set up the consent screen as **External** with your site name and support email, then publish it.
+3. Create an **OAuth client ID** of type **Web application**. Under **Authorised redirect URIs** add the callback address Supabase shows under **Authentication**, **Sign In / Providers**, **Google**. It looks like `https://YOUR-PROJECT.supabase.co/auth/v1/callback`.
+4. Paste the client ID and secret into that Supabase page and switch Google on.
+
+**GitHub.** In GitHub, open **Settings**, **Developer settings**, **OAuth Apps**, and make a new app with the same callback address. Paste its ID and secret into Supabase under **GitHub** and switch it on.
+
+**Both.** In Supabase, open **Authentication**, **URL Configuration**. Set the site URL to `https://mortaltechschool.in` and add these redirect URLs:
+
+```
+https://mortaltechschool.in/auth/callback
+http://localhost:3000/auth/callback
+https://YOUR-VERCEL-PROJECT-*.vercel.app/auth/callback
+```
+
+Don't use `https://*.vercel.app`. Anyone can put a site there, and it would be allowed to receive your sign-ins.
+
+A button only shows on the site once its provider is on.
+
+## 3. Connect the Google Sheet
+
+1. Open the Sheet, press **Share**, and set **General access** to **Restricted**. It will hold names, emails and orders. The site refuses to send anything while strangers can open it.
+2. Signed in as the account that owns the Sheet, go to [script.google.com](https://script.google.com) and make a new project. Don't use the Extensions menu inside the Sheet: everyone who can edit the Sheet could then read the script's secret.
+3. Paste in `integrations/google-sheet/Code.gs`. In **Project Settings**, tick **Show "appsscript.json"**, then paste that file in too.
+4. In **Project Settings**, **Script Properties**, add `SHEET_ID`. It's the long ID in the middle of the Sheet's address.
+5. Choose `setup` at the top and press **Run**. Google asks you to allow it. It creates the six tabs and prints `SHEET_BRIDGE_SECRET` and `SHEET_URL`.
+6. Press **Deploy**, **New deployment**, **Web app**. Execute as **Me**, access **Anyone**. Every request is signed, so "Anyone" can reach it but only your site can use it. The address ending in `/exec` is `SHEET_BRIDGE_URL`.
+7. Set `CRON_SECRET` to any long random text.
+8. After the site is deployed, open **Settings** in `/admin` and press **Send everything again**.
+
+**How it behaves**
+
+- The database is the original and the Sheet is a copy. Editing a row in the Sheet doesn't change the site.
+- Each change is written to the database and to a waiting list in one step, then sent to the Sheet within seconds. If Google doesn't answer, it stays on the list until the next change or the daily job.
+- Video and delivery links are sealed in the Sheet. Only the site can read them, using `JWT_SECRET`. If you change `JWT_SECRET`, press **Send everything again**.
+- If the database is down, visitors still see the catalogue, and students who are signed in can still open their lessons and videos. Buying, progress, notes, downloads and the admin panel wait until it is back.
+
+## 4. Get Razorpay test keys
 
 1. In the Razorpay Dashboard, switch to **Test Mode**.
 2. Go to **Account & Settings**, then **API Keys**, and generate a key. These are `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
 
 To charge in dollars, euros and other currencies, ask Razorpay to turn on **International Payments** for your account. Until it is on, the site offers the buyer a rupee price instead and asks them to confirm it.
 
-## 4. Deploy a preview on Vercel
+## 5. Deploy a preview on Vercel
 
-Your current site is already on Vercel, so anything pushed to `main` replaces it straight away. Work on a branch until step 7.
+Your current site is already on Vercel, so anything pushed to `main` replaces it straight away. Work on a branch until step 8.
 
 1. Push the `redesign/nextjs-platform` branch to GitHub. Vercel builds a preview of it if your project is connected to this repository.
 2. Open the project in Vercel. If the repository isn't connected yet, connect it under **Settings**, **Git**.
 3. In **Settings**, **Environment Variables**, add the values you have so far. `.env.example` lists every name. Tick **Preview** and **Production**.
 4. Deploy the branch and open its preview address.
-5. Go to `/admin/login`. Because no admin exists yet, it shows a form. Enter your email and a long password, and it gives you `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `JWT_SECRET`. The password never leaves your browser.
-6. Add those three to Vercel and redeploy. Now `/admin/login` is a normal sign-in page.
+5. Set `ADMIN_EMAILS` to the Google account you want to run the site with. Only accounts listed there can open `/admin`, and the server checks on every page and every request.
+6. Go to `/admin/login`. If you also want a separate password as a way in when Google and email are down, leave `ADMIN_EMAILS` out for a moment. The page then shows a form that makes `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `JWT_SECRET`. The password never leaves your browser. Otherwise set `JWT_SECRET` to at least 32 random characters.
+7. Redeploy after adding values. Sign in at `/login`, and `/admin` opens.
 
-Use a separate Neon branch or project for **Preview** if you don't want test orders mixed with real ones.
+Use a separate Supabase project for **Preview** if you don't want test orders mixed with real ones.
 
 Vercel's free plan has rules about commercial use. Read its current fair use terms before you sell from it, because you may need the paid plan.
 
-## 5. Add the Razorpay webhook
+## 6. Add the Razorpay webhook
 
 The webhook gives buyers access even if they close the tab right after paying.
 
 1. In Razorpay, go to **Account & Settings**, then **Webhooks**, and add `https://YOUR-SITE/api/razorpay/webhook`.
 2. Make up a long random secret. Enter it there and in Vercel as `RAZORPAY_WEBHOOK_SECRET`.
-3. Tick the events `order.paid`, `payment.captured` and `refund.processed`.
+3. Tick the events `order.paid`, `payment.captured`, `refund.processed` and `payment.dispute.lost`.
 4. Redeploy.
 
 Vercel protects preview addresses with a login by default, which also blocks Razorpay. To test the webhook on a preview, turn off **Deployment Protection** for a short time, or test it on the live address in Test Mode.
 
 Test and live mode have separate keys and separate webhooks in Razorpay.
 
-## 6. Add your lessons
+## 7. Add your lessons
 
 **Videos**
 
-1. Upload the video to YouTube and set its visibility to **Unlisted**. Leave **Allow embedding** on.
-2. In `/admin`, open the course, choose a lesson and paste the link. Any YouTube link works. The video appears next to it, and its length is read from YouTube.
+1. Upload the video to YouTube and set its visibility to **Unlisted**. Leave **Allow embedding** on. Vimeo, Google Drive and direct `.mp4` links work too. Drive and `.mp4` videos go through your own server, which hides the link but uses up Vercel's free data allowance quickly.
+2. In `/admin`, open **Course studio**, open the course, choose a lesson and paste the link. The video appears next to it.
 3. For many lessons, use **Paste many YouTube links** at the end of a module. Links fill the lessons without a video, in order.
-4. Add a description if you want one. Students see it under the video.
-5. Tick **Free preview** on one or two lessons per course. Anyone can watch those without paying, so their video IDs become public.
+4. A lesson can also be an article, a lab or a resource. Write its text in Markdown and add the link to open. Group lessons with **Add sub-section**.
+5. Tick **Free preview** on one or two lessons per course. Anyone can open those without paying, so their video IDs become public.
 6. Drag lessons to reorder them, then press **Save**.
 
-**Downloads**
+**Digital products and downloads**
 
-Paste a link to a single Google Drive file, not a folder. Put several files into one ZIP. Then choose one of these:
+Press **New product** and choose what it is: a PDF playbook, vault, web app, prompt library or source code. Under **Files and links**, paste any `https://` link, or a link to a single Google Drive file, not a folder. Links to other sites are only handed to people who have the product, but once it opens they can see and share the address, so protect the tool itself if that matters.
+
+For Drive files, choose one of these:
 
 - **Simple:** share the file as **Anyone with the link**. Students never see the link, but anyone who gets it could open the file.
 - **Private (better):** in [Google Cloud](https://console.cloud.google.com), create a project, enable the **Google Drive API**, create a service account and download its JSON key. Put the whole JSON in Vercel as `GOOGLE_SERVICE_ACCOUNT`. Then share your Drive folder with the service account's email address as **Viewer**. The files can stay private.
 
-A course can be bought as soon as one lesson has a video, and buyers are told how many lessons are available. A toolkit needs at least one file. Everything else shows **Notify me**.
+A course opens as soon as one lesson has content, and buyers are told how many lessons are available. A digital product needs at least one file or link. Everything else shows **Notify me**.
+
+Under **Pricing** you can make something free, set a sale price, or put it on a waitlist. The four AI courses start on a waitlist with outlines written for you as a first draft. Edit or hide them before you go live.
 
 Students can claim a certificate once they have finished every lesson, including ones you haven't uploaded yet. If you decide not to record a lesson, remove it from the course.
 
@@ -88,16 +133,18 @@ Students can claim a certificate once they have finished every lesson, including
 
 These appear on every course page. Put a square photo in the `public` folder, for example `public/instructor.jpg`, then set `photo: "/instructor.jpg"` and edit `bio` in `lib/site.ts`.
 
-## 7. Test it, then go live
+## 8. Test it, then go live
 
 On the preview, with Razorpay in Test Mode:
 
+- [ ] Sign up with Google, GitHub and an emailed code. Each makes a row in `Users_Log`.
+- [ ] Make a free course, enrol in it from a second account, and check the Sheet.
 - [ ] Buy a course with one of [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/). The lesson opens straight away.
 - [ ] Open the site in a private window, sign in with the emailed code, and check the course is there.
 - [ ] Watch a free preview without signing in.
 - [ ] Write a note on a lesson, reload, and check it is still there.
 - [ ] Download a file.
-- [ ] In `/admin`, under **Students**, remove that student's access. Their next click is refused.
+- [ ] In `/admin`, under **People**, remove that student's access. Their next click is refused.
 - [ ] Refund the test payment in Razorpay. Access closes.
 
 Then:
@@ -105,7 +152,7 @@ Then:
 1. Replace the test keys and webhook with the live ones, for **Production** only.
 2. Merge the branch and point `mortaltechschool.in` at the Vercel project.
 3. Buy the cheapest product yourself with real money, check it, and refund it.
-4. Add past buyers under **Students**, **Give someone access**.
+4. Add past buyers under **People**, **Give someone access**.
 
 ## What the video protection does and doesn't do
 
@@ -131,16 +178,18 @@ npm run dev
 
 Without `DATABASE_URL`, it uses a practice database in the `.data` folder. Without a Resend key, sign-in codes are printed in the terminal. Put any keys in `.env.local`, which Git ignores.
 
-`npm test` runs the checks for prices, links, payments and access rules.
+`npm test` runs the checks for prices, links, payments, access rules and the Google Sheet. `npm run lint` and `npm run typecheck` check the code. Stop `npm run dev` before running a build, because two programs using the practice database at once can damage it.
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
-| Every course says **Notify me** | Open **Settings check** in `/admin` for missing settings, and **Products** for products with no content. |
-| Courses show, but **My learning** gives an error | Check `DATABASE_URL`. The site shows the starting catalogue when it can't reach the database. |
+| Every course says **Notify me** | Open **Settings** in `/admin` for missing settings, and **Course studio** for products with no content. |
+| Courses show, but **My library** gives an error | Check `DATABASE_URL`, and whether Supabase has paused the project. |
+| The Sheet isn't updating | Open **Settings** in `/admin`. It shows what is waiting and why. |
+| Google sign-in returns to the login page | Check the redirect URLs in Supabase, and that your email is verified with Google or GitHub. |
 | Codes don't arrive | Check the domain is verified in Resend, and look at its **Logs**. |
-| A buyer paid but has no access | Find the payment in Razorpay. Use **Students**, **Give someone access**, then check the webhook. |
+| A buyer paid but has no access | Find the payment in Razorpay. Use **People**, **Give someone access**, then check the webhook. |
 | "We couldn't open this file" | Check the Drive file's sharing, and that the link is a file and not a folder. |
 | You forgot the admin password | Delete `ADMIN_PASSWORD_HASH` in Vercel and redeploy. `/admin/login` shows the setup form again. |
 | You want to sign everyone out | Change `JWT_SECRET` and redeploy. |
