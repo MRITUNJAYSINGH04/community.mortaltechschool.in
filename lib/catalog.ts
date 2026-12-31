@@ -62,6 +62,9 @@ export const PASS_PERCENT = 75;
 export const lessonsToPass = (total: number) => Math.ceil((total * PASS_PERCENT) / 100);
 export const percentDone = (done: number, total: number) => (total ? Math.floor((done / total) * 100) : 0);
 
+/** Everything in it is ready, so someone can start today. */
+export const isOpen = (p: Pick<Product, "waitlist" | "ready" | "lessons" | "lessonsReady">) => !p.waitlist && p.ready && p.lessonsReady === p.lessons;
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const levelName = (level: Level) => (level === "Offensive/Red Team" ? "Advanced" : level);
 export const isFree = (p: Pick<Product, "price">) => p.price.INR === 0 && p.price.USD === 0;

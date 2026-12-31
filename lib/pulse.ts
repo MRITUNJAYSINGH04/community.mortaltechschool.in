@@ -19,7 +19,7 @@ export function notices(events: Pulse[], products: Product[]): Notice[] {
   });
   const facts = products.filter((p) => p.kind === "course" && !p.waitlist && p.lessonsReady > 0).flatMap((p): Notice[] => [
     { id: `n-${p.slug}`, kind: "fact", text: `${p.title} has ${plural(p.lessonsReady, "lesson")} ready to start${isFree(p) ? ", free" : ""}` },
-    ...(p.lessons === p.lessonsReady ? [{ id: `c-${p.slug}`, kind: "fact" as const, text: `Finish 75% of ${p.title} and claim a certificate anyone can check` }] : []),
+    ...(p.lessons === p.lessonsReady ? [{ id: `c-${p.slug}`, kind: "fact" as const, text: `Finish 75% of ${p.title} and get a certificate anyone can check` }] : []),
   ]);
   return [...real, ...facts].slice(0, 24);
 }

@@ -23,7 +23,7 @@ const QUEUE = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads admin_log images users events sheet_queue passwords admin_state visits study_days".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -134,6 +134,7 @@ create table if not exists certificates (
 create table if not exists login_codes (email text primary key, code_hash text not null, expires_at timestamptz not null, attempts int not null default 0);
 create table if not exists rate_limits (key text primary key, hits int not null, resets_at timestamptz not null);
 create table if not exists leads (email text not null, interest text not null, created_at timestamptz not null default now(), primary key (email, interest));
+create table if not exists community_members (email text primary key, name text not null, phone text not null default '', profession text not null, category text not null default '', created_at timestamptz not null default now());
 create table if not exists admin_log (id bigint generated always as identity primary key, action text not null, detail text not null, at timestamptz not null default now());
 alter table products add column if not exists format text check (format in ('pdf','vault','app','prompts','code'));
 alter table products add column if not exists sale_inr numeric(10,2) check (sale_inr >= 1);
@@ -182,6 +183,9 @@ create index if not exists events_type on events (type, at desc);
 create table if not exists sheet_queue (tab text not null, key text not null, queued_at timestamptz not null default clock_timestamp(), primary key (tab, key));
 create table if not exists passwords (email text primary key, hash text not null, updated_at timestamptz not null default now());
 alter table progress add column if not exists at timestamptz not null default now();
+alter table certificates add column if not exists path text;
+alter table certificates add column if not exists old_path text;
+create unique index if not exists certificates_path on certificates (path);
 create table if not exists visits (email text not null, product_id uuid not null references products on delete cascade, lesson_id uuid not null references lessons on delete cascade, at timestamptz not null default now(), primary key (email, product_id));
 create table if not exists study_days (email text not null, day date not null, primary key (email, day));
 create table if not exists admin_state (key text primary key, value text not null default '', at timestamptz not null default now());

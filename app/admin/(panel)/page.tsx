@@ -23,8 +23,8 @@ export default async function Page() {
     <>
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="text-[1.9rem]">MortalByte Command Center</h1>
-          <p className="mt-2">{!sheetReady() ? <Status doing="SHEET_CHECK" done="SHEET_NOT_CONNECTED" plain="The Google Sheet isn't connected" tone="warn" /> : sheet.problem ? <Status doing="SHEET_CHECK" done="SHEET_HELD_BACK" plain="The Google Sheet refused the last update" tone="warn" />
-            : sheet.waiting ? <Status doing="SHEET_CHECK" done={`SHEET_${sheet.waiting}_WAITING`} plain={`${sheet.waiting} changes are waiting to go to the Google Sheet`} /> : <Status doing="SHEET_CHECK" done="SHEET_UP_TO_DATE" plain="The Google Sheet is up to date" tone="ok" />}</p></div>
+          <p className="mt-2">{!sheetReady() ? <Status tone="warn">The Google Sheet isn&apos;t connected</Status> : sheet.problem ? <Status tone="warn">The Google Sheet refused the last update</Status>
+            : sheet.waiting ? <Status>{`${sheet.waiting} changes are waiting to go to the Google Sheet`}</Status> : <Status tone="ok">The Google Sheet is up to date</Status>}</p></div>
         <div className="flex flex-wrap gap-3">{process.env.SHEET_URL && <a className="btn" href={process.env.SHEET_URL} target="_blank" rel="noreferrer">Open the Google Sheet</a>}<Link className="btn btn-main" href="/admin/products">Course studio</Link></div>
       </div>
       {(missing > 0 || sheet.problem) && (

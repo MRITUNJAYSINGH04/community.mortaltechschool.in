@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { send } from "@/lib/send";
 import { LESSON_NAMES, lessonsToPass, parts, percentDone, plural } from "@/lib/catalog";
-import type { LearnFile, LearnLesson, LearnPage } from "@/lib/store";
+import { toolsIn } from "@/lib/tools";
+import type { IssuedCertificate, LearnFile, LearnLesson, LearnPage } from "@/lib/store";
 import { clock } from "@/lib/time";
 import { Claim } from "./claim";
+import { ToolList } from "./tool-list";
 import { Notes } from "./notes";
 import { Markdown } from "./markdown";
 import { Player, type PlayerHandle } from "./player";
@@ -25,6 +27,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
   const [listOpen, setListOpen] = useState(true);
   const [error, setError] = useState("");
   const [certificate, setCertificate] = useState(page.certificate);
+  const [celebrate, setCelebrate] = useState(false);
   const list = useRef<HTMLElement>(null);
   const player = useRef<PlayerHandle>(null);
 
@@ -59,12 +62,14 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
   async function mark(id: string, isDone: boolean) {
     const update = (value: boolean) => setDone((set) => { const copy = new Set(set); if (value) copy.add(id); else copy.delete(id); return copy; });
     update(isDone);
-    const reply = await send("/api/progress", { lessonId: id, done: isDone });
+    const reply = await send<{ passed?: boolean; certificate?: IssuedCertificate }>("/api/progress", { lessonId: id, done: isDone });
     setError(reply.ok ? "" : reply.message);
-    if (!reply.ok) update(!isDone);
+    if (!reply.ok) return update(!isDone);
+    if (reply.data.certificate) setCertificate(reply.data.certificate);
+    if (reply.data.passed) setCelebrate(true);
   }
 
-  const claim = page.kind === "course" && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} certificate={certificate} onIssued={setCertificate} />;
+  const claim = page.kind === "course" && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} certificate={certificate} onIssued={setCertificate} celebrate={celebrate} />;
 
   return (
     <>
@@ -75,7 +80,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
           {playable.length > 0 && (
             <>
               <p className="ml-auto whitespace-nowrap font-mono text-sm text-muted">{percent}% complete</p>
-              <Status key={done.size} doing="NODE_SYNC" done={error ? "NOT_SAVED" : page.readOnly ? "READ_ONLY" : "PROGRESS_SAVED"} plain={error ? "Your last change wasn't saved" : page.readOnly ? "Progress can't be saved right now" : "Your progress is saved"} tone={error || page.readOnly ? "warn" : "ok"} className="max-md:hidden" />
+              <Status tone={error || page.readOnly ? "warn" : "ok"} className="max-md:hidden">{error ? "Your last change wasn\'t saved" : page.readOnly ? "Progress can\'t be saved right now" : "Progress saved"}</Status>
               <button type="button" className="btn btn-small max-lg:hidden" aria-expanded={listOpen} aria-controls="lessons" aria-label="Lesson list" title={listOpen ? "Hide the lesson list" : "Show the lesson list"} onClick={() => setListOpen(!listOpen)}><Icon name="list" className="size-[18px]" /></button>
             </>
           )}
@@ -86,7 +91,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
       {!current ? (
         <main className="wrap max-w-4xl py-10">
           <Cover slug={page.slug} kind={page.kind} track={page.track} thumbnail={page.thumbnail} className="max-h-72 border border-line object-cover" />
-          <div className="mb-6 mt-8 flex flex-wrap items-end justify-between gap-4"><h1 className="h1">{page.title}</h1>{page.files.length > 0 && <Status doing="VAULT_CHECK" done="VAULT_VERIFIED" plain="Your access has been checked" tone="ok" />}</div>
+          <div className="mb-6 mt-8 flex flex-wrap items-end justify-between gap-4"><h1 className="h1">{page.title}</h1></div>
           {claim}
           {page.files.length > 0 ? <Files files={page.files} /> : <p className="text-muted">Nothing has been added here yet. We&apos;ll email you if that changes.</p>}
         </main>
@@ -114,7 +119,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
               {claim}
               {!current.video && <Written lesson={current} />}
               <LessonTabs key={current.id} count={current.files.length + page.files.length}
-                overview={<>{current.video && current.link && <OpenLink lesson={current} />}{current.video && current.body ? <>{current.summary && <p className="mb-5 max-w-3xl whitespace-pre-line text-muted">{current.summary}</p>}<Markdown text={current.body} /></> : current.video && current.summary ? <p className="max-w-3xl whitespace-pre-line text-muted">{current.summary}</p> : <p className="text-muted">{next ? <>Up next: <button type="button" className="link text-left text-ink" onClick={() => open(next.id)}>{next.title}</button></> : "This is the last lesson."}</p>}{page.kind === "course" && <Teacher />}</>}
+                overview={<>{current.video && current.link && <OpenLink lesson={current} />}{current.video && current.body ? <>{current.summary && <p className="mb-5 max-w-3xl whitespace-pre-line text-muted">{current.summary}</p>}<Markdown text={current.body} /></> : current.video && current.summary ? <p className="max-w-3xl whitespace-pre-line text-muted">{current.summary}</p> : <p className="text-muted">{next ? <>Up next: <button type="button" className="link text-left text-ink" onClick={() => open(next.id)}>{next.title}</button></> : "This is the last lesson."}</p>}{page.kind === "course" && <LessonTools lesson={current} />}{page.kind === "course" && <Teacher />}</>}
                 downloads={current.files.length + page.files.length === 0 ? <p className="text-muted">This lesson has no files or links.</p> : <>
                   {current.files.length > 0 && <Files files={current.files} />}
                   {page.files.length > 0 && <Files title="For the whole course" files={page.files} />}
@@ -127,7 +132,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
             <div className="border-b border-line p-5">
               <div className="mb-2.5 flex items-baseline justify-between gap-4"><h2 className="text-base">Course content</h2><p className="text-sm text-low">{done.size} of {lessons.length}</p></div>
               <Progress done={done.size} total={lessons.length} label="Lessons completed" />
-              {page.kind === "course" && !certificate && toGo > 0 && <p className="mt-3 text-sm text-low">{plural(toGo, "more lesson")} until you can claim your certificate.</p>}
+              {page.kind === "course" && !certificate && toGo > 0 && <p className="mt-3 text-sm text-low">{plural(toGo, "more lesson")} until you get your certificate.</p>}
             </div>
             {page.modules.map((module, i) => (
               <details key={i} open={module.lessons.some((l) => l.id === currentId)} className="border-b border-line">
@@ -195,6 +200,12 @@ const Teacher = () => (
     <div className="text-sm"><p className="text-base font-semibold leading-snug">{INSTRUCTOR.name}</p><p className="text-low">{INSTRUCTOR.role}</p><p className="mt-2 text-muted">{INSTRUCTOR.bio}</p><p className="mt-2 flex gap-4"><a className="link" href={INSTRUCTOR.youtube} target="_blank" rel="noreferrer">YouTube</a><a className="link" href={INSTRUCTOR.instagram} target="_blank" rel="noreferrer">Instagram</a></p></div>
   </aside>
 );
+
+/** Every tool the lesson talks about, with a link to get it. */
+function LessonTools({ lesson }: { lesson: LearnLesson }) {
+  const tools = toolsIn(lesson.title, lesson.summary, lesson.body);
+  return tools.length > 0 && <section className="mt-10 max-w-3xl"><h2 className="mb-1 text-[1.2rem]">Tools in this lesson</h2><p className="mb-4 text-sm text-low">Links go to each tool&apos;s official site. Use them only on systems you own or may test.</p><ToolList tools={tools} /></section>;
+}
 
 /** A lesson you read or do, in the space where a video would be. */
 function Written({ lesson }: { lesson: LearnLesson }) {

@@ -150,13 +150,29 @@ test("certificates open at 75% of the whole course, and stop being valid if acce
   assert.equal(await store.setDone(me("nobody@x.com"), lessons[0]!, true), null);
   for (const lesson of lessons.slice(0, 2)) await store.setDone(me("c@x.com"), lesson, true);
   assert.equal(await claim("Asha Rao"), null, "half is not enough");
+  assert.equal(await store.passedCourse(me("c@x.com"), lessons[0]!), null);
   await store.setDone(me("c@x.com"), lessons[2]!, true);
+  assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), id, "75% passes");
   const first = (await claim("Asha Rao"))!;
+  assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), null, "only once");
   assert.match(first.id, /^MTS-20\d\d-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
   assert.equal(first.isNew, true);
   assert.deepEqual(await claim("Someone Else"), { id: first.id, isNew: false }, "the name is locked once issued");
   assert.deepEqual([(await store.getCertificate(first.id))!.name, (await store.getCertificate(first.id))!.valid], ["Asha Rao", true]);
   assert.equal((await store.listOwned(me("c@x.com"))).find((c) => c.id === id)!.certificate!.id, first.id);
+  const slug = (await store.listOwned(me("c@x.com"))).find((c) => c.id === id)!.slug, at = async (path: string) => (await store.getCertificateAt(path))?.id;
+  assert.equal(await at(`asha-rao/${slug}`), first.id, "it has its own address");
+  // Someone else with the same name gets an address of their own.
+  await store.grant("d@x.com", id);
+  for (const lesson of lessons.slice(0, 3)) await store.setDone(me("d@x.com"), lesson, true);
+  const second = (await store.issueCertificate(me("d@x.com"), id, "Asha Rao"))!;
+  assert.equal((await store.getCertificate(second.id))!.path, `asha-rao-2/${slug}`);
+  // One correction each. The old address still finds the certificate, and nobody else can take it.
+  assert.equal(await store.renameCertificate(me("d@x.com"), first.id, "Not Mine"), null);
+  assert.equal(await store.renameCertificate(me("c@x.com"), first.id, "Asha Iyer"), `asha-iyer/${slug}`);
+  assert.equal(await store.renameCertificate(me("c@x.com"), first.id, "Again Iyer"), null);
+  assert.deepEqual([await at(`asha-rao/${slug}`), await at(`asha-iyer/${slug}`)], [first.id, first.id]);
+  assert.equal(await store.renameCertificate(me("d@x.com"), second.id, "ASHA RAO"), `asha-rao-2/${slug}`);
   const study = await store.getStudy("c@x.com");
   assert.deepEqual([study.lessons, study.days.length], [3, 1]);
   await store.setRevoked((await store.listPeople("c@x.com"))[0]!.access[0]!.id, true);

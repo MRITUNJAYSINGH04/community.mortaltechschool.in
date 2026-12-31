@@ -30,8 +30,8 @@ export async function proxy(request: NextRequest) {
   if (/^\/(api\/)?admin(\/|$)/.test(pathname) && !/^\/(api\/)?admin\/login$/.test(pathname) && !(await isAdminToken(request.cookies.get(ADMIN_COOKIE)?.value)))
     return isApi ? NextResponse.json({ message: "Sign in to the admin panel again." }, { status: 401 }) : NextResponse.redirect(new URL("/admin/login", request.url));
   if (isApi) return NextResponse.next();
-  // community.mortaltechschool.in keeps opening the joining form it always has.
-  if (pathname === "/" && request.headers.get("host")?.startsWith("community.mortaltechschool.")) return NextResponse.rewrite(new URL("/community.html", request.url));
+  // The community used to have its own address. It is a page of the main site now.
+  if (pathname === "/" && request.headers.get("host")?.startsWith("community.mortaltechschool.")) return NextResponse.redirect("https://www.mortaltechschool.in/community");
 
   const csp = policy(btoa(crypto.randomUUID()));
   const headers = new Headers(request.headers);
@@ -41,4 +41,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/((?!api/|community|_next/static|_next/image|icon.svg|robots.txt|sitemap.xml|opengraph-image).*)", "/api/admin/:path*"] };
+export const config = { matcher: ["/((?!api/|_next/static|_next/image|icon.svg|robots.txt|sitemap.xml|opengraph-image).*)", "/api/admin/:path*"] };

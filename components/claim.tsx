@@ -6,61 +6,62 @@ import { send } from "@/lib/send";
 import { CertificateActions } from "./certificate-actions";
 import { Dialog } from "./dialog";
 import { Icon, Status } from "./ui";
+import type { IssuedCertificate } from "@/lib/store";
 import { indianMonth } from "@/lib/time";
 
-/** The certificate, from "so many lessons to go" to "download it". The window opens by itself at the moment someone passes the mark, once. */
-export function Claim({ productId, title, name, done, total, certificate, onIssued }: { productId: string; title: string; name: string; done: number; total: number; certificate: { id: string; at: string } | null; onIssued: (certificate: { id: string; at: string }) => void }) {
+/** The certificate. It is made by itself when someone passes the mark, and this window opens to show it. If the account has no name yet, the window asks for one first. */
+export function Claim({ productId, title, name, done, total, certificate, onIssued, celebrate }: { productId: string; title: string; name: string; done: number; total: number; certificate: IssuedCertificate | null; onIssued: (certificate: IssuedCertificate) => void; celebrate: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [party, setParty] = useState(false);
   const passed = total > 0 && done >= lessonsToPass(total);
-  const before = useRef(passed);
 
   useEffect(() => {
-    if (passed && !before.current && !certificate) { dialog.current?.showModal(); queueMicrotask(() => setParty(true)); }
-    before.current = passed;
-  }, [passed, certificate]);
+    if (!celebrate) return;
+    dialog.current?.showModal();
+    queueMicrotask(() => setParty(true));
+  }, [celebrate]);
 
   async function claim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    const reply = await send<{ id: string }>("/api/certificates", { productId, name: new FormData(event.currentTarget).get("name") });
+    const reply = await send<IssuedCertificate>("/api/certificates", { productId, name: new FormData(event.currentTarget).get("name") });
     setBusy(false);
     if (!reply.ok) return setError(reply.message);
     setError("");
-    onIssued({ id: reply.data.id, at: new Date().toISOString() });
+    onIssued(reply.data);
     setParty(true);
   }
 
   if (!certificate && !passed) return null;
   const issued = certificate && new Date(certificate.at);
-  const actions = certificate && <CertificateActions id={certificate.id} title={title} {...indianMonth(issued!)} url={`${typeof location === "undefined" ? "" : location.origin}/verify/${certificate.id}`} />;
+  const actions = certificate && <CertificateActions id={certificate.id} title={title} {...indianMonth(issued!)} url={`${typeof location === "undefined" ? "" : location.origin}/${certificate.path}`} />;
   return (
     <>
       <section aria-label="Certificate" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 border border-gold/45 bg-gold/[0.06] p-5">
         <Icon name="award" className="size-8 text-gold" />
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="text-lg">{certificate ? "Your certificate is ready" : "You've earned your certificate"}</h2>
-          <p className="mt-0.5 text-sm text-muted">{certificate ? <a className="link font-mono" href={`/verify/${certificate.id}`}>{certificate.id}</a> : `You've finished ${done} of ${plural(total, "lesson")}. That's past the ${PASS_PERCENT}% you need.`}</p>
+          <p className="mt-0.5 text-sm text-muted">{certificate ? <a className="link break-all" href={`/${certificate.path}`}>{certificate.id}</a> : `You've finished ${done} of ${plural(total, "lesson")}. That's past the ${PASS_PERCENT}% you need.`}</p>
         </div>
-        <button type="button" className={`btn ${certificate ? "" : "btn-main"}`} onClick={() => dialog.current?.showModal()}>{certificate ? "Download or share" : "Claim your certificate"}</button>
+        <button type="button" className={`btn ${certificate ? "" : "btn-main"}`} onClick={() => dialog.current?.showModal()}>{certificate ? "Download or share" : "Add your name"}</button>
       </section>
-      <Dialog ref={dialog} title={certificate ? "It's official" : "Claim your official certificate"} onClose={() => setParty(false)}>
+      <Dialog ref={dialog} title={certificate ? "Congratulations, you did it" : "What name should we print?"} onClose={() => setParty(false)}>
         {party && <Confetti />}
         {certificate ? (
           <>
-            <Status doing="SIGNING" done="CERTIFICATE_ISSUED" plain="Certificate issued" tone="ok" />
-            <p className="mb-5 mt-2 text-muted">Your certificate for {title} is signed and on record. The code on it opens a page where anyone can check it.</p>
+            <Status tone="ok">Certificate issued</Status>
+            <p className="mb-5 mt-2 text-muted">Your certificate for {title} is ready. The code on it opens <a className="link text-ink" href={`/${certificate.path}`}>its own page</a>, where anyone can check it.</p>
             {actions}
           </>
         ) : (
           <form onSubmit={claim} className="grid gap-4">
-            <p className="text-muted">You&apos;ve passed {PASS_PERCENT}% of {title}. Tell us the name to put on it.</p>
+            <p className="text-muted">You&apos;ve passed {PASS_PERCENT}% of {title}. Tell us your name and your certificate is ready.</p>
             <label><span className="label">Your full name</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" defaultValue={name} className="field" /></label>
-            <label className="flex items-start gap-3 text-sm text-muted"><input type="checkbox" required className="mt-1 size-4 accent-signal" /><span>I&apos;ve checked the spelling. The name is locked once the certificate is issued, and anyone with its link can see it.</span></label>
+            <label className="flex items-start gap-3 text-sm text-muted"><input type="checkbox" required className="mt-1 size-4 accent-signal" /><span>I&apos;ve checked the spelling. Anyone with the certificate&apos;s link can see this name.</span></label>
             {error && <p role="alert" className="text-warn">{error}</p>}
-            <button className="btn btn-main" disabled={busy}>{busy ? "Signing it" : "Issue my certificate"}</button>
+            <button className="btn btn-main" disabled={busy}>{busy ? "Making it…" : "Make my certificate"}</button>
           </form>
         )}
       </Dialog>
