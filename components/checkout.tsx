@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { isFree, type Product } from "@/lib/catalog";
+import { isFree, storeLink, type Product } from "@/lib/catalog";
 import { format } from "@/lib/pricing";
 import { send } from "@/lib/send";
 import { Dialog } from "./dialog";
@@ -120,6 +120,9 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
     dialog.current?.close(); // an open dialog would sit on top of Razorpay's window
     checkout.open();
   }
+
+  const store = storeLink(product);
+  if (store && !selling) return <a className={`btn btn-main ${className}`} href={store} target="_blank" rel="noopener">Buy on SuperProfile<span className="sr-only">: {product.title} (opens in a new tab)</span></a>;
 
   return (
     <>

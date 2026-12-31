@@ -30,6 +30,8 @@ export async function proxy(request: NextRequest) {
   if (/^\/(api\/)?admin(\/|$)/.test(pathname) && !/^\/(api\/)?admin\/login$/.test(pathname) && !(await isAdminToken(request.cookies.get(ADMIN_COOKIE)?.value)))
     return isApi ? NextResponse.json({ message: "Sign in to the admin panel again." }, { status: 401 }) : NextResponse.redirect(new URL("/admin/login", request.url));
   if (isApi) return NextResponse.next();
+  // community.mortaltechschool.in keeps opening the joining form it always has.
+  if (pathname === "/" && request.headers.get("host")?.startsWith("community.mortaltechschool.")) return NextResponse.rewrite(new URL("/community.html", request.url));
 
   const csp = policy(btoa(crypto.randomUUID()));
   const headers = new Headers(request.headers);

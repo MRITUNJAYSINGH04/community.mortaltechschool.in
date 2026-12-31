@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/login-form";
+import { mailReady } from "@/lib/mail";
 import { safeNext } from "@/lib/next-page";
 import { getProviders } from "@/lib/supabase";
 
@@ -21,9 +22,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
     <main className="wrap grid min-h-[75vh] place-items-center py-14">
       <div className="panel w-full max-w-md p-6 sm:p-8">
         <h1 className="text-[1.6rem]">Sign in or create an account</h1>
-        <p className="mb-6 mt-2 text-muted">Bought a course? Use the same email you paid with.</p>
+        <p className="mb-6 mt-2 text-muted">Bought a course here? Use the same email you paid with.</p>
         {message && <p role="alert" className="mb-5 border-l-2 border-warn pl-3 text-sm">{message}</p>}
-        <LoginForm next={safeNext(next)} providers={providers} />
+        <LoginForm next={safeNext(next)} providers={providers} email={mailReady()} />
       </div>
     </main>
   );

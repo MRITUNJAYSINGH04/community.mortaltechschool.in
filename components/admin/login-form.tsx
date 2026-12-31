@@ -32,7 +32,7 @@ export function AdminLogin() {
 const toText = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
 /** Shown only until the site is set up. Everything happens in the browser: the password is never sent anywhere. */
-export function AdminSetup() {
+export function AdminSetup({ needsSecret }: { needsSecret: boolean }) {
   const [lines, setLines] = useState("");
 
   async function make(event: FormEvent<HTMLFormElement>) {
@@ -44,17 +44,17 @@ export function AdminSetup() {
     setLines([
       `ADMIN_EMAIL=${form.get("email")}`,
       `ADMIN_PASSWORD_HASH=pbkdf2:600000:${toText(salt)}:${toText(new Uint8Array(bits))}`,
-      `JWT_SECRET=${toText(crypto.getRandomValues(new Uint8Array(32)))}`,
+      ...(needsSecret ? [`JWT_SECRET=${toText(crypto.getRandomValues(new Uint8Array(32)))}`] : []), // a new one would sign everyone out
     ].join("\n"));
   }
 
   return (
     <>
-      <p className="mb-5 text-muted">The admin panel isn&apos;t set up yet. Choose your sign-in details, then add the three values below to Vercel and redeploy. Your password stays in this browser; only a scrambled version goes to Vercel.</p>
+      <p className="mb-5 text-muted">Choose your sign-in details, then add the values this makes to Vercel and redeploy. Your password stays in this browser; only a scrambled version goes to Vercel.</p>
       <form onSubmit={make} className="grid gap-4">
         <label><span className="label">Admin email</span><input className="field" name="email" type="email" required autoComplete="username" /></label>
         <label><span className="label">Password (at least 12 characters)</span><input className="field" name="password" type="password" required minLength={12} autoComplete="new-password" /></label>
-        <button className="btn btn-main">Create the three values</button>
+        <button className="btn btn-main">Create the values</button>
       </form>
       {lines && (
         <label className="mt-6 block">
