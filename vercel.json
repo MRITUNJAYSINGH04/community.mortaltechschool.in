@@ -1,1 +1,1 @@
-{ "framework": "nextjs", "crons": [{ "path": "/api/cron/sync", "schedule": "30 20 * * *" }] }
+{ "framework": "nextjs", "regions": ["bom1"], "crons": [{ "path": "/api/cron/sync", "schedule": "30 20 * * *" }] }

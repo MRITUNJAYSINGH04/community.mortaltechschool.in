@@ -11,6 +11,8 @@ Do the steps in order and test everything on a preview address before it replace
    Optional but better: under **Database Settings**, **SSL Configuration**, download the certificate and paste it into `DATABASE_CA`. The site then also checks that it is really talking to Supabase.
 3. Open **Project Settings**, **API**. Copy the project URL to `NEXT_PUBLIC_SUPABASE_URL` and the `anon` or publishable key to `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
+**Or let Vercel do it.** In your Vercel project, open **Storage**, **Create Database**, **Supabase**. It creates the project and fills in its own settings, and the site reads those, so you can skip the three steps above.
+
 You don't need to create any tables. The first visit creates them, with row-level security on, and adds the starting catalogue: the two finished flagship courses, your 8 products and 4 planned AI courses.
 
 The `service_role` key isn't used anywhere. It can read and change everything, so leave it in Supabase.
