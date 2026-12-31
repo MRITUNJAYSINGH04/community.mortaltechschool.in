@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CertificateActions } from "@/components/certificate-actions";
 import { SignOut } from "@/components/sign-out";
-import { Cover, Icon, Instructor, Progress, Status } from "@/components/ui";
+import { Cover, Icon, Instructor, Progress } from "@/components/ui";
 import { kindName, lessonsToPass, percentDone, plural } from "@/lib/catalog";
 import { getViewer } from "@/lib/http";
 import { decimals, format } from "@/lib/pricing";
@@ -37,7 +37,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
   return (
     <>
       <div className="build mb-9 flex flex-wrap items-end justify-between gap-4">
-        <div><Status doing="NODE_SYNC" done="VAULT_READY" plain="Everything you own is loaded" tone="ok" /><h1 className="h1 mt-1">{first ? `${first}'s learning vault` : "My learning vault"}</h1><p className="mt-1.5 break-all text-muted">{viewer.email}</p></div>
+        <div><h1 className="h1">{first ? `Hello, ${first}` : "My learning"}</h1><p className="mt-1.5 break-all text-muted">{viewer.email}</p></div>
         <SignOut url="/api/auth/logout" to="/" />
       </div>
       {!signedIn && <p className="panel mb-8 px-5 py-4 text-muted">You&apos;re signed in from your purchase, so only that order shows here. <Link className="link text-ink" href="/login">Sign in</Link> to see everything you own, on any device.</p>}
@@ -46,7 +46,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
         <div className="panel px-6 py-14 text-center">
           <p className="font-display text-xl font-semibold">Pick your first course</p>
           <p className="mx-auto mt-2 max-w-md text-muted">There&apos;s nothing under this email yet. If you bought with a different one, sign in with that.</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="btn btn-main" href="/#courses">See the courses</Link><Link className="btn" href="/login">Use another email</Link></div>
+          <div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="btn btn-main" href="/courses">See the courses</Link><Link className="btn" href="/login">Use another email</Link></div>
         </div>
       ) : (
         <div className="grid gap-14">
@@ -109,11 +109,11 @@ function CertificateRow({ course: c }: { course: OwnedCourse }) {
       <Icon name={c.certificate || !toGo ? "award" : "lock"} className={`size-7 ${c.certificate || !toGo ? "text-gold" : "text-low"}`} />
       <div className="min-w-0 flex-1 basis-64">
         <h3 className={`text-[1.05rem] leading-snug ${c.certificate || !toGo ? "" : "text-muted"}`}>{c.title}</h3>
-        <p className="mt-0.5 text-sm text-low">{c.certificate ? <><Link className="link font-mono" href={`/verify/${c.certificate.id}`}>{c.certificate.id}</Link>, issued {day(c.certificate.at)}</>
-          : !c.lessons ? "Opens once the course has lessons" : toGo ? `Complete ${plural(toGo, "more lesson")} (${Math.ceil((toGo / c.lessons) * 100)}% remaining)` : "You've earned this one. Claim it to download it."}</p>
+        <p className="mt-0.5 text-sm text-low">{c.certificate ? <><Link className="link font-mono" href={`/${c.certificate.path}`}>{c.certificate.id}</Link>, issued {day(c.certificate.at)}</>
+          : !c.lessons ? "Opens once the course has lessons" : toGo ? `Complete ${plural(toGo, "more lesson")} (${Math.ceil((toGo / c.lessons) * 100)}% remaining)` : "You've earned this one. Add your name to get it."}</p>
       </div>
-      {c.certificate ? <CertificateActions small id={c.certificate.id} title={c.title} {...indianMonth(issued!)} url={`${SITE}/verify/${c.certificate.id}`} />
-        : !toGo && c.lessons > 0 ? <Link className="btn btn-small btn-main" href={`/learn/${c.slug}`}>Claim your certificate</Link> : null}
+      {c.certificate ? <CertificateActions small id={c.certificate.id} title={c.title} {...indianMonth(issued!)} url={`${SITE}/${c.certificate.path}`} />
+        : !toGo && c.lessons > 0 ? <Link className="btn btn-small btn-main" href={`/learn/${c.slug}`}>Get your certificate</Link> : null}
     </li>
   );
 }

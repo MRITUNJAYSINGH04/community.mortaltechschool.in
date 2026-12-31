@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type FormEvent } from "react";
+import { send } from "@/lib/send";
 import { Dialog } from "./dialog";
 import { Icon } from "./ui";
 
@@ -37,6 +39,35 @@ export function CertificateActions({ id, title, year, month, url, small }: Certi
           <a className="btn" href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Open LinkedIn</a>
         </div>
         <p className="mt-3 text-sm text-low">{copied === "failed" ? "Your browser blocked copying. Select the text and copy it yourself." : "Copy the text first, then paste it into the post LinkedIn opens. Attach the PNG if you want the picture to show."}</p>
+      </Dialog>
+    </>
+  );
+}
+
+/** One chance to put a misspelt name right. */
+export function FixName({ id, name }: { id: string; name: string }) {
+  const dialog = useRef<HTMLDialogElement>(null), router = useRouter();
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    const reply = await send<{ path: string }>("/api/certificates", { id, name: new FormData(event.currentTarget).get("name") }, "PATCH");
+    setBusy(false);
+    if (!reply.ok) return setError(reply.message);
+    dialog.current?.close();
+    router.replace(`/${reply.data.path}`);
+    router.refresh();
+  }
+  return (
+    <>
+      <p className="mt-5 text-sm text-muted">Is your name spelt wrong? <button type="button" className="link text-ink" onClick={() => dialog.current?.showModal()}>Correct it</button></p>
+      <Dialog ref={dialog} title="Correct your name">
+        <form onSubmit={save} className="grid gap-4">
+          <p className="text-muted">You can do this once. The address of your certificate changes with the name, so download it again afterwards.</p>
+          <label><span className="label">Your full name</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" defaultValue={name} className="field" /></label>
+          {error && <p role="alert" className="text-warn">{error}</p>}
+          <button className="btn btn-main" disabled={busy}>{busy ? "Saving…" : "Save the name"}</button>
+        </form>
       </Dialog>
     </>
   );

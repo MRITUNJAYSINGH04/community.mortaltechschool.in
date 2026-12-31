@@ -7,11 +7,9 @@ const config: NextConfig = {
   outputFileTracingExcludes: { "/*": ["node_modules/@electric-sql/**"] },
   // Certificates and study guides are drawn with these.
   outputFileTracingIncludes: { "/verify/**": ["assets/fonts/*"], "/api/guides/**": ["assets/fonts/*"] },
-  // The joining form from community.mortaltechschool.in, kept as it was.
-  rewrites: async () => [{ source: "/community", destination: "/community.html" }],
   redirects: async () => [
     { source: "/my-courses", destination: "/dashboard", permanent: true },
-    { source: "/courses", destination: "/#courses", permanent: false },
+    { source: "/community.html", destination: "/community", permanent: true },
   ],
   headers: async () => [
     {

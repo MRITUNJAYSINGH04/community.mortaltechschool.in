@@ -5,5 +5,5 @@ import { SITE } from "@/lib/site-url";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
-  return ["", "/policies", ...(await getCatalog()).map((p) => `/courses/${p.slug}`)].map((path) => ({ url: SITE + path }));
+  return ["", "/courses", "/community", "/policies", ...(await getCatalog()).map((p) => `/courses/${p.slug}`)].map((path) => ({ url: SITE + path }));
 }

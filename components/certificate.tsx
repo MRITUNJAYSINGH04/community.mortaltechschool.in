@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 import { renderSVG } from "uqr";
-import { INSTRUCTOR } from "@/lib/site";
+import { INSTRUCTOR, LOGO } from "@/lib/site";
 
-export type CertificateFacts = { name: string; title: string; id: string; date: string; /** Without https://, for example mortaltechschool.in/verify/MTS-2026-7K4Q-9XWM */ address: string; sample?: boolean };
+export type CertificateFacts = { name: string; title: string; id: string; date: string; /** Without https://, for example mortaltechschool.in/asha-rao/cybersecurity-ai-defense */ address: string; sample?: boolean };
 type Fonts = { display: string; text: string; mono: string; script: string };
 
 /** A4 on its side. The page, the PNG and the PDF are all drawn from this one design, measured in these units. */
@@ -24,7 +24,7 @@ export function CertificateArt({ name, title, id, date, address, sample, u, font
       {corner({ left: u(26), top: u(26) }, 1, 1)}{corner({ right: u(26), top: u(26) }, -1, 1)}{corner({ left: u(26), bottom: u(26) }, 1, -1)}{corner({ right: u(26), bottom: u(26) }, -1, -1)}
 
       <div style={box({ alignItems: "center" })}>
-        <svg viewBox="0 0 32 32" style={{ width: u(32), height: u(32), marginRight: u(12) }}><path d="M3 28V6l13 14L29 6v22" fill="none" stroke={INK} strokeWidth="3.4" /><path d="M13 28h6" stroke="#00ff85" strokeWidth="3.4" /></svg>
+        <svg viewBox="0 0 100 100" style={{ width: u(42), height: u(42), marginRight: u(13) }}><circle cx="50" cy="50" r="50" fill={LOGO.ring} /><circle cx="50" cy="50" r={LOGO.radius} fill={LOGO.disc} /><path d={LOGO.blocks} fill="#fff" /></svg>
         <div style={box({ fontFamily: fonts.display, fontWeight: 600, fontSize: u(23), letterSpacing: u(-0.3) })}>Mortal Tech School</div>
       </div>
       <div style={box({ marginTop: u(54), fontFamily: fonts.display, fontWeight: 600, fontSize: u(46), lineHeight: 1.1, letterSpacing: u(-1), color: PALE })}>Certificate of Completion</div>
@@ -49,12 +49,12 @@ export function CertificateArt({ name, title, id, date, address, sample, u, font
           <div style={box({ flexDirection: "column", alignItems: "flex-end", marginRight: u(14) })}>
             <div style={box({ fontSize: u(13), color: LOW })}>Certificate ID</div>
             <div style={box({ fontFamily: fonts.mono, fontSize: u(14.5), marginTop: u(3), whiteSpace: "nowrap" })}>{id}</div>
-            <div style={box({ fontSize: u(12), color: SOFT, marginTop: u(5), whiteSpace: "nowrap" })}>{address.split("/")[0]}/verify</div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- a QR code drawn here, not a file */}
-          <img src={code} alt="" style={{ width: u(84), height: u(84) }} />
+          <img src={code} alt="" style={{ width: u(96), height: u(96) }} />
         </div>
       </div>
+      <div style={box({ position: "absolute", left: u(60), right: u(60), bottom: u(46), justifyContent: "center", fontFamily: fonts.mono, fontSize: u(address.length > 80 ? 10 : 12), color: SOFT, whiteSpace: "nowrap" })}>{address}</div>
       {sample && <div style={box({ position: "absolute", right: u(84), top: u(76), fontSize: u(14), color: LOW })}>Sample</div>}
     </div>
   );

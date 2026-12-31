@@ -5,7 +5,8 @@ import { ImageResponse } from "next/og";
 import { PDFDocument } from "pdf-lib";
 import { CertificateArt, SHEET } from "@/components/certificate";
 import { HOST } from "./site-url.ts";
-import { getCertificate } from "./store.ts";
+import { PATH } from "./certificate-path.ts";
+import { getCertificate, getCertificateAt, type CertificateRow } from "./store.ts";
 
 /** The year was added to the ID later, so older certificates are still accepted. */
 const ID = /^MTS-(20\d\d-)?[2-9A-Z]{4}-[2-9A-Z]{4}$/;
@@ -13,10 +14,11 @@ export async function findCertificate(value: string) {
   const id = decodeURIComponent(value).trim().toUpperCase();
   return ID.test(id) ? getCertificate(id) : undefined;
 }
-type Found = NonNullable<Awaited<ReturnType<typeof getCertificate>>>;
+export const certificateAt = async (path: string) => (PATH.test(path) && path.length < 200 ? getCertificateAt(path) : undefined);
+export type Found = CertificateRow;
 
-export const certificateFacts = (c: Pick<Found, "id" | "name" | "title" | "issued_at">) => ({
-  id: c.id, name: c.name, title: c.title, address: `${HOST}/verify/${c.id}`,
+export const certificateFacts = (c: Pick<Found, "id" | "name" | "title" | "issued_at" | "path">) => ({
+  id: c.id, name: c.name, title: c.title, address: `${HOST}/${c.path ?? `verify/${c.id}`}`,
   date: new Date(c.issued_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
 });
 

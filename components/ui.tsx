@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { levelName, type Kind, type Level, type TrackId } from "@/lib/catalog";
 import { coverArt } from "@/lib/cover-art";
-import { INSTRUCTOR } from "@/lib/site";
+import { INSTRUCTOR, LOGO } from "@/lib/site";
 
 const PATHS = {
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
@@ -23,6 +23,11 @@ const PATHS = {
   volume: <><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></>,
   muted: <><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" /><path d="m16 9.5 5 5m0-5-5 5" /></>,
   expand: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  youtube: <><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="m10.3 9.3 4.6 2.7-4.6 2.7z" fill="currentColor" /></>,
+  instagram: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M16.8 7.2h.01" strokeWidth="2.6" /></>,
+  telegram: <path d="M21 4 3 11.2l5.6 2 2.2 6.3 3.1-4 5 3.7zM8.6 13.2 21 4" />,
+  whatsapp: <><path d="M4 20l1.3-4.2A8.2 8.2 0 1 1 8.4 19z" /><path d="M9 8.6c.2 3.2 2.9 6 6.2 6.4l1-1.7-2.2-1.1-.9.9c-1-.5-1.800-1.300-2.300-2.300l.9-.9L10.600 7.700z" fill="currentColor" stroke="none" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></>,
   shrink: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
 } satisfies Record<string, ReactNode>;
 
@@ -30,14 +35,12 @@ export const Icon = ({ name, className = "size-5" }: { name: keyof typeof PATHS;
   <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>
 );
 
+export const LogoMark = ({ className = "size-9" }: { className?: string }) => (
+  <svg viewBox="0 0 100 100" className={`shrink-0 ${className}`} aria-hidden="true"><circle cx="50" cy="50" r="50" fill={LOGO.ring} /><circle cx="50" cy="50" r={LOGO.radius} fill={LOGO.disc} /><path d={LOGO.blocks} fill="#fff" /></svg>
+);
+
 export const Logo = ({ short }: { short?: boolean }) => (
-  <span className="flex items-center gap-2.5 whitespace-nowrap font-display text-[1.1rem] font-semibold tracking-[-0.015em]">
-    <svg viewBox="0 0 32 32" className="size-[28px] shrink-0" aria-hidden="true">
-      <path d="M3 28V6l13 14L29 6v22" fill="none" stroke="#f4f6f5" strokeWidth="3.4" strokeLinejoin="miter" />
-      <path d="M13 28h6" stroke="#00ff85" strokeWidth="3.4" />
-    </svg>
-    <span className={short ? "max-sm:sr-only" : ""}>Mortal Tech School</span>
-  </span>
+  <span className="flex items-center gap-2.5 whitespace-nowrap font-display text-[1.1rem] font-semibold tracking-[-0.015em]"><LogoMark /><span className={short ? "max-sm:sr-only" : ""}>Mortal Tech School</span></span>
 );
 
 /** Your own thumbnail if there is one, otherwise a drawing made for the course. */
@@ -89,11 +92,5 @@ export const Tick = ({ on }: { on: boolean }) => (
 
 const TONES = { ok: "text-ok", ai: "text-ai", agents: "text-agents", low: "text-low", warn: "text-warn" };
 
-/** Shows a short working word, then settles on `done`. Only say what is true: `done` is a fact about this part of the page, and `plain` says it in ordinary words for screen readers. */
-export const Status = ({ doing, done, plain, tone = "low", className = "" }: { doing: string; done: string; plain?: string; tone?: keyof typeof TONES; className?: string }) => (
-  <span className={`status ${TONES[tone]} ${className}`}>
-    <span className="working text-low" aria-hidden="true">[{doing}]</span>
-    <span className="settled" aria-hidden={plain !== undefined || undefined}>[{done}]</span>
-    {plain && <span className="sr-only">{plain}</span>}
-  </span>
-);
+/** A short fact about this part of the page, with a coloured dot. */
+export const Status = ({ children, tone = "low", className = "" }: { children: ReactNode; tone?: keyof typeof TONES; className?: string }) => <span className={`status ${TONES[tone]} ${className}`}>{children}</span>;

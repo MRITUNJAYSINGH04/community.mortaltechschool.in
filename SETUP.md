@@ -139,7 +139,7 @@ Under **Pricing** you can make something free, set a sale price, or put it on a 
 
 **Certificates**
 
-Students can claim a certificate once they have finished 75% of a course's lessons. Lessons you haven't uploaded yet count towards the total, so remove any you decide not to record. The name is fixed once the certificate is issued. Each one has an ID like `MTS-2026-7K4Q-9XWM`, a PDF, a PNG and a page at `/verify/` where anyone can check it. The mark is `PASS_PERCENT` in `lib/catalog.ts`.
+A certificate is made by itself when a student finishes 75% of a course's lessons. The name comes from their account, or they are asked for it once. Lessons you haven't uploaded yet count towards the total, so remove any you decide not to record. They can correct the name once. Each one has an ID like `MTS-2026-7K4Q-9XWM`, a PDF, a PNG and its own page at `/student-name/course-name`, which the QR code opens. `/verify` finds that page from the ID. The mark is `PASS_PERCENT` in `lib/catalog.ts`.
 
 The signature on it is your name in a handwriting font, not your real signature.
 
@@ -157,7 +157,7 @@ The notices in the corner only show things that really happened in the last 7 da
 
 **The community form**
 
-The old page at the community address is kept, unchanged, at `/community`. It is `public/community.html`.
+It is the page at `/community`, and the old community address leads there. People who join are listed in the admin panel under Sign-ups, where you can download them as a CSV.
 
 ## 8. Test it, then go live
 
@@ -169,7 +169,7 @@ On the preview, with Razorpay in Test Mode:
 - [ ] Open the site in a private window, sign in with the emailed code, and check the course is there.
 - [ ] Watch a free preview without signing in.
 - [ ] Write a note on a lesson, reload, and check it is still there.
-- [ ] Finish 75% of a course, claim the certificate, and open its PDF, PNG and `/verify/` page. Add it to LinkedIn.
+- [ ] Finish 75% of a course, check that the certificate appears, scan its code, and open its PDF and PNG. Add it to LinkedIn.
 - [ ] Download a file and a study guide.
 - [ ] In `/admin`, under **People**, remove that student's access. Their next click is refused.
 - [ ] Refund the test payment in Razorpay. Access closes.

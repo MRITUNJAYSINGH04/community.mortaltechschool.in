@@ -1,6 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { PASS_PERCENT, type LessonKind, type Product } from "./catalog.ts";
+import { certificatePath } from "./certificate-path.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
 import { ownedFromSheet, pageFromSheet, videoFromSheet } from "./sheet-fallback.ts";
 import type { Viewer } from "./session.ts";
@@ -57,8 +58,10 @@ async function orSheet<T>(work: Promise<T>, fallback: () => Promise<T>): Promise
   }
 }
 
+/** `path` is its address on this site, without the first slash. */
+export type IssuedCertificate = { id: string; at: string; path: string };
 export type OwnedCourse = Pick<Product, "id" | "slug" | "kind" | "format" | "track" | "title" | "thumbnail"> & {
-  lessons: number; done: number; next: string | null; files: number; certificate: { id: string; at: string } | null;
+  lessons: number; done: number; next: string | null; files: number; certificate: IssuedCertificate | null;
   /** Modules whose written lessons can be downloaded as a PDF. */
   guides: { id: string; title: string }[];
   /** The lesson they last opened, and when. */
@@ -74,7 +77,7 @@ export const listOwned = (viewer: Viewer) =>
          and not exists (select 1 from progress x where x.lesson_id = l.id and x.email = $1) order by m.position, l.position limit 1) as next,
        (select count(*)::int from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where m.product_id = p.id and x.email = $1) as done,
        (select count(*)::int from resources r where r.product_id = p.id) as files,
-       (select jsonb_build_object('id', c.id, 'at', c.issued_at) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
+       (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id)) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title) order by m.position) from modules m where m.product_id = p.id and exists (select 1 from lessons l where l.module_id = m.id and l.body <> '')), '[]') as guides,
        (select l.title from visits v join lessons l on l.id = v.lesson_id where v.product_id = p.id and v.email = $1) as last,
        (select v.at from visits v where v.product_id = p.id and v.email = $1) as "lastAt"
@@ -94,7 +97,7 @@ export type LearnLesson = {
   id: string; title: string; kind: LessonKind; part: string; summary: string; body: string; link: boolean; video: boolean; seconds: number | null; ready: boolean; done: boolean; note: string; files: LearnFile[];
 };
 export type LearnPage = {
-  id: string; slug: string; kind: Product["kind"]; format: Product["format"]; track: Product["track"]; title: string; thumbnail: string; certificate: { id: string; at: string } | null;
+  id: string; slug: string; kind: Product["kind"]; format: Product["format"]; track: Product["track"]; title: string; thumbnail: string; certificate: IssuedCertificate | null;
   /** `guide` means the module has written lessons, which can be downloaded as a PDF. */
   modules: { id: string; title: string; guide: boolean; lessons: LearnLesson[] }[];
   files: LearnFile[];
@@ -109,7 +112,7 @@ export async function getLearnPage(viewer: Viewer, slug: string): Promise<LearnP
   const [page] = await orSheet(query<LearnPage>(
     `with g as (${GRANTS})
      select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail,
-       (select jsonb_build_object('id', c.id, 'at', c.issued_at) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
+       (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id)) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
        (select v.lesson_id from visits v where v.product_id = p.id and v.email = $1) as last,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'guide', exists (select 1 from lessons l where l.module_id = m.id and l.body <> ''), 'lessons', coalesce((
          select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'summary', l.summary, 'body', l.body, 'link', l.link <> '', 'video', l.video_id is not null, 'seconds', l.seconds, 'ready', l.ready,
@@ -278,32 +281,58 @@ export const refund = (orderId: string, paymentId: string) =>
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const block = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
 
+const EARNED = `p.kind = 'course' and p.id in (select product_id from g) and exists (select 1 from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)
+  and (select count(*) from progress where email = $1 and lesson_id in (select l.id from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)) * 100
+    >= (select count(*) from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) * ${PASS_PERCENT}`;
+
+/** The course this lesson belongs to, once enough of it is done and while it has no certificate yet. */
+export const passedCourse = async (viewer: Viewer, lessonId: string) =>
+  (await query<{ id: string }>(
+    `with g as (${GRANTS}) select p.id from products p where p.id = (select m.product_id from lessons l join modules m on m.id = l.module_id where l.id = $3) and ${EARNED}
+       and not exists (select 1 from certificates c where c.email = $1 and c.product_id = p.id)`,
+    [viewer.email, viewer.orderId, lessonId]))[0]?.id ?? null;
+
 /** Needs three quarters of the whole course, counting lessons still to be uploaded. Asking again returns the first one, with the name it was issued in. */
 export async function issueCertificate(viewer: Viewer, productId: string, name: string): Promise<{ id: string; isNew: boolean } | null> {
-  const [course] = await query<{ title: string }>(
-    `with g as (${GRANTS}), l as (select l.id from lessons l join modules m on m.id = l.module_id where m.product_id = $3)
-     select p.title from products p where p.id = $3 and p.kind = 'course' and p.id in (select product_id from g) and exists (select 1 from l)
-       and (select count(*) from progress where email = $1 and lesson_id in (select id from l)) * 100 >= (select count(*) from l) * ${PASS_PERCENT}`,
-    [viewer.email, viewer.orderId, productId],
-  );
+  const [course] = await query<{ title: string; slug: string }>(`with g as (${GRANTS}) select p.title, p.slug from products p where p.id = $3 and ${EARNED}`, [viewer.email, viewer.orderId, productId]);
   if (!course) return null;
-  const id = `MTS-${indianMonth(new Date()).year}-${block()}-${block()}`;
-  const [row] = await query<{ id: string }>(
-    `insert into certificates (id, email, name, product_id, title) values ($1,$2,$3,$4,$5)
-     on conflict (email, product_id) do update set email = excluded.email returning id`,
-    [id, viewer.email, name, productId, course.title],
-  );
-  return { id: row!.id, isNew: row!.id === id };
+  for (let attempt = 1; ; attempt++) {
+    const id = `MTS-${indianMonth(new Date()).year}-${block()}-${block()}`;
+    // Two people can share a name, so the second Asha Rao gets asha-rao-2.
+    const [row] = await query<{ id: string }>(
+      `insert into certificates (id, email, name, product_id, title, path) select $1,$2,$3,$4::uuid,$5,$6::text where not exists (select 1 from certificates where old_path = $6) on conflict do nothing returning id`,
+      [id, viewer.email, name, productId, course.title, certificatePath(name, course.slug, id, extra(attempt))]);
+    if (row) return { id, isNew: true };
+    const [had] = await query<{ id: string }>("select id from certificates where email = $1 and product_id = $2", [viewer.email, productId]);
+    if (had) return { id: had.id, isNew: false };
+    if (attempt > 8) throw new Error("No free address for this certificate.");
+  }
+}
+const extra = (attempt: number) => (attempt === 1 ? "" : attempt < 5 ? String(attempt) : block().toLowerCase());
+
+/** One correction for each certificate, for a name that was misspelt. The old address leads to the new one from then on. */
+export async function renameCertificate(viewer: Viewer, id: string, name: string): Promise<string | null> {
+  const [found] = await query<{ path: string; slug: string }>(
+    `with g as (${GRANTS}) select coalesce(c.path, '') as path, p.slug from certificates c join products p on p.id = c.product_id where c.id = $3 and c.email = $1 and c.old_path is null and p.id in (select product_id from g)`, [viewer.email, viewer.orderId, id]);
+  if (!found) return null;
+  for (let attempt = 1; attempt < 9; attempt++) {
+    const path = certificatePath(name, found.slug, id, extra(attempt));
+    // Only the capitals changed, so the address stays the same.
+    const [taken] = await query("select 1 from certificates where (path = $1 or old_path = $1) and id <> $2", [path, id]);
+    if (taken) continue;
+    const [row] = await query<{ path: string }>("update certificates set name = $2, path = $3, old_path = $4 where id = $1 and old_path is null returning path", [id, name, path, found.path]).catch((error: { code?: string }) => { if (error.code === "23505") return []; throw error; });
+    if (row) return row.path;
+  }
+  return null;
 }
 
-export const getCertificate = async (id: string) =>
-  (await query<{ id: string; email: string; name: string; title: string; issued_at: Date; valid: boolean }>(
-    `select c.id, c.email, c.name, c.title, c.issued_at, exists (
-       select 1 from enrolments e left join bundle_items b on b.bundle_id = e.product_id
-       where e.email = c.email and e.revoked_at is null and c.product_id in (e.product_id, b.product_id)) as valid
-     from certificates c where c.id = $1`,
-    [id],
-  ))[0];
+const CERTIFICATE = `select c.id, c.email, c.name, c.title, c.issued_at, c.path, c.old_path, exists (
+     select 1 from enrolments e left join bundle_items b on b.bundle_id = e.product_id
+     where e.email = c.email and e.revoked_at is null and c.product_id in (e.product_id, b.product_id)) as valid
+   from certificates c`;
+export type CertificateRow = { id: string; email: string; name: string; title: string; issued_at: Date; path: string | null; old_path: string | null; valid: boolean };
+export const getCertificate = async (id: string) => (await query<CertificateRow>(`${CERTIFICATE} where c.id = $1`, [id]))[0];
+export const getCertificateAt = async (path: string) => (await query<CertificateRow>(`${CERTIFICATE} where c.path = $1 or c.old_path = $1 order by c.path = $1 desc limit 1`, [path]))[0];
 
 /* ---------- Sign-in codes ---------- */
 
@@ -322,6 +351,12 @@ export async function checkCode(email: string, hash: string): Promise<boolean> {
 }
 
 export const saveLead = (email: string, interest: string) => query("insert into leads (email, interest) values ($1, $2) on conflict do nothing", [email, interest]);
+
+export type Member = { email: string; name: string; phone?: string; profession: string; category?: string };
+/** Joining again updates what we know about someone. */
+export const saveMember = (m: Member) => query(
+  "insert into community_members (email, name, phone, profession, category) values ($1,$2,$3,$4,$5) on conflict (email) do update set name = excluded.name, phone = excluded.phone, profession = excluded.profession, category = excluded.category",
+  [m.email, m.name, m.phone ?? "", m.profession, m.category ?? ""]);
 
 /* ---------- Admin ---------- */
 
@@ -482,6 +517,7 @@ export const listPulse = () =>
     `select type, target_title as title, coalesce(meta ->> 'city', '') as place, at from events
      where type in ('FREE_ENROLL', 'PURCHASE_SUCCESS', 'CERTIFICATE_ISSUED', 'LESSON_COMPLETE') and at > now() - interval '7 days' order by (type <> 'LESSON_COMPLETE') desc, at desc limit 20`);
 
+export const listMembers = () => query<Required<Member> & { created_at: Date }>("select email, name, phone, profession, category, created_at from community_members order by created_at desc limit 5000");
 export const listLeads = () => query<{ email: string; interest: string; created_at: Date }>("select email, interest, created_at from leads order by created_at desc limit 5000");
 export const listLog = () => query<{ action: string; detail: string; at: Date }>("select action, detail, at from admin_log order by id desc limit 30");
 export const log = (action: string, detail: string, run = query) => run("insert into admin_log (action, detail) values ($1, $2)", [action, detail]);

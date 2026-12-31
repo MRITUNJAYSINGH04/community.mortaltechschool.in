@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { ToolList } from "@/components/tool-list";
+import { toolNamed } from "@/lib/tools";
 import { CertificatePreview } from "@/components/certificate-preview";
 import { EnrolButton } from "@/components/checkout";
 import { PaymentMethods, Price } from "@/components/pricing-context";
@@ -70,7 +72,7 @@ export default async function Page(props: Props) {
         {/* The band behind the heading runs the full width of the window. */}
         <div className="relative min-w-0 pb-11 pt-9 before:absolute before:inset-y-0 before:-left-[100vw] before:-right-[100vw] before:border-b before:border-line before:bg-surface">
           <div className="build relative">
-            <p className="mb-5 text-sm text-low"><Link href="/#courses" className="hover:text-ink">Courses</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
+            <p className="mb-5 text-sm text-low"><Link href="/courses" className="hover:text-ink">Courses</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
             <h1 className="h1">{p.title}</h1>
             <p className="mb-7 mt-4 max-w-2xl text-lg text-muted">{p.summary}</p>
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor /><Readiness product={p} /></div>
@@ -100,7 +102,7 @@ export default async function Page(props: Props) {
           <Part id="overview" title={isCourse ? "What you'll learn" : "What it's for"}>
             {p.outcomes.length > 0 && <ul className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul>}
             {p.includes.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">What&apos;s in the bundle</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug}><Link className="block px-6 py-4 font-semibold hover:bg-raised" href={`/courses/${i.slug}`}>{i.title}</Link></li>)}</ul></>}
-            {p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ul className="flex flex-wrap gap-2.5">{p.tools.map((t) => <li key={t} className="border border-line px-3.5 py-2 font-mono text-sm">{t}</li>)}</ul></>}
+            {p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => toolNamed(name) ?? { name })} /></>}
             {p.needs.length > 0 && <><h2 className="mb-4 mt-12 text-[1.6rem]">What you need</h2><ul className="list-disc pl-5 text-muted marker:text-low">{p.needs.map((n) => <li key={n} className="py-1">{n}</li>)}</ul></>}
           </Part>
           {p.modules.length > 0 && <Part id="syllabus" title={p.waitlist ? "Planned syllabus" : isCourse ? "Syllabus" : "What's inside"}><Syllabus product={p} /></Part>}
@@ -112,7 +114,7 @@ export default async function Page(props: Props) {
                   <div><h3 className="text-xl">{INSTRUCTOR.name}</h3><p className="text-sm text-low">{INSTRUCTOR.role}</p><p className="mt-3 text-muted">{INSTRUCTOR.bio}</p><a className="link mt-3 inline-block text-sm" href={INSTRUCTOR.instagram}>Instagram</a></div>
                 </div>
               </Part>
-              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} heading="text-[1.6rem]" /></section>
+              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} heading="text-[1.6rem]" /></section>
             </>
           )}
         </div>
@@ -128,10 +130,10 @@ const Part = ({ id, title, children }: { id: string; title: string; children: Re
 
 /** Says how much of a course is really there today. */
 function Readiness({ product: p }: { product: Product }) {
-  if (p.kind !== "course") return p.ready ? <Status doing="VAULT_CHECK" done="VAULT_READY" plain="Ready to open" tone="ok" /> : null;
-  if (p.waitlist) return <Status doing="CURRICULUM_SYNC" done="CURRICULUM_PLANNED" plain="Planned, not open yet" tone="agents" />;
-  if (p.lessonsReady === p.lessons && p.lessons > 0) return <Status doing="CURRICULUM_SYNC" done="CURRICULUM_READY" plain="Every lesson is ready" tone="ok" />;
-  return <Status doing="CURRICULUM_SYNC" done={`${p.lessonsReady}/${p.lessons}_LESSONS_READY`} plain={`${p.lessonsReady} of ${p.lessons} lessons are ready`} />;
+  if (p.kind !== "course") return p.ready ? <Status tone="ok">Ready to open</Status> : null;
+  if (p.waitlist) return <Status tone="agents">Planned, not open yet</Status>;
+  if (p.lessonsReady === p.lessons && p.lessons > 0) return <Status tone="ok">Every lesson is ready</Status>;
+  return <Status>{p.lessonsReady ? `${p.lessonsReady} of ${p.lessons} lessons are ready` : "Lessons are being uploaded"}</Status>;
 }
 
 /** Only lists what the product really has. */
