@@ -1,3 +1,4 @@
+/* Makes, corrects or deletes certificates. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { HOST } from "@/lib/site-url";

@@ -1,3 +1,4 @@
+/* Words that start an auto DM. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emailIn, matches } from "../lib/dm-text.ts";

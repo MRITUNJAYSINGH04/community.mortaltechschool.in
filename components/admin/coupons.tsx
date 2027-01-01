@@ -1,3 +1,4 @@
+/* Admin: makes and lists discount codes. */
 "use client";
 
 import type { FormEvent } from "react";

@@ -1,3 +1,4 @@
+/* All the sums about prices: countries, currencies, exchange rates, sales and discounts. Used on the server and in the browser, so both agree. */
 import type { BasePrice } from "./catalog.ts";
 
 /**

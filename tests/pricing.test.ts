@@ -1,3 +1,4 @@
+/* Prices in every country. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FALLBACK_RATES, format, isCurrency, priceIn, regionFor, tidy, toSubunits } from "../lib/pricing.ts";

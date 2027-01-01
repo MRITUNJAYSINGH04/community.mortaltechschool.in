@@ -1,3 +1,4 @@
+/* Admin, Super links: turn a long address into a short one, and see its clicks. */
 import { ShortLinks } from "@/components/admin/short-links";
 import { minute, PageHead } from "@/components/admin/table";
 import { adminPage } from "@/lib/page-guard";

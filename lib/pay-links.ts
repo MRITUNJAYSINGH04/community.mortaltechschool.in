@@ -1,3 +1,4 @@
+/* Payment links at /pay/... */
 import "server-only";
 import { query } from "./db.ts";
 import { SUBUNITS } from "./pricing.ts";

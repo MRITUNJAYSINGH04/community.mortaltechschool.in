@@ -1,3 +1,4 @@
+/* The small pieces used everywhere: icons, logo, covers, progress bars and badges. */
 import type { ReactNode } from "react";
 import { levelName, type Kind, type Level, type TrackId } from "@/lib/catalog";
 import { coverArt } from "@/lib/cover-art";

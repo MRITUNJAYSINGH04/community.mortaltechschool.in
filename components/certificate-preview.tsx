@@ -1,3 +1,4 @@
+/* A sample certificate, on the home page and course pages. */
 import { certificatePath } from "@/lib/certificate-path";
 import type { Words } from "@/lib/site-content";
 import { Certificate } from "./certificate";

@@ -1,3 +1,4 @@
+/* Admin, YouTube: upload videos, answer comments, and set up auto replies. */
 import Link from "next/link";
 import { ConnectButton } from "@/components/admin/connect-button";
 import { PageHead } from "@/components/admin/table";

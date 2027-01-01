@@ -1,3 +1,4 @@
+/* Saves, schedules, retries or deletes social posts. */
 import { after } from "next/server";
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";

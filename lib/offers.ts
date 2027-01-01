@@ -1,3 +1,4 @@
+/* Prices made for one person. */
 import "server-only";
 import { query } from "./db.ts";
 import type { Offer } from "./pricing.ts";

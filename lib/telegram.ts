@@ -1,3 +1,4 @@
+/* The Telegram bot that links groups with the site's chat. */
 import "server-only";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";

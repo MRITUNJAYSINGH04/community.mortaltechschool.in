@@ -1,3 +1,4 @@
+/* Makes the small notices from what really happened. */
 import { isFree, plural, type Product } from "./catalog.ts";
 import type { Pulse } from "./store.ts";
 

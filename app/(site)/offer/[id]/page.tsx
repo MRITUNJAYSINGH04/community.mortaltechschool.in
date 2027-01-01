@@ -1,3 +1,4 @@
+/* The link for a price made for one person. It asks them to sign in with the right email, then opens the product. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";

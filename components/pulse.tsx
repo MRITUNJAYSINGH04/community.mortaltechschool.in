@@ -1,3 +1,4 @@
+/* The small notices in the corner. They only show things that really happened. */
 "use client";
 
 import { useEffect, useRef, useState } from "react";

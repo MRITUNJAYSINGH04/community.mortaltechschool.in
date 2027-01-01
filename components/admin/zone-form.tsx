@@ -1,3 +1,4 @@
+/* Admin: how much more or less each part of the world pays. */
 "use client";
 
 import { useState } from "react";

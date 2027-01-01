@@ -1,3 +1,4 @@
+/* Settings for Next.js: redirects from old addresses, and security headers. */
 import type { NextConfig } from "next";
 
 const config: NextConfig = {

@@ -1,3 +1,4 @@
+/* Draws the certificate. The website, the picture and the PDF all use this one drawing. */
 import type { CSSProperties } from "react";
 import { renderSVG } from "uqr";
 import { INSTRUCTOR, LOGO } from "@/lib/site";

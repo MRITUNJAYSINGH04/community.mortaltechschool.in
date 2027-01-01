@@ -1,3 +1,4 @@
+/* The list of courses or products, with search and filters. */
 "use client";
 
 import Link from "next/link";

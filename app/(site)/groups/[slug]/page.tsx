@@ -1,3 +1,4 @@
+/* A community with its chat channels, for people who may enter it. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";

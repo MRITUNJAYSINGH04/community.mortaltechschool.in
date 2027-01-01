@@ -1,3 +1,4 @@
+/* The video player. It wraps YouTube, Vimeo, Google Drive and MP4 in one set of controls. */
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type RefObject } from "react";

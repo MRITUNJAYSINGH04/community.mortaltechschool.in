@@ -1,3 +1,4 @@
+/* Phone numbers as a way to sign in. */
 /** People can join with a phone number instead of an email. Their account then uses an address at a name that can never receive mail, so the rest of the site works the same. */
 const END = "@phone.invalid";
 export const phoneEmail = (phone: string) => phone + END;

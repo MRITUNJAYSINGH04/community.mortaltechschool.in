@@ -1,3 +1,4 @@
+/* /products: PDFs, toolkits and bundles. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Catalog } from "@/components/catalog";

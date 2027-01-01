@@ -1,3 +1,4 @@
+/* Admin, the short form that makes a product and gives back its link. */
 import { PageForm } from "@/components/admin/page-form";
 import { PageHead } from "@/components/admin/table";
 import { adminPage } from "@/lib/page-guard";

@@ -1,3 +1,4 @@
+/* Makes, switches or deletes discount codes. */
 import { z } from "zod";
 import { removeCoupon, saveCoupon, setCoupon } from "@/lib/coupons";
 import { answer, Problem, read, requireAdmin } from "@/lib/http";

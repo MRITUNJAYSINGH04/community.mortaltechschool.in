@@ -1,3 +1,4 @@
+/* Runs before every page: guards /admin, sets the security policy, and handles students' own addresses. */
 import { NextResponse, type NextRequest } from "next/server";
 import { ownAddress } from "./lib/certificate-path.ts";
 import { ADMIN_COOKIE, isAdminToken } from "./lib/session.ts";

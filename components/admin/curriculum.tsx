@@ -1,3 +1,4 @@
+/* Admin: a course's modules and lessons. Add, drag, paste video links, and write notes. */
 "use client";
 
 import { useEffect, useRef, useState } from "react";

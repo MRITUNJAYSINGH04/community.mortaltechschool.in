@@ -1,3 +1,4 @@
+/* Downloads a file or opens a link that belongs to something the person has. */
 import { allow } from "@/lib/db";
 import { openDriveFile } from "@/lib/drive";
 import { record } from "@/lib/events";

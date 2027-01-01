@@ -1,3 +1,4 @@
+/* Admin: shows a product's page while it is being edited. */
 "use client";
 
 import { useState, type ReactNode } from "react";

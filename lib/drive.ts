@@ -1,3 +1,4 @@
+/* Reads a file from Google Drive without showing its link. */
 import "server-only";
 import { importPKCS8, SignJWT } from "jose";
 

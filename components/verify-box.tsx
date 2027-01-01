@@ -1,3 +1,4 @@
+/* The box for a certificate number. */
 /** Works without any script: it opens /verify?id=…, which leads to the certificate. */
 export const VerifyBox = ({ id = "verify-number", compact }: { id?: string; compact?: boolean }) => (
   <form action="/verify" className={compact ? "flex w-full max-w-md gap-2" : ""}>

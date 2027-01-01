@@ -1,3 +1,4 @@
+/* Sets the picture of a YouTube video. */
 import { answer, Problem, requireAdmin, uuid } from "@/lib/http";
 import { openAccounts } from "@/lib/social";
 import { SocialError } from "@/lib/social-api";

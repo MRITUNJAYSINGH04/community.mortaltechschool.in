@@ -1,3 +1,4 @@
+/* Who may use the admin panel: the owner, and the team members the owner added. */
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";

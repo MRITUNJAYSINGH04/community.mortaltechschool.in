@@ -1,3 +1,4 @@
+/* How the browser calls our own API. */
 export type Reply<T> = { ok: true; data: T } | { ok: false; status: number; message: string; data: Record<string, unknown> };
 
 /** Calls our own API from the browser. Always returns a message that can be shown to the visitor. */

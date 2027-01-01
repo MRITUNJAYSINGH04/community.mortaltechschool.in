@@ -1,3 +1,4 @@
+/* Admin, Learners: everyone with an account or a purchase, and buttons to give or take away access. */
 import { numberOf } from "@/lib/certificate-path";
 import { AccessButton, AccountButtons, BlockButton, CertificateButton, GrantForm } from "@/components/admin/access";
 import { day, PageHead, Search, searchFrom } from "@/components/admin/table";

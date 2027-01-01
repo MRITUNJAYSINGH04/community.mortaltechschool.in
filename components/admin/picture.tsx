@@ -1,3 +1,4 @@
+/* Admin: a field for a picture. */
 "use client";
 
 import { useState, type ChangeEvent } from "react";

@@ -1,3 +1,4 @@
+/* Courses, lessons, orders, access, progress and certificates: the main questions the site asks its database. Whether someone may open something is decided here. */
 import "server-only";
 import { randomInt } from "node:crypto";
 import type { Extra, LessonKind, PageWords, Product } from "./catalog.ts";

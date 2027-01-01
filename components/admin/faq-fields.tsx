@@ -1,3 +1,4 @@
+/* Admin: questions and answers on a product page. */
 import { Arrows } from "./fields";
 
 type Item = { q: string; a: string };

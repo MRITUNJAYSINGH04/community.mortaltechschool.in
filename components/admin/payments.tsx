@@ -1,3 +1,4 @@
+/* Admin: who paid, who pressed pay and stopped, and who was refunded. */
 "use client";
 
 import { useMemo, useRef, useState } from "react";

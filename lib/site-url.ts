@@ -1,3 +1,4 @@
+/* The site's own address. */
 import "server-only";
 
 /** Where this site lives, for links in emails, certificates and QR codes. Vercel tells us the project's main domain, so the same code is right on any of them. */

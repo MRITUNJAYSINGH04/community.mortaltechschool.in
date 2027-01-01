@@ -1,3 +1,4 @@
+/* Moves a product up or down in the list. */
 import { z } from "zod";
 import { answer, read, requireAdmin } from "@/lib/http";
 import { refreshCatalog } from "@/lib/refresh";

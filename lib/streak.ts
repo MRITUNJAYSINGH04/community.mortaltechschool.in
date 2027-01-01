@@ -1,3 +1,4 @@
+/* Counts a study streak. */
 /** Days in a row, from a list like ["2026-12-31", "2026-12-30"], newest first. A streak is still alive if the last day was yesterday. */
 export function streak(days: string[], today: string): { current: number; best: number } {
   const numbers = [...new Set(days.map((d) => Date.parse(`${d}T00:00:00Z`) / 86_400_000))].sort((a, b) => b - a);

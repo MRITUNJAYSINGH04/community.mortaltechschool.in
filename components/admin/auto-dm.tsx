@@ -1,3 +1,4 @@
+/* Admin: the Auto DM page, with its figures, list, emails and history. dm-wizard.tsx makes or edits one. */
 "use client";
 
 import { useRef, useState } from "react";

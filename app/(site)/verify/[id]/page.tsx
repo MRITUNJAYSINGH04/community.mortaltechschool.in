@@ -1,3 +1,4 @@
+/* /verify/482913: finds a certificate by its number and moves to its own address. */
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CertificatePage, certificateMeta, NoCertificate } from "@/components/certificate-page";

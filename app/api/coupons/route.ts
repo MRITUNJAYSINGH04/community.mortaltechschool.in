@@ -1,3 +1,4 @@
+/* Checks a discount code while someone is buying. Limited, so codes can't be guessed. */
 import { z } from "zod";
 import { couponFor } from "@/lib/coupons";
 import { allow } from "@/lib/db";

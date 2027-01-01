@@ -1,3 +1,4 @@
+/* Short links. */
 import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";

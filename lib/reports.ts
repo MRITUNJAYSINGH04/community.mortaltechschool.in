@@ -1,3 +1,4 @@
+/* Every figure in the admin's dashboard and reports. */
 import "server-only";
 import { aboutWords } from "./community.ts";
 import { query } from "./db.ts";

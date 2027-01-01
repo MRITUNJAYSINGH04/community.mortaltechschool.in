@@ -1,3 +1,4 @@
+/* Checks that someone may watch a lesson, then gives the player what it needs for that one video. */
 import { z } from "zod";
 import { allow } from "@/lib/db";
 import { answer, clientIp, getViewer, Problem, read, uuid } from "@/lib/http";

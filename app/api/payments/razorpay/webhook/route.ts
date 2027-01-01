@@ -1,3 +1,4 @@
+/* The backup for step 2: Razorpay itself tells us about payments and refunds. */
 import { sendToSheet } from "@/lib/http";
 import { afterPurchase } from "@/lib/receipt";
 import { isSigned } from "@/lib/session";

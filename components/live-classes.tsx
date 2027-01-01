@@ -1,3 +1,4 @@
+/* The strip above a course that says when its next live class is. */
 "use client";
 
 import { useSyncExternalStore } from "react";

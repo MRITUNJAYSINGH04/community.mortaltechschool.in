@@ -1,3 +1,4 @@
+/* YouTube videos, comments and auto replies. */
 import "server-only";
 import { query } from "./db.ts";
 import { matches } from "./dm-text.ts";

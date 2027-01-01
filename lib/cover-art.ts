@@ -1,3 +1,4 @@
+/* Draws a cover for any course without a picture of its own. */
 import type { Kind, TrackId } from "./catalog.ts";
 
 /** Each cover draws the thing students actually work with in that course: a scan, a map, Wi-Fi channels, an unpacked app. */

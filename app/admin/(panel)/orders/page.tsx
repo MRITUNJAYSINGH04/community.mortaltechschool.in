@@ -1,3 +1,4 @@
+/* Admin, Orders: every order, with a search. */
 import { day, PageHead, Search, searchFrom, Table } from "@/components/admin/table";
 import { adminPage } from "@/lib/page-guard";
 import { decimals, format } from "@/lib/pricing";

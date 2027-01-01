@@ -1,3 +1,4 @@
+/* Instagram auto DMs: finds people who commented or wrote, decides what each should get, sends it, and then the follow-ups. lib/worker.ts runs it. */
 import "server-only";
 import { createHash } from "node:crypto";
 import { query } from "./db.ts";

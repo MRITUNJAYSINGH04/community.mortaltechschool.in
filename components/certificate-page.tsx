@@ -1,3 +1,4 @@
+/* What a certificate's public page shows. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Certificate } from "@/components/certificate";

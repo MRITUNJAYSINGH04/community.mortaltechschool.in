@@ -1,3 +1,4 @@
+/* Works out a certificate's address and number. */
 /** First words of addresses the site uses itself, so nobody's certificate can sit on top of a page. */
 export const TAKEN = new Set("admin api auth certificate-of community course courses dashboard go groups learn links login my-courses offer opengraph-image p pay policies products robots sitemap toolkit verify welcome www mail".split(" "));
 

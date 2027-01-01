@@ -1,3 +1,4 @@
+/* Saves or deletes a community. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { GROUP_KINDS } from "@/lib/group-links";

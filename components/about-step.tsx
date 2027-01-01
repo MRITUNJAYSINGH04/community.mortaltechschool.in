@@ -1,3 +1,4 @@
+/* The same question, in a box on another page. */
 "use client";
 
 import { useRouter } from "next/navigation";

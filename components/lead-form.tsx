@@ -1,3 +1,4 @@
+/* Leaves an email on a waitlist. */
 "use client";
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";

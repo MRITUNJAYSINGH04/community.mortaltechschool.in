@@ -1,3 +1,4 @@
+/* Blocks someone, confirms their account, or gives them a new password. */
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";

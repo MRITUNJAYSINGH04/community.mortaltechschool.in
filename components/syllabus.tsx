@@ -1,3 +1,4 @@
+/* A course's modules and lessons, with free previews. */
 "use client";
 
 import { useRef, useState } from "react";

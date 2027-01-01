@@ -1,3 +1,4 @@
+/* Gives YouTube, Vimeo and plain video files the same controls. */
 import { loadYouTube, YT_HOST, type YTPlayer } from "./youtube-player.ts";
 
 /** What /api/stream/authorize sends. `file` is an address on our own site. */

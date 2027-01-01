@@ -1,3 +1,4 @@
+/* Checks what Appearance sends before it is saved. */
 import { z } from "zod";
 import { complete, contrast, SECTIONS, type SectionId, type SiteContent } from "./site-content.ts";
 

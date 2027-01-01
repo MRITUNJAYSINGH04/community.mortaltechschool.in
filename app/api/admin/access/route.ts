@@ -1,3 +1,4 @@
+/* Gives, takes away or gives back access to a course, and makes a price for one person. */
 import { z } from "zod";
 import { answer, email, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { removeOffer, saveOffer } from "@/lib/offers";

@@ -1,3 +1,4 @@
+/* Writes lengths of time and dates. */
 /** 754 becomes "12:34". */
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds || 0));

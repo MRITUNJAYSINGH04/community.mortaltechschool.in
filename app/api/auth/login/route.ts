@@ -1,3 +1,4 @@
+/* Signs in with a code sent by email, which also resets a password. */
 import { z } from "zod";
 import { allow } from "@/lib/db";
 import { answer, clientIp, email, Problem, read } from "@/lib/http";

@@ -1,3 +1,4 @@
+/* If the database is down, reads courses and lessons from the Google Sheet script instead. */
 import "server-only";
 import type { Format, Kind, LessonKind, Level, Product, TrackId } from "./catalog.ts";
 import { PASS_PERCENT } from "./catalog.ts";

@@ -1,3 +1,4 @@
+/* The list of pages for search engines. */
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { getCatalog } from "@/lib/region";

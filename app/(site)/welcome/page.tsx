@@ -1,3 +1,4 @@
+/* One question after joining with Google or GitHub: student or working? */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";

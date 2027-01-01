@@ -1,3 +1,4 @@
+/* A course or product page: what it teaches, its lessons, its price and the Enrol button. The admin decides which parts show. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";

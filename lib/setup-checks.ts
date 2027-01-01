@@ -1,3 +1,4 @@
+/* The green and orange list under Settings. */
 import "server-only";
 import { databaseUrl } from "./database-url.ts";
 import { googleLogin } from "./google.ts";

@@ -1,3 +1,4 @@
+/* Saves a student's note on a lesson. */
 import { z } from "zod";
 import { allow } from "@/lib/db";
 import { answer, Problem, read, requireViewer, uuid } from "@/lib/http";

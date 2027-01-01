@@ -1,3 +1,4 @@
+/* The steps shown while connecting Instagram, YouTube, LinkedIn or Outlook for the first time. */
 import "server-only";
 import type { AppRow, SetupStep } from "@/components/admin/setup";
 import { appKeys, APPS, type AppId } from "./apps.ts";

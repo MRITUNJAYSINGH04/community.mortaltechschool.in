@@ -1,3 +1,4 @@
+/* Saves, previews, publishes or throws away changes made under Appearance. */
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { PREVIEW_COOKIE } from "@/lib/content";

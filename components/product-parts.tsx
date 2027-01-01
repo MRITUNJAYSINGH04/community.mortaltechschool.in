@@ -1,3 +1,4 @@
+/* Pieces shared by /courses/... and /p/... */
 import Link from "next/link";
 import { isFree, kindName, plural, shows, type Product } from "@/lib/catalog";
 import { Price } from "./pricing-context";

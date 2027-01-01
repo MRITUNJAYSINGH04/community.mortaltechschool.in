@@ -1,3 +1,4 @@
+/* Reads YouTube comments and videos, answers comments, and starts an upload. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { openAccounts, setProblem, type OpenAccount } from "@/lib/social";

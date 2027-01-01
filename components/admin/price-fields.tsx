@@ -1,3 +1,4 @@
+/* Admin: a product's price in each part of the world. */
 "use client";
 
 import { useState } from "react";

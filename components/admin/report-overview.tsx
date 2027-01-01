@@ -1,3 +1,4 @@
+/* Admin: the overview tab of Reports. */
 import { DayChart } from "@/components/admin/day-chart";
 import { Table } from "@/components/admin/table";
 import { getAnalytics } from "@/lib/events";

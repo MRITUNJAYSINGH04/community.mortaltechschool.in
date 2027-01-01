@@ -1,3 +1,4 @@
+/* Admin: the menu. Each link shows only to people who may open that part. */
 "use client";
 
 import Link from "next/link";

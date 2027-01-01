@@ -1,3 +1,4 @@
+/* The admin sign-in. Before the site has a password, it shows the form that makes one. */
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { AdminLogin, AdminSetup } from "@/components/admin/login-form";

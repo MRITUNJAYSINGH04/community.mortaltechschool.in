@@ -1,3 +1,4 @@
+/* Discount codes. */
 import "server-only";
 import { query } from "./db.ts";
 

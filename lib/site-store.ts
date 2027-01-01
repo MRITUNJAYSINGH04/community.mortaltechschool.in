@@ -1,3 +1,4 @@
+/* Saves drafts and published versions of the site's look. */
 import "server-only";
 import { query, tx } from "./db.ts";
 import type { SiteContent } from "./site-content.ts";

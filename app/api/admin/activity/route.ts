@@ -1,3 +1,4 @@
+/* The newest things people did, for the dashboard's live list. */
 import { listActivity } from "@/lib/events";
 import { answer, requireAdmin } from "@/lib/http";
 

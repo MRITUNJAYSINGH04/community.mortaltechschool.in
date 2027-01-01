@@ -1,3 +1,4 @@
+/* The home page. Its words, pictures and the order of its sections come from Appearance in the admin panel (lib/site-content.ts holds the defaults). */
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";

@@ -1,3 +1,4 @@
+/* Admin: countries and cities of visitors. */
 import { Bars } from "@/components/admin/bars";
 import { getCrowd } from "@/lib/reports";
 

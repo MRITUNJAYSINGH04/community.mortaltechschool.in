@@ -1,3 +1,4 @@
+/* The owner adds, changes or removes other admins. */
 import { z } from "zod";
 import { changeTeamMember, removeTeamMember, saveTeamMember } from "@/lib/admin";
 import { answer, email, Problem, read, requireAdmin } from "@/lib/http";

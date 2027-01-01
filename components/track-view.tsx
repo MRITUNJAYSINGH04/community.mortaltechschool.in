@@ -1,3 +1,4 @@
+/* Notes that a product page was opened. */
 "use client";
 
 import { useEffect } from "react";

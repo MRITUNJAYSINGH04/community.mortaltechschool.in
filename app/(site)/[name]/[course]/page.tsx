@@ -1,3 +1,4 @@
+/* A certificate's own public page, such as /asha-rao/cybersecurity-ai-defense. The QR code on a certificate opens this. */
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CertificatePage, certificateMeta } from "@/components/certificate-page";

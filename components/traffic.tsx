@@ -1,3 +1,4 @@
+/* Tells /api/track which page was opened and where the visitor came from. */
 "use client";
 
 import { usePathname } from "next/navigation";

@@ -1,3 +1,4 @@
+/* /toolkit: the free cheat sheet, which can be printed. */
 import Link from "next/link";
 import type { Metadata } from "next";
 import { PrintButton } from "@/components/print-button";

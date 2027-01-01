@@ -1,3 +1,4 @@
+/* Downloads the emails on the waitlists as a CSV file. */
 import { answer, requireAdmin } from "@/lib/http";
 import { listLeads, listMembers } from "@/lib/store";
 

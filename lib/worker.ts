@@ -1,3 +1,4 @@
+/* Does the work that waits: posts, auto DMs, follow-ups, YouTube replies, and the nightly clean-up. The minute clock starts it. */
 import "server-only";
 import { findPeople, sendFollowUps, sendMessages, tidyDms } from "./auto-dm.ts";
 import { query } from "./db.ts";

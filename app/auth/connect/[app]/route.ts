@@ -1,3 +1,4 @@
+/* Where Instagram, Google, LinkedIn and Microsoft send people back to after they allow something. */
 import { cookies } from "next/headers";
 import { appKeys, isApp } from "@/lib/apps";
 import { backTo, CONNECT_COOKIE, fromOf, homeOf, isConnect, originOf } from "@/lib/connect";

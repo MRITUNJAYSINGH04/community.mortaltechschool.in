@@ -1,3 +1,4 @@
+/* Saves one product (PUT), publishes or features it (PATCH), or deletes it (DELETE). */
 import { z } from "zod";
 import { ProductInput } from "@/lib/admin-input";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";

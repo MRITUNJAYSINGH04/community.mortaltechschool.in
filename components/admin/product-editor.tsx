@@ -1,3 +1,4 @@
+/* Admin: the editor for a product, in four steps. Each step is a file of its own: product-page, curriculum, product-price and product-settings. */
 "use client";
 
 import Link from "next/link";

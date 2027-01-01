@@ -1,3 +1,4 @@
+/* Reads and sends mail through a connected mailbox, for the admin's Inbox. */
 import "server-only";
 import { ImapFlow, type FetchMessageObject } from "imapflow";
 import { simpleParser } from "mailparser";

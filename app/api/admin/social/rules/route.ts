@@ -1,3 +1,4 @@
+/* Saves, switches or deletes an Instagram auto DM, with its follow-ups. */
 import { after } from "next/server";
 import { z } from "zod";
 import { removeRule, saveRule, setRule } from "@/lib/auto-dm";

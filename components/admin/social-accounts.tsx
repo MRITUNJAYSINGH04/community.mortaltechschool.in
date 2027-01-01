@@ -1,3 +1,4 @@
+/* Admin: connected accounts and their followers. */
 "use client";
 
 import type { FormEvent } from "react";

@@ -1,3 +1,4 @@
+/* Step 1 of paying on a payment link: makes the Razorpay order. */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { allow } from "@/lib/db";

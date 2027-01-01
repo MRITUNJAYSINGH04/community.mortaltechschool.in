@@ -1,3 +1,4 @@
+/* Clears saved pages, so a change shows at once. */
 import "server-only";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { CONTENT_TAG } from "./content.ts";

@@ -1,3 +1,4 @@
+/* The Sign out button. */
 "use client";
 
 import { send } from "@/lib/send";

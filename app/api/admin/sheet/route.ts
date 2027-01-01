@@ -1,3 +1,4 @@
+/* Sends rows to the Google Sheet when the admin asks. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin } from "@/lib/http";
 import { queueEverything, syncSheet } from "@/lib/sheet";

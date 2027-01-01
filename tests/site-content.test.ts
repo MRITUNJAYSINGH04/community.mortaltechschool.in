@@ -1,3 +1,4 @@
+/* The site's words and colours. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { complete, contrast, DEFAULTS, handleOf, SECTIONS, themeCss, type SiteContent } from "../lib/site-content.ts";

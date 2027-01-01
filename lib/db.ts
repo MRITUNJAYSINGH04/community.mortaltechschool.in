@@ -1,3 +1,4 @@
+/* The one way to the database. `query` runs one statement, `tx` runs several that all succeed or all fail. Missing tables are made by themselves from lib/schema.ts. */
 import "server-only";
 import type { Pool } from "pg";
 import { databaseUrl } from "./database-url.ts";

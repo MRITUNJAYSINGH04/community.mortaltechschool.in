@@ -1,3 +1,4 @@
+/* Admin, Inbox: read and answer mail from connected mailboxes. */
 import { Inbox } from "@/components/admin/inbox";
 import { Mailboxes } from "@/components/admin/mailboxes";
 import { PageHead } from "@/components/admin/table";

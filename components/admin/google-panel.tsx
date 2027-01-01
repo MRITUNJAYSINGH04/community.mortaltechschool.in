@@ -1,3 +1,4 @@
+/* Admin: connects Google for sign-in, for the Sheet, and for sending mail. */
 "use client";
 
 import Link from "next/link";

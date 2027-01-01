@@ -1,3 +1,4 @@
+/* Admin: the 7, 30 and 90 day buttons. */
 import Link from "next/link";
 
 export const RANGES = [7, 30, 90];

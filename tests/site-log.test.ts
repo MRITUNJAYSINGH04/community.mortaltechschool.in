@@ -1,3 +1,4 @@
+/* The log of everything that happens. */
 import test from "node:test"; import assert from "node:assert/strict";
 process.env.LOCAL_DATA="memory://"; process.env.JWT_SECRET="x".repeat(40); delete process.env.DATABASE_URL;
 const { query } = await import("../lib/db.ts"); const store = await import("../lib/store.ts"); const { TABS, queueEverything } = await import("../lib/sheet.ts");

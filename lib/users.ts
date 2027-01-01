@@ -1,3 +1,4 @@
+/* Accounts: making them, signing in, passwords, and confirming an email. */
 import "server-only";
 import { randomBytes, scrypt, type ScryptOptions } from "node:crypto";
 import { cookies } from "next/headers";

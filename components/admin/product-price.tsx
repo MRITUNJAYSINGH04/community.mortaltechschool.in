@@ -1,3 +1,4 @@
+/* Admin, step 3 of the editor: price, sale, coupons and access time. */
 "use client";
 
 import { useRef } from "react";

@@ -1,3 +1,4 @@
+/* Asks for the name on a certificate when a student has earned it. */
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";

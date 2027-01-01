@@ -1,3 +1,4 @@
+/* Admin, Communities: groups, channels, their chat and invite links. */
 import { Communities } from "@/components/admin/communities";
 import { Invites } from "@/components/admin/link-page";
 import { PageHead } from "@/components/admin/table";

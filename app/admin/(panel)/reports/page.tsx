@@ -1,3 +1,4 @@
+/* Admin, Reports: overview, revenue and payments, visitors, and what Razorpay has paid to the bank. */
 import Link from "next/link";
 import { Range, rangeFrom } from "@/components/admin/range";
 import { Crowd } from "@/components/admin/crowd";

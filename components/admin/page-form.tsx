@@ -1,3 +1,4 @@
+/* Admin: the short form that makes a product to sell. */
 "use client";
 
 import Link from "next/link";

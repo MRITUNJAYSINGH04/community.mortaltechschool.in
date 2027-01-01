@@ -1,3 +1,4 @@
+/* Signs an admin in with an email and password. */
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { allow, query } from "@/lib/db";

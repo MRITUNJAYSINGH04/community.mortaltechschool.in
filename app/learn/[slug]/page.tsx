@@ -1,3 +1,4 @@
+/* The class room, for people who have the course. components/learn-room.tsx draws it. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";

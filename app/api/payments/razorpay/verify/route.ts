@@ -1,3 +1,4 @@
+/* Step 2 of buying: the browser says it paid, and this proves it before opening the course. */
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";

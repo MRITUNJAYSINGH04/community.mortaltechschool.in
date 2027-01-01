@@ -1,3 +1,4 @@
+/* Finds certificates, and draws them as a PDF or a picture. */
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

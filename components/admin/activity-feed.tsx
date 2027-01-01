@@ -1,3 +1,4 @@
+/* Admin: the live list of what people are doing. Refreshes by itself. */
 "use client";
 
 import { useEffect, useState } from "react";

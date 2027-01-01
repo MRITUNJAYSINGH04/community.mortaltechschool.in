@@ -1,3 +1,4 @@
+/* Makes a product from the short form, and returns its link. */
 import { z } from "zod";
 import { ProductInput } from "@/lib/admin-input";
 import type { Format } from "@/lib/catalog";

@@ -1,3 +1,4 @@
+/* Uploading a video in pieces. */
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import { uploadToYoutube } from "../lib/youtube-upload.ts";

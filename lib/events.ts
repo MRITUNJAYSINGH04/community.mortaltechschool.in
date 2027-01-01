@@ -1,3 +1,4 @@
+/* Writes the site's log and reads it back for the dashboard. Each line also goes to the Google Sheet. */
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DatabaseDown, query } from "./db.ts";

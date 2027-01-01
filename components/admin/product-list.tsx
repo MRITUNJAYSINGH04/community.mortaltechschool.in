@@ -1,3 +1,4 @@
+/* Admin: the list of courses or products, with their buttons. */
 "use client";
 
 import { Copy } from "./copy";

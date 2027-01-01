@@ -1,3 +1,4 @@
+/* Telegram tells us here about messages in the linked groups. */
 import { onTelegram, telegramWord, type Update } from "@/lib/telegram";
 import { same } from "@/lib/session";
 

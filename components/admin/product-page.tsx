@@ -1,3 +1,4 @@
+/* Admin, step 1 of the editor: title, cover, description and the parts of the page. */
 "use client";
 
 import Link from "next/link";

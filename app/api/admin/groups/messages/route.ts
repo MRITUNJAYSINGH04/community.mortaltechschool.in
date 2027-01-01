@@ -1,3 +1,4 @@
+/* Reads, writes and hides chat messages in the communities. */
 import { after } from "next/server";
 import { z } from "zod";
 import { channelOf, hideMessage, readMessages, saveMessage } from "@/lib/groups";

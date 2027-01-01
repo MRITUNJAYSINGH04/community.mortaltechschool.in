@@ -1,3 +1,4 @@
+/* The minute clock. Supabase calls this when there is work waiting: posts, auto DMs, follow-ups, replies or Sheet rows. */
 import { after } from "next/server";
 import { same } from "@/lib/session";
 import { sheetReady, syncSheet } from "@/lib/sheet";

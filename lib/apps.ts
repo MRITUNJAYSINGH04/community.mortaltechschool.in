@@ -1,3 +1,4 @@
+/* The developer apps behind the social connections. Secrets are sealed in the `settings` table. */
 import "server-only";
 import { readSecret, readSetting } from "./settings.ts";
 

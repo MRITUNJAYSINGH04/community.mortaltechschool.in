@@ -1,3 +1,4 @@
+/* /community: the groups people can join, and the form that adds them to the community list. */
 import type { Metadata } from "next";
 import { CommunityForm } from "@/components/community-form";
 import { CheckItem, Icon } from "@/components/ui";

@@ -1,3 +1,4 @@
+/* Admin, Certificates: see every certificate, or make one for anybody. */
 import { CertificateMaker, DeleteCertificate, OwnAddresses } from "@/components/admin/certificate-maker";
 import { Copy } from "@/components/admin/copy";
 import { day, PageHead, Search, searchFrom, Table } from "@/components/admin/table";

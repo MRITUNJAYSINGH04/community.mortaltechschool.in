@@ -1,3 +1,4 @@
+/* Sign-in with Google or GitHub through Supabase. */
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { googleLogin } from "./google.ts";

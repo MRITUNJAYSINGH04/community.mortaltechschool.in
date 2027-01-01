@@ -1,3 +1,4 @@
+/* Saves an email on a waitlist. */
 import { z } from "zod";
 import { allow } from "@/lib/db";
 import { answer, clientIp, email, Problem, read } from "@/lib/http";

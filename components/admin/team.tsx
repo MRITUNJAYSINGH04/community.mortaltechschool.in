@@ -1,3 +1,4 @@
+/* Admin: who else can use the panel, and what each may open. */
 "use client";
 
 import { useState, type FormEvent } from "react";

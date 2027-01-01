@@ -1,3 +1,4 @@
+/* Connects the owner's Google account for the Sheet and for sending mail, and switches Google sign-in on or off. */
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";

@@ -1,3 +1,4 @@
+/* The small coloured cursors that put a page together as it opens. Switched on or off under Appearance. */
 "use client";
 
 import { usePathname } from "next/navigation";

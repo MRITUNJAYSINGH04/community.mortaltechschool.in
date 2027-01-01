@@ -1,3 +1,4 @@
+/* Admin, Accounts: the connected Instagram, Facebook, YouTube and LinkedIn accounts. */
 import { SocialAccounts } from "@/components/admin/social-accounts";
 import { PageHead } from "@/components/admin/table";
 import { allDoors } from "@/lib/doors";

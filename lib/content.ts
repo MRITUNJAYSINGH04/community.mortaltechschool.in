@@ -1,3 +1,4 @@
+/* The site's own words and look, as visitors see them, or as an admin previews them. */
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";

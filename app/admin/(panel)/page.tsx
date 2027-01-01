@@ -1,3 +1,4 @@
+/* The admin Dashboard: sign-ups, buyers, revenue, visits, and what is happening right now. */
 import Link from "next/link";
 import { ActivityFeed } from "@/components/admin/activity-feed";
 import { Bars } from "@/components/admin/bars";

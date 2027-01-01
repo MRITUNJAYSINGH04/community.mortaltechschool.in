@@ -1,3 +1,4 @@
+/* Signs in with an email or phone number and a password. */
 import { z } from "zod";
 import { allow } from "@/lib/db";
 import { answer, clientIp, Problem, read } from "@/lib/http";

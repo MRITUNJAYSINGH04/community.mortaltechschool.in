@@ -1,3 +1,4 @@
+/* Reads and writes chat messages as a member of a community. */
 import { after } from "next/server";
 import { z } from "zod";
 import { allow } from "@/lib/db";

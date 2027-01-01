@@ -1,3 +1,4 @@
+/* Admin: a table to search, sort, split and download. */
 "use client";
 
 import { useMemo, useState } from "react";

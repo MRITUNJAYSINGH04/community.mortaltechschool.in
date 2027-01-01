@@ -1,3 +1,4 @@
+/* What the /links page holds. */
 import "server-only";
 import { z } from "zod";
 import { readSetting, saveSetting } from "./settings.ts";

@@ -1,3 +1,4 @@
+/* /login: sign in, make an account, or reset a password. */
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/login-form";
 import { mailReady } from "@/lib/mail";

@@ -1,3 +1,4 @@
+/* The visitor's country, exchange rates and the catalogue, each kept for a while so pages stay fast. */
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { cookies, headers } from "next/headers";
