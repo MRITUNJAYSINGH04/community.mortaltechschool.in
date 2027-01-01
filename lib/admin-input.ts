@@ -19,7 +19,7 @@ const link = (parse: (value: string) => string | null, problem: string) =>
 
 export const video = link(parseVideo, "This isn't a YouTube, Vimeo, Google Drive or MP4 link");
 const web = link(parseWeb, "Links must start with https://");
-const file = z.object({ id, title, link: link((v) => parseDrive(v) ?? (/(drive|docs)\.google\.com/.test(v) ? null : parseWeb(v)), "This isn't a Google Drive file or an https:// link").refine((v) => v !== "", "Every file needs a link.") });
+const file = z.object({ id, title, link: link((v) => (/^upload:[\da-f-]{36}$/.test(v.trim()) ? v.trim() : null) ?? parseDrive(v) ?? (/(drive|docs)\.google\.com/.test(v) ? null : parseWeb(v)), "This isn't a Google Drive file or an https:// link").refine((v) => v !== "", "Every file needs a link.") });
 
 const lesson = z.object({
   id, title, kind: z.enum(["video", "article", "lab", "resource"]), part: z.string().trim().max(200), video, link: web,
@@ -31,7 +31,7 @@ export const ProductInput = z.object({
   updatedAt: z.string().max(60),
   slug: z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "The web address can only use lowercase letters, numbers and hyphens.").max(80),
   kind: z.enum(["course", "toolkit", "bundle"]),
-  format: z.enum(["pdf", "vault", "app", "prompts", "code"]).nullable(),
+  format: z.enum(["pdf", "vault", "app", "prompts", "code", "image", "video", "music", "doc", "link"]).nullable(),
   track: z.enum(["ai", "agents", "hacking", "cyber", "osint"]).nullable(),
   title,
   formerly: z.string().trim().max(200),
@@ -41,7 +41,9 @@ export const ProductInput = z.object({
   priceInr: price, priceUsd: price, pricePpp: price.min(1).nullable(), saleInr: sale, saleUsd: sale,
   waitlist: z.boolean(),
   passPercent: z.number("Enter how much of the course earns the certificate.").int("Use a whole percent for the certificate.").min(1, "The certificate needs at least 1% of the course.").max(100, "The certificate can't need more than 100% of the course."),
-  featured: z.boolean(),
+  featured: z.boolean(), presell: z.boolean(), hidden: z.boolean(), autoPrice: z.boolean(),
+  fixed: z.record(z.string().regex(/^[A-Z]{2}$/, "Countries are two letters, such as US."), z.number().min(1, "A country's own price starts at 1.").max(10_000_000)).refine((v) => Object.keys(v).length <= 60, "That's too many countries."),
+  page: z.object({ body: z.string().trim().max(20_000, "Keep the description under 20,000 characters.").optional(), button: z.string().trim().max(40, "Keep the button under 40 characters.").optional() }),
   outcomes: lines, tools: lines, needs: lines,
   published: z.boolean(),
   includes: z.array(z.uuid()).max(50),

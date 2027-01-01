@@ -11,7 +11,7 @@ function typeOf(data: Buffer): string | null {
 
 export const POST = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("any");
     if (Number(request.headers.get("content-length")) > 1_000_000) throw new Problem(413, "Pictures can be up to 1 MB.");
     const data = Buffer.from(await request.arrayBuffer());
     if (data.length > 1_000_000) throw new Problem(413, "Pictures can be up to 1 MB.");

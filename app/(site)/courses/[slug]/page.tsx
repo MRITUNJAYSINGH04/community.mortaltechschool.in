@@ -11,10 +11,13 @@ import { SectionTabs } from "@/components/section-tabs";
 import { Syllabus } from "@/components/syllabus";
 import { TrackView } from "@/components/track-view";
 import { Avatar, CheckItem, Cover, Instructor, Status } from "@/components/ui";
-import { isFree, kindName, levelName, plural, practiceHours, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
+import { isFree, isPreorder, kindName, levelName, plural, practiceHours, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import { getCatalog } from "@/lib/region";
+import { getReviews } from "@/lib/reviews";
+import { Reviews } from "@/components/reviews";
+import { Markdown } from "@/components/markdown";
 import { SITE } from "@/lib/site-url";
 import { listOwned } from "@/lib/store";
 import { duration } from "@/lib/time";
@@ -40,6 +43,7 @@ async function isOwned(slug: string): Promise<boolean> {
 export default async function Page(props: Props) {
   const [p, { instructor, links, certificate }] = await Promise.all([find(props), getContent()]);
   if (!p) notFound();
+  const reviews = await getReviews(p.id);
   const owned = await isOwned(p.slug);
   const isCourse = p.kind === "course";
   const video = videoSeconds(p), hours = practiceHours(p);
@@ -47,6 +51,7 @@ export default async function Page(props: Props) {
     { id: "overview", name: "Overview" },
     ...(p.modules.length ? [{ id: "syllabus", name: isCourse ? "Syllabus" : "What's inside" }] : []),
     ...(isCourse ? [{ id: "instructor", name: "Instructor" }, { id: "certificate", name: "Certificate" }] : []),
+    ...(reviews.length ? [{ id: "reviews", name: "Reviews" }] : []),
   ];
   const stats: [string, string][] = isCourse
     ? [
@@ -89,7 +94,7 @@ export default async function Page(props: Props) {
             <div className="build p-6">
               {owned ? <p className="mb-4 font-semibold">You have this {p.kind}.</p> : p.waitlist ? <p className="mb-4"><strong className="block font-display text-xl font-semibold">Planned, not open yet</strong><span className="mt-1.5 block text-sm text-muted">There&apos;s no price or date so far. Join the waitlist and we&apos;ll write once, when it opens.</span></p> : <p className="mb-4"><Price product={p} className="text-[2.1rem] font-bold leading-none" /></p>}
               {action("mb-3 w-full")}
-              {!owned && p.ready && !isFree(p) && <PaymentMethods />}
+              {!owned && (p.ready || isPreorder(p)) && !isFree(p) && <PaymentMethods />}
               <h2 className="mt-5 border-t border-line pt-5 text-base">{p.waitlist ? "What’s planned" : "What’s included"}</h2>
               <ul className="mt-3 grid gap-2.5 text-[0.92rem]">{included(p).map((item) => <CheckItem key={item}>{item}</CheckItem>)}</ul>
               {isCourse && !p.waitlist && p.lessonsReady > 0 && p.lessonsReady < p.lessons && <p className="mt-4 border-l-2 border-warn pl-3 text-sm text-muted">{p.lessonsReady} of {p.lessons} lessons are available today. We&apos;re still adding the rest.</p>}
@@ -101,6 +106,7 @@ export default async function Page(props: Props) {
           {sections.length > 1 && <SectionTabs sections={sections} />}
           <Part id="overview" title={isCourse ? "What you'll learn" : "What it's for"}>
             {p.outcomes.length > 0 && <ul className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul>}
+            {p.page.body && <div className="mt-9"><Markdown text={p.page.body} /></div>}
             {p.includes.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">What&apos;s in the bundle</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug}><Link className="block px-6 py-4 font-semibold hover:bg-raised" href={`/courses/${i.slug}`}>{i.title}</Link></li>)}</ul></>}
             {p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => toolNamed(name) ?? { name })} /></>}
             {p.needs.length > 0 && <><h2 className="mb-4 mt-12 text-[1.6rem]">What you need</h2><ul className="list-disc pl-5 text-muted marker:text-low">{p.needs.map((n) => <li key={n} className="py-1">{n}</li>)}</ul></>}
@@ -119,6 +125,7 @@ export default async function Page(props: Props) {
           )}
         </div>
       </div>
+      {reviews.length > 0 && <div className="wrap pb-16"><Part id="reviews" title="What learners say"><Reviews reviews={reviews} /></Part></div>}
       <div className="sticky bottom-0 z-20 flex items-center justify-between gap-4 border-t border-edge bg-raised px-5 py-3 lg:hidden">
         {owned ? <span className="font-semibold max-sm:hidden">You have this {p.kind}.</span> : p.waitlist ? <span className="font-semibold">Planned</span> : <Price product={p} className="text-xl font-semibold" />}{action(owned ? "max-sm:w-full" : "")}
       </div>
@@ -133,6 +140,7 @@ function Readiness({ product: p }: { product: Product }) {
   if (p.kind !== "course") return p.ready ? <Status tone="ok">Ready to open</Status> : null;
   if (p.waitlist) return <Status tone="agents">Planned, not open yet</Status>;
   if (p.lessonsReady === p.lessons && p.lessons > 0) return <Status tone="ok">Every lesson is ready</Status>;
+  if (isPreorder(p)) return <Status tone="ai">Pre-order: lessons are being added</Status>;
   return <Status>{p.lessonsReady ? `${p.lessonsReady} of ${p.lessons} lessons are ready` : "Lessons are being uploaded"}</Status>;
 }
 

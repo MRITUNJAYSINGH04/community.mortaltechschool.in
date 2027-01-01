@@ -4,7 +4,7 @@ import { decimals, format } from "@/lib/pricing";
 import { listOrders } from "@/lib/store";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
-  await adminPage();
+  await adminPage("sales");
   const search = await searchFrom(searchParams);
   const orders = await listOrders(search);
   return (

@@ -14,7 +14,7 @@ const preview = async (on: boolean) => (await cookies()).set(PREVIEW_COOKIE, on 
 /** Saves a draft and shows it to this admin only. Visitors keep seeing the published version. */
 export const PUT = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("site");
     await saveDraft((await read(request, Body)).content);
     await preview(true);
     return Response.json({ ok: true });
@@ -23,7 +23,7 @@ export const PUT = (request: Request) =>
 /** Publishes. Every visitor gets it from their next page on, with no redeploy. */
 export const POST = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("site");
     const { content } = await read(request, Body);
     await publishSite(content);
     refreshContent();
@@ -34,7 +34,7 @@ export const POST = (request: Request) =>
 /** Turns the preview on or off, or hands back an earlier version to edit. Nothing goes live until it's published. */
 export const PATCH = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("site");
     const body = await read(request, z.union([z.object({ preview: z.boolean() }), z.object({ version: uuid })]));
     if ("preview" in body) { await preview(body.preview); return Response.json({ ok: true }); }
     const saved = await getVersion(body.version), content = saved && readContent(saved);
@@ -45,7 +45,7 @@ export const PATCH = (request: Request) =>
 /** Throws the draft away and goes back to what is live. */
 export const DELETE = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("site");
     await discardDraft();
     await preview(false);
     return Response.json({ content: readContent((await getPublished()) ?? {}) ?? complete(null) });

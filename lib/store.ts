@@ -1,17 +1,18 @@
 import "server-only";
 import { randomInt } from "node:crypto";
-import type { LessonKind, Product } from "./catalog.ts";
+import type { LessonKind, PageWords, Product } from "./catalog.ts";
 import { certificatePath } from "./certificate-path.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
 import { ownedFromSheet, pageFromSheet, videoFromSheet } from "./sheet-fallback.ts";
 import type { Viewer } from "./session.ts";
 import { indianMonth } from "./time.ts";
+import { who } from "./who.ts";
 
 /* ---------- Public catalogue. Never selects video_id, body, link, drive_id or url. ---------- */
 
 const PRODUCT = `
-  select p.id, p.slug, p.kind, p.format, p.track, p.title, p.formerly, p.summary, p.level, p.thumbnail, p.outcomes, p.tools, p.needs, p.published, p.waitlist, p.pass_percent as "passPercent", p.featured,
-    jsonb_build_object('INR', p.price_inr, 'USD', p.price_usd, 'ppp', p.price_ppp, 'saleINR', p.sale_inr, 'saleUSD', p.sale_usd) as price,
+  select p.id, p.slug, p.kind, p.format, p.track, p.title, p.formerly, p.summary, p.level, p.thumbnail, p.outcomes, p.tools, p.needs, p.published, p.waitlist, p.pass_percent as "passPercent", p.featured, p.presell, p.hidden, p.page,
+    jsonb_build_object('INR', p.price_inr, 'USD', p.price_usd, 'ppp', p.price_ppp, 'saleINR', p.sale_inr, 'saleUSD', p.sale_usd, 'auto', p.auto_price, 'fixed', p.fixed) as price,
     coalesce((select jsonb_agg(jsonb_build_object('title', m.title, 'handsOn', m.hands_on, 'lessons',
       coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'seconds', l.seconds, 'ready', l.ready, 'preview', l.preview and l.ready) order by l.position)
         from lessons l where l.module_id = m.id), '[]')) order by m.position)
@@ -45,7 +46,7 @@ export const countPeople = async () =>
 const GRANTS = `
   select coalesce(b.product_id, e.product_id) as product_id, e.order_id, e.created_at
   from enrolments e left join bundle_items b on b.bundle_id = e.product_id
-  where e.email = $1 and ($2::text is null or e.order_id = $2) and e.revoked_at is null
+  where e.email = $1 and ($2::text is null or e.order_id = $2 or 'acct_' || e.account = $2) and e.revoked_at is null
     and not exists (select 1 from users u where u.email = $1 and u.status = 'blocked')`;
 
 /** While the database is unreachable, answer from the Google Sheet instead. If that isn't connected either, the original error stands. */
@@ -87,9 +88,9 @@ export const listOwned = (viewer: Viewer) =>
 
 /**
  * Someone who has just paid has not proved the email is theirs. If that person already had notes, keep them private:
- * an order-only session sees and changes only notes written after its own order.
+ * an order-only session sees and changes only notes written after its own order, and an unconfirmed account only those written after it was made.
  */
-const OWN_NOTE = "($2::text is null or n.created_at >= (select o.created_at from orders o where o.id = $2))";
+const OWN_NOTE = "($2::text is null or n.created_at >= coalesce((select o.created_at from orders o where o.id = $2), (select w.created_at from passwords w join users u on u.email = w.email where 'acct_' || u.id = $2)))";
 
 /** `web` means the item opens another site instead of downloading. */
 export type LearnFile = { id: string; title: string; web: boolean };
@@ -118,9 +119,9 @@ export async function getLearnPage(viewer: Viewer, slug: string): Promise<LearnP
          select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'summary', l.summary, 'body', l.body, 'link', l.link <> '', 'video', l.video_id is not null, 'seconds', l.seconds, 'ready', l.ready,
            'note', coalesce((select n.body from notes n where n.lesson_id = l.id and n.email = $1 and ${OWN_NOTE}), ''),
            'done', exists (select 1 from progress x where x.lesson_id = l.id and x.email = $1),
-           'files', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'web', r.url is not null) order by r.position) from resources r where r.lesson_id = l.id), '[]')
+           'files', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'web', coalesce(r.url, '') like 'https://%') order by r.position) from resources r where r.lesson_id = l.id), '[]')
          ) order by l.position) from lessons l where l.module_id = m.id), '[]')) order by m.position) from modules m where m.product_id = p.id), '[]') as modules,
-       coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'web', r.url is not null) order by r.position) from resources r where r.product_id = p.id and r.lesson_id is null), '[]') as files
+       coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'web', coalesce(r.url, '') like 'https://%') order by r.position) from resources r where r.product_id = p.id and r.lesson_id is null), '[]') as files
      from products p where p.slug = $3 and p.id in (select product_id from g)`,
     [viewer.email, viewer.orderId, slug],
   ), () => pageFromSheet(viewer, slug));
@@ -200,16 +201,16 @@ const studied = (email: string) => query("insert into study_days (email, day) va
 
 export type Study = { seconds: number; lessons: number; modules: number; days: string[]; today: string; orders: { id: string; title: string; amount: number; currency: string; status: string; at: Date }[]; downloads: { id: string; title: string; at: Date }[] };
 
-/** The numbers and history on someone's dashboard. Only for a full sign-in: someone who has just paid hasn't proved the email is theirs. */
-export const getStudy = async (email: string) =>
+/** The numbers and history on someone's dashboard. An account whose email isn't confirmed sees only what belongs to that account. */
+export const getStudy = async ({ email, orderId }: Viewer) =>
   (await query<Study>(
-    `with p as (select l.seconds, l.module_id from progress x join lessons l on l.id = x.lesson_id where x.email = $1)
+    `with g as (${GRANTS}), p as (select l.seconds, l.module_id from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where x.email = $1 and ($2::text is null or m.product_id in (select product_id from g)))
      select coalesce((select sum(seconds)::int from p), 0) as seconds, (select count(*)::int from p) as lessons,
        (select count(*)::int from (select module_id, count(*) as n from p group by module_id) d where d.n = (select count(*) from lessons l where l.module_id = d.module_id)) as modules,
-       coalesce((select jsonb_agg(day::text order by day desc) from (select day from study_days where email = $1 order by day desc limit 400) s), '[]') as days,
+       coalesce((select jsonb_agg(day::text order by day desc) from (select day from study_days where email = $1 and ($2::text is null or day >= (select created_at::date from passwords where email = $1)) order by day desc limit 400) s), '[]') as days,
        (now() at time zone 'Asia/Kolkata')::date::text as today,
-       coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', o.title, 'amount', o.amount, 'currency', o.currency, 'status', o.status, 'at', coalesce(o.paid_at, o.created_at)) order by o.created_at desc) from orders o where o.email = $1 and o.status <> 'created'), '[]') as orders,
-       coalesce((select jsonb_agg(d order by d.at desc) from (select target_id as id, max(target_title) as title, max(at) as at from events where email = $1 and type = 'PRODUCT_DOWNLOAD' group by target_id order by max(at) desc limit 12) d), '[]') as downloads`, [email]))[0]!;
+       coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'title', o.title, 'amount', o.amount, 'currency', o.currency, 'status', o.status, 'at', coalesce(o.paid_at, o.created_at)) order by o.created_at desc) from orders o where o.email = $1 and o.status <> 'created' and ($2::text is null or 'acct_' || o.account = $2)), '[]') as orders,
+       coalesce((select jsonb_agg(d order by d.at desc) from (select target_id as id, max(target_title) as title, max(at) as at from events where email = $1 and $2::text is null and type = 'PRODUCT_DOWNLOAD' group by target_id order by max(at) desc limit 12) d), '[]') as downloads`, [email, orderId]))[0]!;
 
 export type Guide = { course: string; module: string; number: number; lessons: { title: string; summary: string; body: string; kind: LessonKind; seconds: number | null }[] };
 
@@ -225,25 +226,33 @@ export const getGuide = async (viewer: Viewer, moduleId: string) =>
 
 /* ---------- Orders ---------- */
 
-export const saveOrder = (o: { id: string; productId: string; title: string; email: string; amount: number; currency: string; country: string | null }) =>
-  query("insert into orders (id, product_id, title, email, amount, currency, country) values ($1,$2,$3,$4,$5,$6,$7)", [o.id, o.productId, o.title, o.email, o.amount, o.currency, o.country]);
+export const saveOrder = (o: { id: string; productId: string; title: string; email: string; amount: number; currency: string; country: string | null; account?: string | null; coupon?: string | null; source?: string }) =>
+  query("insert into orders (id, product_id, title, email, amount, currency, country, account, coupon, source) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [o.id, o.productId, o.title, o.email, o.amount, o.currency, o.country, o.account ?? null, o.coupon ?? null, o.source ?? ""]);
 
-export type PaidOrder = { id: string; email: string; title: string; slug: string; kind: string; amount: number; currency: string; status: string };
+/** Whether someone already has a product. `theirs` is false when it is under their email but this session hasn't shown it is theirs. */
+export async function hasProduct(viewer: Viewer, productId: string): Promise<{ theirs: boolean } | null> {
+  const [row] = await query<{ held: boolean; theirs: boolean }>(
+    `with g as (${GRANTS}) select exists (select 1 from enrolments where email = $1 and product_id = $3 and revoked_at is null) as held, exists (select 1 from g where product_id = $3) as theirs`, [viewer.email, viewer.orderId, productId]);
+  return row!.theirs ? { theirs: true } : row!.held ? { theirs: false } : null;
+}
+
+export type PaidOrder = { account: string | null; id: string; email: string; title: string; slug: string; kind: string; amount: number; currency: string; status: string };
 
 export const getOrder = async (id: string) =>
-  (await query<PaidOrder>("select o.id, o.email, o.title, o.amount, o.currency, o.status, p.slug, p.kind from orders o join products p on p.id = o.product_id where o.id = $1", [id]))[0];
+  (await query<PaidOrder>("select o.id, o.email, o.title, o.amount, o.currency, o.status, o.account, p.slug, p.kind from orders o join products p on p.id = o.product_id where o.id = $1", [id]))[0];
 
 /** Opens a free product for someone who is signed in. It is recorded as a paid order of 0, so it appears with the others. */
-export async function enrolFree(email: string, slug: string, country: string | null): Promise<{ id: string; title: string; kind: string; isNew: boolean } | "removed" | null> {
+export async function enrolFree(email: string, slug: string, country: string | null, account: string | null = null): Promise<{ id: string; title: string; kind: string; isNew: boolean } | "removed" | "theirs" | null> {
   return tx(async (run) => {
     const [product] = await run<{ id: string; title: string; kind: string }>("select id, title, kind from products where slug = $1 and published and not waitlist and price_inr = 0 and price_usd = 0", [slug]);
     if (!product) return null;
-    const [had] = await run<{ open: boolean }>("select revoked_at is null as open from enrolments where email = $1 and product_id = $2", [email, product.id]);
+    const [had] = await run<{ open: boolean; account: string | null }>("select revoked_at is null as open, account from enrolments where email = $1 and product_id = $2", [email, product.id]);
     // If the admin removed this person, a free product doesn't let them back in.
+    if (had?.open && account && had.account !== account) return "theirs"; // opened by this email before the account was made
     if (had) return had.open ? { ...product, isNew: false } : "removed";
     const orderId = `free_${crypto.randomUUID()}`;
-    await run("insert into orders (id, product_id, title, email, amount, currency, country, status, paid_at) values ($1,$2,$3,$4,0,'INR',$5,'paid',now())", [orderId, product.id, product.title, email, country]);
-    await run("insert into enrolments (email, product_id, source, order_id) values ($1,$2,'order',$3) on conflict (email, product_id) do nothing", [email, product.id, orderId]);
+    await run("insert into orders (id, product_id, title, email, amount, currency, country, status, paid_at, account) values ($1,$2,$3,$4,0,'INR',$5,'paid',now(),$6)", [orderId, product.id, product.title, email, country, account]);
+    await run("insert into enrolments (email, product_id, source, order_id, account) values ($1,$2,'order',$3,$4) on conflict (email, product_id) do nothing", [email, product.id, orderId, account]);
     return { ...product, isNew: true };
   });
 }
@@ -254,10 +263,10 @@ export async function enrolFree(email: string, slug: string, country: string | n
  */
 export async function fulfil(orderId: string, paymentId: string): Promise<boolean> {
   const rows = await query(
-    `with paid as (update orders set status = 'paid', payment_id = $2, paid_at = now() where id = $1 and status = 'created' returning id, email, product_id)
+    `with paid as (update orders set status = 'paid', payment_id = $2, paid_at = now() where id = $1 and status = 'created' returning id, email, product_id, account)
      , person as (insert into users (email, country) select o.email, o.country from orders o join paid on paid.id = o.id on conflict do nothing)
-     insert into enrolments as e (email, product_id, source, order_id) select email, product_id, 'order', id from paid
-     on conflict (email, product_id) do update set source = case when e.revoked_at is null then e.source else 'order' end, order_id = case when e.revoked_at is null then e.order_id else excluded.order_id end, revoked_at = null returning id`,
+     insert into enrolments as e (email, product_id, source, order_id, account) select email, product_id, 'order', id, account from paid
+     on conflict (email, product_id) do update set source = case when e.revoked_at is null then e.source else 'order' end, order_id = case when e.revoked_at is null then e.order_id else excluded.order_id end, account = case when e.revoked_at is null then coalesce(e.account, excluded.account) else excluded.account end, revoked_at = null returning id`,
     [orderId, paymentId],
   );
   return rows.length > 0;
@@ -369,7 +378,7 @@ export type EditorLesson = { id: string | null; title: string; kind: LessonKind;
 export type EditorFile = { id: string | null; title: string; link: string };
 export type EditorProduct = {
   id: string; updatedAt: string; slug: string; kind: Product["kind"]; format: Product["format"]; track: Product["track"]; title: string; formerly: string; summary: string;
-  level: Product["level"]; thumbnail: string; priceInr: number; priceUsd: number; pricePpp: number | null; saleInr: number | null; saleUsd: number | null; waitlist: boolean; passPercent: number; featured: boolean;
+  level: Product["level"]; thumbnail: string; priceInr: number; priceUsd: number; pricePpp: number | null; saleInr: number | null; saleUsd: number | null; waitlist: boolean; passPercent: number; featured: boolean; presell: boolean; hidden: boolean; autoPrice: boolean; fixed: Record<string, number>; page: PageWords;
   outcomes: string[]; tools: string[]; needs: string[]; published: boolean; includes: string[];
   modules: { id: string | null; title: string; handsOn: boolean; lessons: EditorLesson[] }[];
   files: EditorFile[];
@@ -378,7 +387,7 @@ export type EditorProduct = {
 export const getForEditing = async (id: string) =>
   (await query<EditorProduct>(
     `select p.id, p.updated_at::text as "updatedAt", p.slug, p.kind, p.format, p.track, p.title, p.formerly, p.summary, p.level, p.thumbnail,
-       p.price_inr::float8 as "priceInr", p.price_usd::float8 as "priceUsd", p.price_ppp::float8 as "pricePpp", p.sale_inr::float8 as "saleInr", p.sale_usd::float8 as "saleUsd", p.waitlist, p.pass_percent as "passPercent", p.featured, p.outcomes, p.tools, p.needs, p.published,
+       p.price_inr::float8 as "priceInr", p.price_usd::float8 as "priceUsd", p.price_ppp::float8 as "pricePpp", p.sale_inr::float8 as "saleInr", p.sale_usd::float8 as "saleUsd", p.waitlist, p.pass_percent as "passPercent", p.featured, p.presell, p.hidden, p.auto_price as "autoPrice", p.fixed, p.page, p.outcomes, p.tools, p.needs, p.published,
        coalesce((select jsonb_agg(product_id) from bundle_items where bundle_id = p.id), '[]') as includes,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'handsOn', m.hands_on, 'lessons', coalesce((
          select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'video', coalesce(l.video_id, ''), 'summary', l.summary, 'body', l.body, 'link', l.link, 'seconds', l.seconds, 'preview', l.preview, 'files',
@@ -399,9 +408,9 @@ export async function saveProduct(p: EditorProduct): Promise<"saved" | "stale" |
 
     await run(
       `update products set slug=$2, kind=$3, track=$4, title=$5, formerly=$6, summary=$7, level=$8, thumbnail=$9, price_inr=$10, price_usd=$11, price_ppp=$12,
-         outcomes=$13::jsonb, tools=$14::jsonb, needs=$15::jsonb, published=$16, format=$17, sale_inr=$18, sale_usd=$19, waitlist=$20, pass_percent=$21, featured=$22, updated_at=now() where id=$1`,
+         outcomes=$13::jsonb, tools=$14::jsonb, needs=$15::jsonb, published=$16, format=$17, sale_inr=$18, sale_usd=$19, waitlist=$20, pass_percent=$21, featured=$22, presell=$23, hidden=$24, auto_price=$25, fixed=$26::jsonb, page=$27::jsonb, updated_at=now() where id=$1`,
       [p.id, p.slug, p.kind, p.track, p.title, p.formerly, p.summary, p.level, p.thumbnail, p.priceInr, p.priceUsd, p.pricePpp,
-        JSON.stringify(p.outcomes), JSON.stringify(p.tools), JSON.stringify(p.needs), p.published, p.kind === "toolkit" ? p.format : null, p.saleInr, p.saleUsd, p.waitlist, p.passPercent, p.featured],
+        JSON.stringify(p.outcomes), JSON.stringify(p.tools), JSON.stringify(p.needs), p.published, p.kind === "toolkit" ? p.format : null, p.saleInr, p.saleUsd, p.waitlist, p.passPercent, p.featured, p.presell, p.hidden, p.autoPrice, JSON.stringify(p.fixed), JSON.stringify(p.page)],
     );
 
     // Only reuse an ID that already belongs to this product. Anything else is treated as new.
@@ -412,7 +421,7 @@ export async function saveProduct(p: EditorProduct): Promise<"saved" | "stale" |
     const modules = p.modules.map((m, position) => ({ id: keep(m.id), title: m.title, hands_on: m.handsOn, position }));
     const lessons = p.modules.flatMap((m, i) => m.lessons.map((l, position) => ({ id: keep(l.id), module_id: modules[i]!.id, title: l.title, kind: l.kind, part: l.part, video_id: l.video || null, summary: l.summary, body: l.body, link: l.link,
       seconds: l.video ? l.seconds : null, preview: l.preview, ready: Boolean(l.video || l.body || l.link || l.files.length), position, files: l.files })));
-    const place = (link: string) => (link.startsWith("https://") ? { drive_id: null, url: link } : { drive_id: link, url: null });
+    const place = (link: string) => (/^(https:\/\/|upload:)/.test(link) ? { drive_id: null, url: link } : { drive_id: link, url: null });
     const files = [
       ...p.files.map((f, position) => ({ id: keep(f.id), lesson_id: null as string | null, title: f.title, ...place(f.link), position })),
       ...lessons.flatMap((l) => l.files.map((f, position) => ({ id: keep(f.id), lesson_id: l.id, title: f.title, ...place(f.link), position }))),
@@ -482,6 +491,8 @@ export const listOrders = (search: string) =>
   query<AdminOrder>("select id, title, email, amount, currency, country, payment_id, status, created_at from orders where status <> 'created' and ($1 = '' or email like '%' || $1 || '%' or payment_id = $1 or id = $1) order by created_at desc limit 200", [search]);
 
 export type Person = {
+  /** True for an account made with an email and password that nobody has checked. */
+  unconfirmed: boolean;
   id: string | null; email: string; name: string; avatar: string; provider: string; country: string | null; currency: string | null; login_count: number; joined_at: Date | null; last_login: Date | null; blocked: boolean;
   access: { id: string; kind: Product["kind"]; title: string; source: string; orderId: string | null; revoked: boolean; lessons: number; done: number; certificate: string | null }[];
 };
@@ -490,7 +501,7 @@ export type Person = {
 export const listPeople = (search: string) =>
   query<Person>(
     `select u.id, coalesce(u.email, e.email) as email, coalesce(u.name, '') as name, coalesce(u.avatar, '') as avatar, coalesce(u.provider, '') as provider, u.country, u.currency,
-       coalesce(u.login_count, 0) as login_count, u.joined_at, u.last_login, coalesce(u.status = 'blocked', false) as blocked, coalesce(e.access, '[]') as access
+       coalesce(u.login_count, 0) as login_count, u.joined_at, u.last_login, coalesce(u.status = 'blocked', false) as blocked, exists (select 1 from passwords w where w.email = u.email and not w.verified) as unconfirmed, coalesce(e.access, '[]') as access
      from users u full join (
        select n.email, max(n.created_at) as latest, jsonb_agg(jsonb_build_object('id', n.id, 'kind', p.kind, 'title', p.title, 'source', n.source, 'orderId', n.order_id, 'revoked', n.revoked_at is not null,
          'lessons', (select count(*) from lessons l join modules m on m.id = l.module_id where m.product_id = p.id), 'done', (select count(*) from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where m.product_id = p.id and x.email = n.email),
@@ -507,7 +518,8 @@ export async function setBlocked(userId: string, blocked: boolean) {
 
 export async function grant(email: string, productId: string) {
   await query("insert into users (email) select $1 where exists (select 1 from products where id = $2) on conflict do nothing", [email, productId]);
-  const rows = await query("insert into enrolments (email, product_id, source) select $1, id, 'admin' from products where id = $2 on conflict (email, product_id) do update set revoked_at = null returning id", [email, productId]);
+  const rows = await query(// If they already have an account, this is for that account, so it opens even when the email isn't confirmed.
+    "insert into enrolments (email, product_id, source, account) select $1, id, 'admin', (select u.id from users u join passwords w on w.email = u.email where u.email = $1) from products where id = $2 on conflict (email, product_id) do update set revoked_at = null, account = coalesce(enrolments.account, excluded.account) returning id", [email, productId]);
   if (rows.length) await log(`Gave access to ${email}`, productId);
   return rows.length > 0;
 }
@@ -541,8 +553,8 @@ export const listPulse = () =>
 
 export const listMembers = () => query<Required<Member> & { created_at: Date }>("select email, name, phone, profession, category, created_at from community_members order by created_at desc limit 5000");
 export const listLeads = () => query<{ email: string; interest: string; created_at: Date }>("select email, interest, created_at from leads order by created_at desc limit 5000");
-export const listLog = () => query<{ action: string; detail: string; at: Date }>("select action, detail, at from admin_log order by id desc limit 30");
-export const log = (action: string, detail: string, run = query) => run("insert into admin_log (action, detail) values ($1, $2)", [action, detail]);
+export const listLog = () => query<{ action: string; detail: string; who: string; at: Date }>("select action, detail, who, at from admin_log order by id desc limit 30");
+export const log = async (action: string, detail: string, run = query, by?: string) => run("insert into admin_log (action, detail, who) values ($1, $2, $3)", [action, detail, by ?? (await who())]);
 
 /* ---------- Pictures uploaded in the admin panel ---------- */
 

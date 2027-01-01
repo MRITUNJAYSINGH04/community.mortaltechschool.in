@@ -1,11 +1,18 @@
 import "server-only";
+import { hasSender, siteSender } from "./mailbox.ts";
+import { isPhoneEmail } from "./phone.ts";
 
 export const SUPPORT = "mortaltechschool@gmail.com";
-export const mailReady = () => Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM) || !process.env.VERCEL;
+const resend = () => Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM);
+/** Mail goes out through Resend, or through a mailbox the admin connected under Inbox. */
+export const mailReady = async () => resend() || !process.env.VERCEL || (await hasSender().catch(() => false));
 
-/** Sends plain text through Resend. On your own computer without a key, it prints the message instead. */
+/** Sends plain text. On your own computer with nothing set up, it prints the message instead. */
 export async function sendMail(to: string, subject: string, text: string): Promise<boolean> {
-  if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) {
+  if (isPhoneEmail(to)) return false; // joined with a phone number, so there is no address
+  if (!resend()) {
+    const sender = await siteSender().catch(() => null);
+    if (sender) return sender(to, subject, text).then(() => true, (error: Error) => { console.error("The connected mailbox couldn't send:", error.message); return false; });
     if (!process.env.VERCEL) console.log(`\n[mail not sent: no RESEND_API_KEY] to ${to}\n${subject}\n${text}\n`);
     return !process.env.VERCEL;
   }

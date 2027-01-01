@@ -1,0 +1,79 @@
+import "server-only";
+import { query } from "./db.ts";
+import { SUBUNITS, type Rates } from "./pricing.ts";
+import { getRates } from "./region.ts";
+
+const TODAY = "(now() at time zone 'Asia/Kolkata')::date", on = (column: string) => `(${column} at time zone 'Asia/Kolkata')::date`;
+const PAID_ON = on("coalesce(o.paid_at, o.created_at)");
+
+/** Rupees, for adding up sales made in different currencies. Uses today's rate, so it is "about". */
+export const inRupees = (amount: number, currency: string, rates: Rates) => (currency === "INR" ? amount : (amount / (rates[currency] ?? 1)) * (rates.INR ?? 1));
+
+export type BoardDay = { day: string; signups: number; buyers: number; revenue: number; views: number; visitors: number };
+export type Board = {
+  /** Oldest first, and twice as long as asked for: the first half is the period before, to compare with. */
+  days: BoardDay[]; buyers: [now: number, before: number]; converted: boolean;
+  sources: { source: string; views: number; orders: number }[]; pages: { path: string; views: number }[]; countries: { country: string; views: number }[];
+};
+
+export async function getBoard(length: number): Promise<Board> {
+  const [[row], rates] = await Promise.all([
+    query<{ days: (Omit<BoardDay, "revenue"> & { sales: Record<string, number> | null })[]; buyers: number; before: number } & Pick<Board, "sources" | "pages" | "countries">>(
+      `with d as (select d::date as day from generate_series((${TODAY} - ($1::int * 2 - 1))::timestamp, ${TODAY}::timestamp, interval '1 day') d),
+         paid as (select ${PAID_ON} as day, o.email, o.currency, o.source, o.amount::numeric / ${SUBUNITS} as amount from orders o where o.status = 'paid' and o.amount > 0 and ${PAID_ON} > ${TODAY} - $1::int * 2),
+         joined as (select ${on("joined_at")} as day, count(*) as n from users group by 1), seen as (select day, sum(views) as n from traffic group by 1), came as (select day, count(*) as n from visitors group by 1), t as (select * from traffic where day > ${TODAY} - $1::int)
+       select (select jsonb_agg(jsonb_build_object('day', d.day::text, 'signups', coalesce(j.n, 0), 'views', coalesce(s.n, 0), 'visitors', coalesce(c.n, 0), 'buyers', (select count(distinct email) from paid where paid.day = d.day),
+           'sales', (select jsonb_object_agg(currency, amount) from (select currency, sum(amount)::float8 as amount from paid where paid.day = d.day group by 1) x)) order by d.day) from d left join joined j on j.day = d.day left join seen s on s.day = d.day left join came c on c.day = d.day) as days,
+         (select count(distinct email)::int from paid where day > ${TODAY} - $1::int) as buyers, (select count(distinct email)::int from paid where day <= ${TODAY} - $1::int) as before,
+         coalesce((select jsonb_agg(x) from (select source, sum(views)::int as views, (select count(*)::int from paid p where p.source = t.source and p.day > ${TODAY} - $1::int) as orders from t group by source order by 2 desc limit 8) x), '[]') as sources,
+         coalesce((select jsonb_agg(x) from (select path, sum(views)::int as views from t group by path order by 2 desc limit 8) x), '[]') as pages,
+         coalesce((select jsonb_agg(x) from (select country, sum(views)::int as views from t group by country order by 2 desc limit 8) x), '[]') as countries`, [length]), getRates()]);
+  const days = row!.days.map(({ sales, ...d }) => ({ ...d, revenue: Object.entries(sales ?? {}).reduce((n, [code, amount]) => n + inRupees(amount, code, rates), 0) }));
+  return { days, buyers: [row!.buyers, row!.before], converted: row!.days.some((d) => Object.keys(d.sales ?? {}).some((c) => c !== "INR")), sources: row!.sources, pages: row!.pages, countries: row!.countries };
+}
+
+export type WorkDay = { day: string; n: number };
+/** Every change made in the admin panel and every post that went out, for the last 53 weeks. */
+export const getWork = () => query<WorkDay>(
+  `select day::text as day, sum(n)::int as n from (select ${on("at")} as day, count(*) as n from admin_log where at > now() - interval '372 days' group by 1
+     union all select ${on("posted_at")}, count(*) from social_targets where posted_at > now() - interval '372 days' group by 1) x group by day order by day`);
+
+/* ---------- Sheets ---------- */
+
+export const SHEETS = { learners: "Learners", community: "Community forms", orders: "Orders", unfinished: "Unfinished payments", waitlists: "Waitlists" } as const;
+export type SheetId = keyof typeof SHEETS;
+export const isSheet = (id: string): id is SheetId => Object.hasOwn(SHEETS, id);
+export type Cell = string | number | null;
+/** `group` is the column to sort people into by default. */
+export type Sheet = { columns: { name: string; kind: "text" | "number" | "date" }[]; groups: number[]; rows: Cell[][] };
+const text = (name: string) => ({ name, kind: "text" as const }), number = (name: string) => ({ name, kind: "number" as const }), date = (name: string) => ({ name, kind: "date" as const });
+
+export async function getSheet(id: SheetId, names: { field: (category: string | null, profession: string) => string; contact: (email: string) => string; country: (code: string | null) => string }): Promise<Sheet> {
+  const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
+  if (id === "learners") {
+    const [rows, rates] = await Promise.all([query<{ name: string; email: string; provider: string; country: string | null; joined: Date | null; last: Date | null; products: string[]; done: number; certificates: number; paid: Record<string, number> | null; blocked: boolean }>(
+      `select u.name, u.email, u.provider, u.country, u.joined_at as joined, u.last_login as last, u.status = 'blocked' as blocked,
+         coalesce((select jsonb_agg(p.title) from enrolments e join products p on p.id = e.product_id where e.email = u.email and e.revoked_at is null), '[]') as products, (select count(*)::int from progress where email = u.email) as done, (select count(*)::int from certificates where email = u.email) as certificates,
+         (select jsonb_object_agg(currency, amount) from (select o.currency, sum(o.amount::numeric / ${SUBUNITS})::float8 as amount from orders o where o.email = u.email and o.status = 'paid' and o.amount > 0 group by 1) x) as paid
+       from users u order by u.joined_at desc nulls last limit 5000`), getRates()]);
+    return {
+      columns: [text("Name"), text("Email or phone"), text("Type"), text("Has"), number("Paid (₹, about)"), number("Lessons done"), number("Certificates"), text("Country"), text("Joined with"), date("Joined"), date("Last seen")], groups: [2, 3, 7, 8],
+      rows: rows.map((r) => { const paid = Math.round(Object.entries(r.paid ?? {}).reduce((n, [c, a]) => n + inRupees(a, c, rates), 0)); return [r.name, names.contact(r.email), r.blocked ? "Blocked" : paid ? "Paid" : r.products.length ? "Free" : "Signed up only", r.products.join(", "), paid, r.done, r.certificates, names.country(r.country), r.provider, iso(r.joined), iso(r.last)]; }),
+    };
+  }
+  if (id === "community") {
+    const rows = await query<{ name: string; email: string; phone: string; profession: string; category: string | null; created_at: Date }>("select name, email, phone, profession, category, created_at from community_members order by created_at desc limit 5000");
+    return { columns: [text("Name"), text("Category"), text("Phone"), text("Email"), date("Joined")], groups: [1], rows: rows.map((r) => [r.name, names.field(r.category, r.profession), r.phone, r.email, iso(r.created_at)]) };
+  }
+  if (id === "waitlists") {
+    const rows = await query<{ email: string; interest: string; created_at: Date }>("select email, interest, created_at from leads order by created_at desc limit 5000");
+    return { columns: [text("Email"), text("Asked for"), date("Date")], groups: [1], rows: rows.map((r) => [r.email, r.interest, iso(r.created_at)]) };
+  }
+  // A payment that was started and never paid, and that the same person didn't pay for later.
+  const rows = await query<{ title: string; email: string; amount: number; currency: string; country: string | null; payment_id: string | null; status: string; at: Date; coupon: string | null; source: string }>(
+    `select o.title, o.email, (o.amount::numeric / ${SUBUNITS})::float8 as amount, o.currency, o.country, o.payment_id, o.status, coalesce(o.paid_at, o.created_at) as at, o.coupon, o.source from orders o
+     where ${id === "orders" ? "o.status <> 'created'" : "o.status = 'created' and o.created_at < now() - interval '15 minutes' and not exists (select 1 from orders p where p.email = o.email and p.product_id = o.product_id and p.status <> 'created')"} order by at desc limit 5000`);
+  return id === "orders"
+    ? { columns: [text("Product"), text("Email or phone"), number("Amount"), text("Currency"), text("Status"), text("Country"), text("Came from"), text("Coupon"), text("Payment ID"), date("Date")], groups: [0, 4, 3, 5, 6], rows: rows.map((r) => [r.title, names.contact(r.email), r.amount, r.currency, r.status === "paid" ? "Paid" : "Refunded", names.country(r.country), r.source || "", r.coupon ?? "", r.payment_id, iso(r.at)]) }
+    : { columns: [text("Product"), text("Email or phone"), number("Amount"), text("Currency"), text("Country"), text("Came from"), date("Started")], groups: [0, 4], rows: rows.map((r) => [r.title, names.contact(r.email), r.amount, r.currency, names.country(r.country), r.source || "", iso(r.at)]) };
+}

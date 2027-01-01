@@ -2,23 +2,26 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { NavLink } from "@/components/nav-link";
 import { PricingProvider } from "@/components/pricing-context";
+import { Traffic } from "@/components/traffic";
+import { contact } from "@/lib/phone";
 import { PulseNotices } from "@/components/pulse";
 import { Icon, Logo } from "@/components/ui";
 import { getUser } from "@/lib/users";
 import { getViewer } from "@/lib/http";
-import { isAdminEmail } from "@/lib/session";
+import { hasAccount, isAdminEmail } from "@/lib/session";
 import { PreviewBar } from "@/components/preview-bar";
 import { getContent, isPreview } from "@/lib/content";
 import { socials, type Link as SiteLink } from "@/lib/site-content";
-import { canSell, getCatalog, getRates, getRegion } from "@/lib/region";
+import { canSell, getCatalog, getRates, getRegion, getZones } from "@/lib/region";
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  const [region, rates, products, content, preview] = await Promise.all([getRegion(), getRates(), getCatalog(), getContent(), isPreview()]);
+  const [region, rates, zones, products, content, preview] = await Promise.all([getRegion(), getRates(), getZones(), getCatalog(), getContent(), isPreview()]);
   const { bar, menu, motion, footer, links } = content;
   const viewer = await getViewer().catch(() => null);
-  const user = viewer && !viewer.orderId ? await getUser(viewer.email).catch(() => undefined) : undefined;
+  const user = hasAccount(viewer) ? await getUser(viewer.email).catch(() => undefined) : undefined;
   return (
-    <PricingProvider region={region} rates={rates} onSale={products.filter(canSell).map((p) => p.slug)}>
+    <PricingProvider region={region} rates={rates} zones={zones} onSale={products.filter(canSell).map((p) => p.slug)} me={hasAccount(viewer) ? contact(viewer.email) : null}>
+      <Traffic />
       <a href="#content" className="btn btn-main sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50">Skip to content</a>
       {preview && <PreviewBar />}
       {bar.on && (
@@ -29,7 +32,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <Link href="/" className="rounded-lg"><Logo short /></Link>
           <div className="ml-auto flex items-center gap-4 sm:gap-8">
             {menu.map(({ label, href }, i) => <span key={href + label} className={i === 0 ? "" : i === 1 ? "max-[345px]:hidden" : "max-md:hidden"}><NavLink href={href}>{label}</NavLink></span>)}
-            {user && isAdminEmail(user.email) && <a href="/admin" className="hidden text-[0.95rem] font-medium text-muted hover:text-ink sm:block">Admin</a>}
+            {user && !viewer?.orderId && isAdminEmail(user.email) && <a href="/admin" className="hidden text-[0.95rem] font-medium text-muted hover:text-ink sm:block">Admin</a>}
             {viewer ? <Link href="/dashboard" className="btn btn-small min-h-10 whitespace-nowrap">My learning</Link> : <Link href="/login" className="btn btn-small min-h-10 whitespace-nowrap">Sign in</Link>}
           </div>
         </nav>

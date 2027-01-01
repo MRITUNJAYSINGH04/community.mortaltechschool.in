@@ -4,26 +4,27 @@ import Link from "next/link";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { FORMAT_NAMES, kindName, LEVELS, TRACK_NAMES, type Format, type Level, type TrackId } from "@/lib/catalog";
 import { driveLink, videoLink } from "@/lib/links";
-import { FALLBACK_RATES, format, priceIn } from "@/lib/pricing";
+import type { Zones } from "@/lib/pricing";
 import { uploadPicture } from "@/lib/picture";
 import { send } from "@/lib/send";
 import type { EditorProduct } from "@/lib/store";
 import { Cover } from "../ui";
 import { Curriculum } from "./curriculum";
-import { Files, Lines, Money, Text } from "./fields";
+import { Files, Lines, Text } from "./fields";
+import { PriceFields } from "./price-fields";
 
 export type Change = (edit: (draft: EditorProduct) => void) => void;
 
 /** The server stores bare IDs. Show them as links again, because links are what you paste in. */
 function withLinks(product: EditorProduct): EditorProduct {
-  const files = (list: EditorProduct["files"]) => list.map((f) => ({ ...f, link: f.link.startsWith("https://") ? f.link : driveLink(f.link) }));
+  const files = (list: EditorProduct["files"]) => list.map((f) => ({ ...f, link: /^(https:\/\/|upload:)/.test(f.link) ? f.link : driveLink(f.link) }));
   return {
     ...product, files: files(product.files),
     modules: product.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, video: videoLink(l.video), files: files(l.files) })) })),
   };
 }
 
-export function ProductEditor({ initial, others }: { initial: EditorProduct; others: { id: string; title: string }[] }) {
+export function ProductEditor({ initial, others, zones }: { initial: EditorProduct; others: { id: string; title: string }[]; zones: Zones }) {
   const [product, setProduct] = useState(() => withLinks(initial));
   const [live, setLive] = useState({ slug: initial.slug, published: initial.published });
   const [tab, setTab] = useState("first");
@@ -61,8 +62,7 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
   }
 
   const isBundle = product.kind === "bundle";
-  const tabs = [["first", isBundle ? "Contents" : product.kind === "course" ? "Curriculum" : "What's inside"], ["details", "Details"], ["price", "Pricing"], ...(isBundle ? [] : [["files", "Files and links"]])] as [string, string][];
-  const base = { INR: product.priceInr, USD: product.priceUsd, ppp: product.pricePpp, saleINR: product.saleInr, saleUSD: product.saleUsd };
+  const tabs = [["first", isBundle ? "Contents" : product.kind === "course" ? "Curriculum" : "What's inside"], ["details", "Details"], ["price", "Pricing"], ["page", "Payment page"], ...(isBundle ? [] : [["files", "Files and links"]])] as [string, string][];
   const free = product.priceInr === 0 && product.priceUsd === 0;
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -82,7 +82,7 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="min-w-0 flex-1 basis-72 text-[1.5rem] sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
           <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
-          {live.published && <a href={`/courses/${live.slug}`} target="_blank" rel="noreferrer" className="btn btn-small">See as a visitor</a>}
+          {live.published && <a href={`/${product.hidden ? "p" : "courses"}/${live.slug}`} target="_blank" rel="noreferrer" className="btn btn-small">See as a visitor</a>}
           <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-signal" checked={product.published} onChange={(e) => change((d) => { d.published = e.target.checked; })} />Published</label>
           <button type="button" className="btn btn-small btn-main px-5" disabled={busy || !dirty} onClick={save}>Save</button>
         </div>
@@ -142,26 +142,23 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
           <div className="max-w-4xl">
             <div className="mb-6 grid gap-3">
               <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.waitlist} onChange={(e) => change((d) => { d.waitlist = e.target.checked; })} /><span>Not open yet: show a waitlist<span className="block text-sm text-muted">Visitors see the plan and can leave their email. No price appears and nobody can enrol.</span></span></label>
+              {!product.waitlist && !free && <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.presell} onChange={(e) => change((d) => { d.presell = e.target.checked; })} /><span>Sell it before it&apos;s ready<span className="block text-sm text-muted">The button says &ldquo;Pre-order&rdquo; until the first lesson or file is added, and buyers are told more is coming.</span></span></label>}
               <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={free} onChange={(e) => change((d) => { Object.assign(d, e.target.checked ? { priceInr: 0, priceUsd: 0, pricePpp: null, saleInr: null, saleUsd: null } : { priceInr: 499, priceUsd: 19 }); })} /><span>Free<span className="block text-sm text-muted">Anyone who signs in can open it in one click.</span></span></label>
             </div>
             {!free && (
               <>
-                <div className="grid items-start gap-5 sm:grid-cols-3">
-                  <Money label="India (₹)" value={product.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; })} />
-                  <Money label="Everywhere else ($)" value={product.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; })} />
-                  <Money label="Lower-income countries ($, optional)" value={product.pricePpp} onChange={(v) => change((d) => { d.pricePpp = v; })} />
-                  <Money label="Sale price, India (₹, optional)" value={product.saleInr} onChange={(v) => change((d) => { d.saleInr = v; })} />
-                  <Money label="Sale price, everywhere else ($, optional)" value={product.saleUsd} onChange={(v) => change((d) => { d.saleUsd = v; })} />
-                </div>
-                <p className="mt-3 text-sm text-muted">While a sale price is set, it&apos;s what people pay, and the usual price is shown crossed out. Only use a usual price you have really charged.</p>
+                <PriceFields product={product} change={change} zones={zones} />
               </>
             )}
-            {product.priceUsd >= 1 && product.priceInr >= 1 && (
-              <div className="panel mt-6 p-5">
-                <p className="text-sm text-muted">Other currencies are converted from the dollar price and rounded. About:</p>
-                <ul className="mt-3 flex flex-wrap gap-x-7 gap-y-2 font-mono">{["EUR", "GBP", "AED", "SGD", "CAD", "AUD"].map((c) => <li key={c}>{format(priceIn(base, "standard", c, FALLBACK_RATES), c)}</li>)}</ul>
-              </div>
-            )}
+          </div>
+        )}
+
+        {tab === "page" && (
+          <div className="grid max-w-3xl gap-5">
+            <p className="text-muted">Every product also has its own payment page, which you can share with anyone: <a className="link break-all text-ink" href={`/p/${live.slug}`} target="_blank" rel="noreferrer">/p/{live.slug}</a></p>
+            <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.hidden} onChange={(e) => change((d) => { d.hidden = e.target.checked; })} /><span>Only people with the link<span className="block text-sm text-muted">Keeps it out of the shop, the home page and Google. The payment page still works.</span></span></label>
+            <label><span className="label">Description</span><textarea rows={12} maxLength={20000} className="field" value={product.page.body ?? ""} onChange={(e) => change((d) => { d.page.body = e.target.value; })} /><span className="mt-1 block text-sm text-low">Start a line with ## for a heading, or - for a list.</span></label>
+            <Text label="Words on the button (optional)" value={product.page.button ?? ""} placeholder="Buy now" onChange={(v) => change((d) => { d.page.button = v.slice(0, 40); })} />
           </div>
         )}
 

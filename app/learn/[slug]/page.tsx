@@ -5,7 +5,10 @@ import { Suspense } from "react";
 import { LearnRoom } from "@/components/learn-room";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
-import type { Viewer } from "@/lib/session";
+import { contact } from "@/lib/phone";
+import { hasAccount, type Viewer } from "@/lib/session";
+import { ReviewForm } from "@/components/review-form";
+import { myReview } from "@/lib/reviews";
 import { getLearnPage } from "@/lib/store";
 import { getUser } from "@/lib/users";
 
@@ -19,20 +22,21 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 }
 
 async function Room({ viewer, slug }: { viewer: Viewer; slug: string }) {
-  const [page, user, { instructor, links }] = await Promise.all([getLearnPage(viewer, slug), viewer.orderId ? undefined : getUser(viewer.email).catch(() => undefined), getContent()]);
-  if (page) return <LearnRoom page={page} name={user?.name ?? ""} who={{ ...instructor, youtube: links.youtube, instagram: links.founder }} />;
-  if (viewer.orderId)
+  const [page, user, { instructor, links }] = await Promise.all([getLearnPage(viewer, slug), !hasAccount(viewer) ? undefined : getUser(viewer.email).catch(() => undefined), getContent()]);
+  const mine = page ? await myReview(viewer, page.id).catch(() => null) : null;
+  if (page) return <><LearnRoom page={page} name={user?.name ?? ""} who={{ ...instructor, youtube: links.youtube, instagram: links.founder }} />{!page.readOnly && <div className="wrap max-w-4xl pb-16"><ReviewForm productId={page.id} title={page.title} name={user?.name ?? ""} mine={mine} /></div>}</>;
+  if (!hasAccount(viewer))
     return (
       <main className="wrap max-w-2xl py-20">
         <h1 className="h1">Sign in to open this</h1>
-        <p className="mt-4 text-muted">You&apos;re signed in from a purchase, which only opens that one order. Sign in as {viewer.email} to see everything you own. If you paid twice for the same thing, write to us and we&apos;ll refund one.</p>
+        <p className="mt-4 text-muted">You&apos;re signed in from a purchase, which only opens that one order. Sign in, or create an account with the same email, to see everything you own. If you paid twice for the same thing, write to us and we&apos;ll refund one.</p>
         <Link className="btn btn-main mt-7" href={`/login?next=${encodeURIComponent(`/learn/${slug}`)}`}>Sign in</Link>
       </main>
     );
   return (
     <main className="wrap max-w-2xl py-20">
       <h1 className="h1">This course isn&apos;t in your account</h1>
-      <p className="mt-4 text-muted">You&apos;re signed in as {viewer.email}. If you bought it with another email, sign in with that one.</p>
+      <p className="mt-4 text-muted">You&apos;re signed in as {contact(viewer.email)}. If you bought it with another email, sign in with that one.</p>
       <div className="mt-7 flex flex-wrap gap-3"><Link className="btn btn-main" href="/login">Use another email</Link><Link className="btn" href="/dashboard">My learning</Link></div>
     </main>
   );

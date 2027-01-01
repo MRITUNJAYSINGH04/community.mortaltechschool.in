@@ -1,15 +1,22 @@
 export type Kind = "course" | "toolkit" | "bundle";
 export type Level = "Beginner" | "Intermediate" | "Offensive/Red Team";
 export type TrackId = "ai" | "agents" | "hacking" | "cyber" | "osint";
-export type Format = "pdf" | "vault" | "app" | "prompts" | "code";
+export type Format = "pdf" | "vault" | "app" | "prompts" | "code" | "image" | "video" | "music" | "doc" | "link";
 export type LessonKind = "video" | "article" | "lab" | "resource";
 export const LEVELS: Level[] = ["Beginner", "Intermediate", "Offensive/Red Team"];
 
-/** Set in the admin panel. `ppp` is an optional lower USD price for lower-income countries. A sale price replaces the usual one while it is set. */
-export type BasePrice = { INR: number; USD: number; ppp: number | null; saleINR?: number | null; saleUSD?: number | null };
+/**
+ * Set in the admin panel. With `auto`, every price abroad comes from the rupee price and the country's multiplier, and USD and ppp are ignored.
+ * Without it, USD is the price everywhere outside India, and `ppp` an optional lower one for lower-income countries.
+ * `fixed` is an exact price for one country, in the money that country pays in. A sale price replaces the usual one while it is set.
+ */
+export type BasePrice = { INR: number; USD: number; ppp: number | null; saleINR?: number | null; saleUSD?: number | null; auto?: boolean; fixed?: Record<string, number> };
 
 /** `seconds` is null until the video's length is known. `preview` means anyone may open it. `part` is the sub-section it sits in, if any. */
 export type Lesson = { id: string; title: string; kind: LessonKind; part: string; seconds: number | null; ready: boolean; preview: boolean };
+
+/** The long description, as Markdown, and the words on the button. */
+export type PageWords = { body?: string; button?: string };
 
 /** What the public may see. Video IDs, lesson text, links and Drive IDs are deliberately not part of this type. */
 export type Product = {
@@ -25,6 +32,12 @@ export type Product = {
   guides: number;
   /** Planned, not made yet: show the plan and a waitlist, and never a price. */
   waitlist: boolean;
+  /** On sale before everything in it is ready. Buyers are told so. */
+  presell: boolean;
+  /** Left out of the shop: only people with the link to its payment page see it. */
+  hidden: boolean;
+  /** What its payment page says. */
+  page: PageWords;
   /** True once there is something to deliver, so it can be sold. */
   ready: boolean;
   /** The share of the lessons, in percent, that earns the certificate. */
@@ -72,8 +85,10 @@ export const isOpen = (p: Pick<Product, "waitlist" | "ready" | "lessons" | "less
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const levelName = (level: Level) => (level === "Offensive/Red Team" ? "Advanced" : level);
+/** On sale, but something in it is still to come. */
+export const isPreorder = (p: Pick<Product, "presell" | "ready" | "waitlist">) => p.presell && !p.ready && !p.waitlist;
 export const isFree = (p: Pick<Product, "price">) => p.price.INR === 0 && p.price.USD === 0;
 export const TRACK_NAMES: Record<TrackId, string> = { ai: "AI & LLMs", agents: "Agentic Automation", hacking: "Ethical Hacking & Black Hat", cyber: "Cybersecurity", osint: "OSINT" };
-export const FORMAT_NAMES: Record<Format, string> = { pdf: "PDF guide", vault: "Tool vault", app: "Web app", prompts: "Prompt pack", code: "Source code" };
+export const FORMAT_NAMES: Record<Format, string> = { pdf: "PDF guide", vault: "Tool vault", app: "Web app", prompts: "Prompt pack", code: "Source code", image: "Images", video: "Video", music: "Music", doc: "Document", link: "Private link" };
 export const LESSON_NAMES: Record<LessonKind, string> = { video: "Video", article: "Article", lab: "Lab", resource: "Resource" };
 export const kindName = (p: Pick<Product, "kind" | "format">) => p.kind === "course" ? "Course" : p.kind === "bundle" ? "Bundle" : p.format ? FORMAT_NAMES[p.format] : "Toolkit";

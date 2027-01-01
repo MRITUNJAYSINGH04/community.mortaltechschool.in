@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Activity } from "@/lib/events";
+import { contact } from "@/lib/phone";
 
 type Row = Omit<Activity, "at"> & { at: string };
 const SAYS: Record<Activity["type"], (row: Row) => string> = {
@@ -38,7 +39,7 @@ export function ActivityFeed({ initial }: { initial: Row[] }) {
           {rows.map((row) => (
             <li key={row.id} className="fade flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-line px-5 py-2.5 text-[0.93rem]">
               <time dateTime={row.at} className="w-28 shrink-0 font-mono text-[0.78rem] text-low">{time(row.at)}</time>
-              <span className="min-w-0 flex-1 basis-60 break-words"><span className={row.email ? "font-medium" : "text-muted"}>{row.email || "A visitor"}</span> <span className={row.type === "PURCHASE_SUCCESS" ? "text-ok" : "text-muted"}>{SAYS[row.type]?.(row) ?? row.type}</span></span>
+              <span className="min-w-0 flex-1 basis-60 break-words"><span className={row.email ? "font-medium" : "text-muted"}>{row.email ? contact(row.email) : "A visitor"}</span> <span className={row.type === "PURCHASE_SUCCESS" ? "text-ok" : "text-muted"}>{SAYS[row.type]?.(row) ?? row.type}</span></span>
             </li>
           ))}
         </ol>

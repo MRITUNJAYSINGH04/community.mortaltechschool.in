@@ -3,6 +3,6 @@ import { answer, requireAdmin } from "@/lib/http";
 
 export const GET = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("people");
     return Response.json(await listActivity(), { headers: { "Cache-Control": "no-store" } });
   });

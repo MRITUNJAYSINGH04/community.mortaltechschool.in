@@ -6,7 +6,13 @@ import type { BasePrice } from "./catalog.ts";
  */
 export type Tier = "india" | "standard" | "ppp";
 export type Rates = Record<string, number>; // units of a currency per 1 USD
-export type Region = { country: string | null; tier: Tier; currency: string };
+/** `times` is how many times the Indian price people there pay, before converting it. */
+export type Region = { country: string | null; tier: Tier; currency: string; times: number };
+
+/** Groups of countries that share a multiplier. The admin sets the numbers. */
+export type ZoneId = "north" | "europe" | "gulf" | "pacific" | "near" | "rest";
+export type Zones = Record<ZoneId, number>;
+export const DEFAULT_ZONES: Zones = { north: 3.6, europe: 4, gulf: 3.6, pacific: 3.6, near: 1.2, rest: 2 };
 
 /** Every currency we price in, with a fallback rate for when the live feed is down (30 December 2026). */
 export const FALLBACK_RATES: Rates = {
@@ -28,11 +34,21 @@ const LOCAL: Record<string, string> = {
 };
 const FULL_PRICE = new Set([...EURO, ..."US CA GB AU NZ CH SE NO DK IS SG JP KR HK TW AE QA SA KW BH OM IL CZ PL HU".split(" ")]);
 
-export function regionFor(country: string | null | undefined): Region {
+export const ZONES: Record<ZoneId, { name: string; sample: string; countries: string[] }> = {
+  north: { name: "USA and Canada", sample: "US", countries: ["US", "CA"] },
+  europe: { name: "Europe and the UK", sample: "DE", countries: [...EURO, ..."GB CH SE NO DK IS LI MC CZ PL HU".split(" ")] },
+  gulf: { name: "Gulf countries", sample: "AE", countries: "AE QA SA KW BH OM".split(" ") },
+  pacific: { name: "Australia, Singapore, Japan", sample: "AU", countries: "AU NZ SG JP KR HK TW IL".split(" ") },
+  near: { name: "Nepal, Bangladesh, Sri Lanka, Pakistan", sample: "NP", countries: "NP BD LK PK BT MV AF MM".split(" ") },
+  rest: { name: "Everywhere else", sample: "BR", countries: [] },
+};
+export const zoneOf = (country: string): ZoneId => (Object.keys(ZONES) as ZoneId[]).find((id) => ZONES[id].countries.includes(country)) ?? "rest";
+
+export function regionFor(country: string | null | undefined, zones: Zones = DEFAULT_ZONES): Region {
   const code = country?.trim().toUpperCase() ?? "";
-  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return { country: null, tier: "standard", currency: "USD" };
+  if (!/^[A-Z]{2}$/.test(code) || code === "XX" || code === "T1") return { country: null, tier: "standard", currency: "USD", times: zones.north };
   const currency = EURO.includes(code) ? "EUR" : (LOCAL[code] ?? "USD");
-  return { country: code, tier: code === "IN" ? "india" : FULL_PRICE.has(code) ? "standard" : "ppp", currency };
+  return { country: code, tier: code === "IN" ? "india" : FULL_PRICE.has(code) ? "standard" : "ppp", currency, times: code === "IN" ? 1 : zones[zoneOf(code)] };
 }
 
 export const isCurrency = (code: unknown): code is string => typeof code === "string" && Object.hasOwn(FALLBACK_RATES, code);
@@ -63,14 +79,23 @@ function nearest(amount: number, endings: number[], size: number): number {
 }
 
 /** The price to charge. With `usual`, the price before any sale. */
-export function priceIn(base: BasePrice, tier: Tier, currency: string, rates: Rates = FALLBACK_RATES, usual = false): number {
+export function priceIn(base: BasePrice, { tier, country, currency: local, times }: Region, currency: string, rates: Rates = FALLBACK_RATES, usual = false): number {
   if (base.INR === 0 && base.USD === 0) return 0;
+  const cut = usual ? 1 : (base.saleINR ?? base.INR) / base.INR, per = (code: string) => rates[code] ?? FALLBACK_RATES[code] ?? 1;
+  const fixed = country && tier !== "india" ? base.fixed?.[country] : undefined;
+  if (fixed) return currency === local ? (cut === 1 ? fixed : tidy(fixed * cut, currency)) : tidy(((fixed * cut) / per(local)) * per(currency), currency);
+  if (base.auto && !(tier === "india" && currency === "INR")) return tidy(((base.INR * cut) / per("INR")) * times * per(currency), currency);
   const inrPrice = usual ? base.INR : (base.saleINR ?? base.INR);
   const full = usual ? base.USD : (base.saleUSD ?? base.USD);
   const usdPrice = tier === "ppp" ? Math.min(base.ppp ?? full, full) : full;
   if (tier === "india" ? currency === "INR" : currency === "USD") return tier === "india" ? inrPrice : usdPrice;
-  const rate = (code: string) => rates[code] ?? FALLBACK_RATES[code] ?? 1;
-  return tidy((tier === "india" ? inrPrice / rate("INR") : usdPrice) * rate(currency), currency);
+  return tidy((tier === "india" ? inrPrice / per("INR") : usdPrice) * per(currency), currency);
+}
+
+/** A price with a code taken off. Never below what Razorpay can charge. */
+export function lessPercent(price: number, percent: number, currency: string): number {
+  const places = Math.min(2, Number.isInteger(price) && price >= 5 ? 0 : decimals(currency)), size = 10 ** places;
+  return Math.max(1, Math.round((price * (100 - percent) * size) / 100) / size);
 }
 
 /** 449 INR -> 44900, 2435 JPY -> 2435, 6.5 KWD -> 6500 (Razorpay wants the last digit of three-decimal currencies to be 0). */

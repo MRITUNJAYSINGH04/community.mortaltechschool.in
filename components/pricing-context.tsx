@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { isFree, type Product } from "@/lib/catalog";
-import { format, priceIn, regionFor, type Rates, type Region } from "@/lib/pricing";
+import { DEFAULT_ZONES, format, priceIn, regionFor, type Rates, type Region, type Zones } from "@/lib/pricing";
 
-type Pricing = { region: Region; currency: string; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[] };
+type Pricing = { region: Region; currency: string; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[]; me: string | null };
 
 const Context = createContext<Pricing | null>(null);
 export const usePricing = () => useContext(Context)!;
@@ -26,22 +26,22 @@ async function lookUpCountry(): Promise<string | null> {
   return null;
 }
 
-export function PricingProvider(props: { region: Region; rates: Rates; onSale: string[]; children: ReactNode }) {
+export function PricingProvider(props: { region: Region; rates: Rates; zones?: Zones; onSale: string[]; me?: string | null; children: ReactNode }) {
   const [region, setRegion] = useState(props.region);
-  const { currency } = region;
+  const { currency } = region, zones = props.zones ?? DEFAULT_ZONES;
 
   useEffect(() => {
     if (props.region.country) return;
     lookUpCountry().then((code) => {
       if (!code) return;
       remember("mts_country", code, 1);
-      setRegion(regionFor(code));
+      setRegion(regionFor(code, zones));
     }, () => { /* storage is blocked: prices still work in dollars */ });
-  }, [props.region.country]);
+  }, [props.region.country, zones]);
 
   const value: Pricing = {
-    region, currency, onSale: props.onSale,
-    price: (product, code = currency, usual = false) => priceIn(product.price, region.tier, code, props.rates, usual),
+    region, currency, onSale: props.onSale, me: props.me ?? null,
+    price: (product, code = currency, usual = false) => priceIn(product.price, region, code, props.rates, usual),
   };
   return <Context value={value}>{props.children}</Context>;
 }

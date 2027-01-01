@@ -21,4 +21,6 @@ export const Search = ({ value, hint }: { value: string; hint: string }) => (
 );
 
 export const searchFrom = async (params: Promise<{ q?: string | string[] }>) => { const { q } = await params; return (typeof q === "string" ? q : "").trim().slice(0, 200); };
-export const day = (date: Date | string) => new Date(date).toISOString().slice(0, 10);
+/** Days and times in the panel are India time, like the reports. */
+export const day = (date: Date | string) => new Date(date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+export const minute = (date: Date | string) => new Date(date).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

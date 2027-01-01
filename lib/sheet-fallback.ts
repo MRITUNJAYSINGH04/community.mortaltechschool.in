@@ -37,7 +37,7 @@ function build(courses: Row[], products: Row[], lessons: Row[]): Copy {
     return {
       id, slug: text(row.Slug), kind, format, title: text(row.Title), formerly: "", outcomes: known?.outcomes ?? [], tools: known?.tools ?? [], needs: known?.needs ?? [],
       price: { INR: price(row.Price_INR) ?? 0, USD: price(row.Price_USD) ?? 0, ppp: null, saleINR: price(row.Discount_Price_INR), saleUSD: price(row.Discount_Price_USD) },
-      includes: [], files: 0, guides: 0, waitlist: false, ready: false, published: row.Published === true, passPercent: price(row.Certificate_Percent) ?? PASS_PERCENT, featured: row.Featured === true,
+      presell: false, hidden: false, page: {}, includes: [], files: 0, guides: 0, waitlist: false, ready: false, published: row.Published === true, passPercent: price(row.Certificate_Percent) ?? PASS_PERCENT, featured: row.Featured === true,
     };
   };
   return {

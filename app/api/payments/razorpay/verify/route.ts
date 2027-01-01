@@ -4,7 +4,7 @@ import { z } from "zod";
 import { answer, getViewer, Problem, read } from "@/lib/http";
 import { capture, getPayment } from "@/lib/razorpay";
 import { afterPurchase } from "@/lib/receipt";
-import { isSigned, makeStudentToken, STUDENT_COOKIE, studentCookie } from "@/lib/session";
+import { accountOf, isSigned, makeStudentToken, STUDENT_COOKIE, studentCookie } from "@/lib/session";
 import { fulfil, getOrder } from "@/lib/store";
 
 const text = z.string().min(1).max(200);
@@ -29,6 +29,6 @@ export const POST = (request: Request) =>
 
     // Paying does not prove you own the email you typed, so this session opens this order only.
     const viewer = await getViewer();
-    if (!(viewer?.email === order.email && !viewer.orderId)) (await cookies()).set(STUDENT_COOKIE, await makeStudentToken({ email: order.email, orderId: order.id }), studentCookie);
+    if (!(viewer?.email === order.email && (!viewer.orderId || (order.account && accountOf(viewer) === order.account)))) (await cookies()).set(STUDENT_COOKIE, await makeStudentToken({ email: order.email, orderId: order.id }), studentCookie);
     return Response.json({ paymentId: body.razorpay_payment_id, url: order.kind === "bundle" ? "/dashboard" : `/learn/${order.slug}` });
   });
