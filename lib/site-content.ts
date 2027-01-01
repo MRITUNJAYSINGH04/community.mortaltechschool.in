@@ -77,7 +77,7 @@ export const DEFAULTS: SiteContent = {
   footer: {
     text: "Cybersecurity and AI courses by Mritunjay Singh. Practise only on systems you own or have written permission to test.", small: "Mortal Tech School.",
     columns: [
-      { title: "Learn", links: [{ label: "All courses", href: "/courses" }, { label: "Free cheat sheet", href: "/toolkit" }, { label: "My learning", href: "/dashboard" }, { label: "Community", href: "/community" }, { label: "Check a certificate", href: "/verify" }] },
+      { title: "Learn", links: [{ label: "All courses", href: "/courses" }, { label: "Free cheat sheet", href: "/toolkit" }, { label: "My learning", href: "/dashboard" }, { label: "Community", href: "/community" }, { label: "Verify a certificate", href: "/verify" }] },
       { title: "Help", links: [{ label: "Questions", href: "/#faq" }, { label: "Refunds", href: "/policies#refunds" }, { label: "Privacy", href: "/policies#privacy" }, { label: "Terms", href: "/policies#terms" }] },
     ],
   },

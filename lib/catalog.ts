@@ -16,7 +16,8 @@ export type BasePrice = { INR: number; USD: number; ppp: number | null; saleINR?
 export type Lesson = { id: string; title: string; kind: LessonKind; part: string; seconds: number | null; ready: boolean; preview: boolean };
 
 /** The long description, as Markdown, and the words on the button. */
-export type PageWords = { body?: string; button?: string };
+/** `header` is a wide picture across the top of the page. */
+export type PageWords = { body?: string; button?: string; header?: string; faq?: { q: string; a: string }[] };
 
 /** What the public may see. Video IDs, lesson text, links and Drive IDs are deliberately not part of this type. */
 export type Product = {
@@ -36,6 +37,8 @@ export type Product = {
   presell: boolean;
   /** Left out of the shop: only people with the link to its payment page see it. */
   hidden: boolean;
+  /** Web addresses it had before. They lead to the one it has now. */
+  oldSlugs: string[];
   /** What its payment page says. */
   page: PageWords;
   /** True once there is something to deliver, so it can be sold. */

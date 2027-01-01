@@ -6,6 +6,7 @@ import { Traffic } from "@/components/traffic";
 import { contact } from "@/lib/phone";
 import { PulseNotices } from "@/components/pulse";
 import { Icon, Logo } from "@/components/ui";
+import { VerifyBox } from "@/components/verify-box";
 import { getUser } from "@/lib/users";
 import { getViewer } from "@/lib/http";
 import { hasAccount, isAdminEmail } from "@/lib/session";
@@ -56,7 +57,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
             </ul>
           </div>
         </div>
-        <p className="wrap mt-12 text-xs text-low">© {new Date().getFullYear()} {footer.small} <a className="link" href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></p>
+        <div className="wrap mt-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-3 border-t border-line pt-7"><p><strong className="font-semibold">Verify a certificate</strong><span className="block text-muted">Enter its number to see who completed the course.</span></p><VerifyBox id="verify-footer" compact /></div>
+        <p className="wrap mt-9 text-xs text-low">© {new Date().getFullYear()} {footer.small} <a className="link" href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></p>
       </footer>
     </PricingProvider>
   );

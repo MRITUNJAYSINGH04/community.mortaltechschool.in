@@ -71,7 +71,7 @@ export function ProductList({ site, products, courses }: { site: string; product
               <span className={`text-sm font-semibold ${p.published ? "text-ok" : "text-low"}`}>{p.published ? "Published" : "Draft"}{p.hidden && <span className="block font-normal text-muted">Link only</span>}{p.featured && <span className="block font-normal text-muted">Featured</span>}</span>
               <span className="flex flex-wrap items-center gap-2">
                 <Arrows name={p.title} index={i} count={products.length} disabled={busy} onMove={(to) => move(i, to)} />
-                {p.published && <Copy text={`${site}/p/${p.slug}`} label="Copy link" />}
+                {p.published && <Copy text={p.hidden ? `${site}/p/${p.slug}` : `${site}/course/${p.slug}`} label="Copy link" />}
                 <Link href={`${base}/${p.id}`} className="btn btn-small">Edit<span className="sr-only"> {p.title}</span></Link>
                 <button type="button" disabled={busy} className="btn btn-small" aria-pressed={p.featured} onClick={() => act(send(`/api/admin/products/${p.id}`, { featured: !p.featured }, "PATCH"))}>{p.featured ? "Unfeature" : "Feature"}<span className="sr-only"> {p.title}</span></button>
                 <button type="button" disabled={busy} className="btn btn-small sm:w-24" onClick={() => act(send(`/api/admin/products/${p.id}`, { published: !p.published }, "PATCH"))}>{p.published ? "Hide" : "Publish"}<span className="sr-only"> {p.title}</span></button>

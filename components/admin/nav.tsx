@@ -9,7 +9,7 @@ type Item = [href: string, name: string, section: Section | "any" | "owner"];
 const GROUPS: [string, Item[]][] = [
   ["", [["/admin", "Dashboard", "any"]]],
   ["Sell", [["/admin/courses", "Courses", "courses"], ["/admin/products", "Digital products", "courses"], ["/admin/pricing", "Prices and coupons", "sales"], ["/admin/orders", "Orders", "sales"], ["/admin/reports", "Reports", "sales"]]],
-  ["People", [["/admin/users", "Learners", "people"], ["/admin/sheets", "Sheets", "people"], ["/admin/communities", "Communities", "people"], ["/admin/reviews", "Reviews", "people"], ["/admin/inbox", "Inbox", "inbox"]]],
+  ["People", [["/admin/users", "Learners", "people"], ["/admin/certificates", "Certificates", "people"], ["/admin/sheets", "Sheets", "people"], ["/admin/communities", "Communities", "people"], ["/admin/reviews", "Reviews", "people"], ["/admin/inbox", "Inbox", "inbox"]]],
   ["Grow", [["/admin/social", "Social posts", "social"], ["/admin/social/auto-dm", "Auto DM", "social"], ["/admin/social/youtube", "YouTube", "social"], ["/admin/social/accounts", "Accounts", "social"]]],
   ["Site", [["/admin/appearance", "Appearance", "site"], ["/admin/settings", "Settings", "owner"]]],
 ];

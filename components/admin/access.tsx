@@ -75,7 +75,7 @@ export function CertificateButton({ id, email, name, title }: { id: string; emai
     <form onSubmit={submit} className="order-last flex w-full flex-wrap items-end gap-3 border border-gold/45 p-4">
       <label className="min-w-0 flex-1 basis-56"><span className="label">Name on the certificate</span><input name="name" required minLength={2} maxLength={80} defaultValue={name} className="field" autoFocus /></label>
       <button className="btn btn-main">Issue it</button><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
-      <p className="w-full text-muted">Only do this for someone who has met the course&apos;s requirements. The certificate has a public page that says so, and the name can be corrected once.</p>
+      <p className="w-full text-muted">Only do this for someone who has met the course&apos;s requirements. The certificate has a public page that says so, and the name can&apos;t be changed afterwards.</p>
       {error && <p role="alert" className="w-full text-warn">{error}</p>}
     </form>
   );

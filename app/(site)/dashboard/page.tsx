@@ -13,7 +13,8 @@ import { contact } from "@/lib/phone";
 import { accountOf, hasAccount, type Viewer } from "@/lib/session";
 import { AddPurchase } from "@/components/add-purchase";
 import type { SiteContent } from "@/lib/site-content";
-import { SITE } from "@/lib/site-url";
+import { HOST } from "@/lib/site-url";
+import { addressOf, numberOf } from "@/lib/certificate-path";
 import { getStudy, listOwned, type OwnedCourse, type Study } from "@/lib/store";
 import { streak } from "@/lib/streak";
 import { getUser } from "@/lib/users";
@@ -114,10 +115,10 @@ function CertificateRow({ course: c }: { course: OwnedCourse }) {
       <Icon name={c.certificate || !toGo ? "award" : "lock"} className={`size-7 ${c.certificate || !toGo ? "text-gold" : "text-low"}`} />
       <div className="min-w-0 flex-1 basis-64">
         <h3 className={`text-[1.05rem] leading-snug ${c.certificate || !toGo ? "" : "text-muted"}`}>{c.title}</h3>
-        <p className="mt-0.5 text-sm text-low">{c.certificate ? <><Link className="link font-mono" href={`/${c.certificate.path}`}>{c.certificate.id}</Link>, issued {day(c.certificate.at)}</>
-          : !c.lessons ? "Opens once the course has lessons" : toGo ? `Complete ${plural(toGo, "more lesson")} (${Math.ceil((toGo / c.lessons) * 100)}% remaining)` : "You've earned this one. Add your name to get it."}</p>
+        <p className="mt-0.5 text-sm text-low">{c.certificate ? <><Link className="link font-mono" href={`/${c.certificate.path}`}>{numberOf(c.certificate.id)}</Link>, issued {day(c.certificate.at)}</>
+          : !c.lessons ? "Opens once the course has lessons" : toGo ? `Complete ${plural(toGo, "more lesson")} (${Math.ceil((toGo / c.lessons) * 100)}% remaining)` : "You've earned this one. Enter your name to get it."}</p>
       </div>
-      {c.certificate ? <CertificateActions small id={c.certificate.id} title={c.title} {...indianMonth(issued!)} url={`${SITE}/${c.certificate.path}`} />
+      {c.certificate ? <CertificateActions small id={c.certificate.id} title={c.title} {...indianMonth(issued!)} url={`https://${addressOf(c.certificate.path, c.certificate.own, HOST)}`} />
         : !toGo && c.lessons > 0 ? <Link className="btn btn-small btn-main" href={`/learn/${c.slug}`}>Get your certificate</Link> : null}
     </li>
   );

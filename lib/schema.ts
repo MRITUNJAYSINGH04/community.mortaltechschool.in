@@ -24,7 +24,7 @@ const QUEUE = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks yt_rules yt_jobs".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks yt_rules yt_jobs slugs".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -194,6 +194,11 @@ alter table products add column if not exists pass_percent int not null default 
 alter table products add column if not exists featured boolean not null default false;
 with once as (insert into admin_state (key) values ('cyber_category') on conflict do nothing returning key) update products set track = 'cyber' where track = 'hacking' and slug in ('cybersecurity-ai-defense', 'bootcamp') and exists (select 1 from once);
 alter table certificates add column if not exists percent int not null default 75;
+alter table certificates alter column product_id drop not null;
+alter table certificates add column if not exists manual boolean not null default false;
+create index if not exists certificates_person on certificates (split_part(path, '/', 1));
+create table if not exists slugs (old text primary key, product_id uuid not null references products on delete cascade);
+insert into admin_state (key) select 'seeded' where exists (select 1 from products) on conflict do nothing;
 create table if not exists site_versions (id uuid primary key default gen_random_uuid(), at timestamptz not null default clock_timestamp(), content jsonb not null);
 alter table products drop constraint if exists products_format_check;
 alter table products add constraint products_format_check check (format in ('pdf','vault','app','prompts','code','image','video','music','doc','link'));
@@ -219,6 +224,7 @@ create table if not exists coupons (code text primary key, percent int not null 
 create table if not exists traffic (day date not null, path text not null, source text not null, country text not null default '', views int not null default 0, primary key (day, path, source, country));
 create table if not exists visitors (day date not null, hash text not null, primary key (day, hash));
 create table if not exists reviews (id uuid primary key default gen_random_uuid(), email text not null, name text not null, product_id uuid not null references products on delete cascade, stars int not null check (stars between 1 and 5), body text not null default '', status text not null default 'waiting' check (status in ('waiting','shown','hidden')), created_at timestamptz not null default now(), unique (email, product_id));
+alter table reviews add column if not exists source text not null default '';
 create table if not exists media (id uuid primary key default gen_random_uuid(), path text not null, name text not null, type text not null, size bigint not null, width int, height int, seconds int, purpose text not null default 'file' check (purpose in ('file','social')), ready boolean not null default false, gone boolean not null default false, created_at timestamptz not null default now());
 create table if not exists mailboxes (id uuid primary key default gen_random_uuid(), address text not null unique, kind text not null check (kind in ('password','outlook')), settings jsonb not null default '{}', secret text not null, sends boolean not null default false, created_at timestamptz not null default now());
 create table if not exists communities (id uuid primary key default gen_random_uuid(), slug text not null unique, title text not null, about text not null default '', cover text not null default '', access text not null default 'open' check (access in ('open','buyers')), product_id uuid references products on delete set null, links jsonb not null default '[]', published boolean not null default false, position int not null default 0, created_at timestamptz not null default now());

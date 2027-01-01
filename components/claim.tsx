@@ -7,9 +7,10 @@ import { CertificateActions } from "./certificate-actions";
 import { Dialog } from "./dialog";
 import { Icon, Status } from "./ui";
 import type { IssuedCertificate } from "@/lib/store";
+import { addressOf, numberOf } from "@/lib/certificate-path";
 import { indianMonth } from "@/lib/time";
 
-/** The certificate. It is made by itself when someone passes the mark, and this window opens to show it. If the account has no name yet, the window asks for one first. */
+/** The certificate. This window opens when someone passes the mark, asks once for the name to print, and then the certificate is there to download and share. */
 export function Claim({ productId, title, name, done, total, percent, certificate, onIssued, celebrate }: { productId: string; title: string; name: string; done: number; total: number; percent: number; certificate: IssuedCertificate | null; onIssued: (certificate: IssuedCertificate) => void; celebrate: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
@@ -36,14 +37,14 @@ export function Claim({ productId, title, name, done, total, percent, certificat
 
   if (!certificate && !passed) return null;
   const issued = certificate && new Date(certificate.at);
-  const actions = certificate && <CertificateActions id={certificate.id} title={title} {...indianMonth(issued!)} url={`${typeof location === "undefined" ? "" : location.origin}/${certificate.path}`} />;
+  const actions = certificate && <CertificateActions id={certificate.id} title={title} {...indianMonth(issued!)} url={typeof location === "undefined" ? "" : `${location.protocol}//${addressOf(certificate.path, certificate.own, location.host)}`} />;
   return (
     <>
       <section aria-label="Certificate" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 border border-gold/45 bg-gold/[0.06] p-5">
         <Icon name="award" className="size-8 text-gold" />
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="text-lg">{certificate ? "Your certificate is ready" : "You've earned your certificate"}</h2>
-          <p className="mt-0.5 text-sm text-muted">{certificate ? <a className="link break-all" href={`/${certificate.path}`}>{certificate.id}</a> : `You've finished ${done} of ${plural(total, "lesson")}. That's past the ${percent}% you need.`}</p>
+          <p className="mt-0.5 text-sm text-muted">{certificate ? <a className="link break-all" href={`/${certificate.path}`}>{numberOf(certificate.id)}</a> : `You've finished ${done} of ${plural(total, "lesson")}. That's past the ${percent}% you need.`}</p>
         </div>
         <button type="button" className={`btn ${certificate ? "" : "btn-main"}`} onClick={() => dialog.current?.showModal()}>{certificate ? "Download or share" : "Add your name"}</button>
       </section>
@@ -52,12 +53,12 @@ export function Claim({ productId, title, name, done, total, percent, certificat
         {certificate ? (
           <>
             <Status tone="ok">Certificate issued</Status>
-            <p className="mb-5 mt-2 text-muted">Your certificate for {title} is ready. The code on it opens <a className="link text-ink" href={`/${certificate.path}`}>its own page</a>, where anyone can check it.</p>
+            <p className="mb-5 mt-2 text-muted">Your certificate for {title} is ready. Its number is <span className="font-mono text-ink">{numberOf(certificate.id)}</span>. The code on it opens <a className="link text-ink" href={`/${certificate.path}`}>its own page</a>, where anyone can check it.</p>
             {actions}
           </>
         ) : (
           <form onSubmit={claim} className="grid gap-4">
-            <p className="text-muted">You&apos;ve passed {percent}% of {title}. Tell us your name and your certificate is ready.</p>
+            <p className="text-muted">You&apos;ve passed {percent}% of {title}. Enter your name once and your certificate is ready. It can&apos;t be changed afterwards, so write it exactly as you want it printed.</p>
             <label><span className="label">Your full name</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" defaultValue={name} className="field" /></label>
             <label className="flex items-start gap-3 text-sm text-muted"><input type="checkbox" required className="mt-1 size-4 accent-signal" /><span>I&apos;ve checked the spelling. Anyone with the certificate&apos;s link can see this name.</span></label>
             {error && <p role="alert" className="text-warn">{error}</p>}

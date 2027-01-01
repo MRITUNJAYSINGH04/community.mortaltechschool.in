@@ -10,6 +10,7 @@ import { Markdown } from "../markdown";
 import { Icon } from "../ui";
 import { Arrows, Files, Text } from "./fields";
 import type { Change } from "./product-editor";
+import { YouTubePicker } from "./youtube-picker";
 
 type Spot = { m: number; l: number };
 const same = (a: Spot | null, b: Spot) => a?.m === b.m && a.l === b.l;
@@ -17,7 +18,7 @@ const newLesson = (title = "", video = "", part = ""): EditorLesson => ({ id: nu
 /** Matches the rule the server uses to decide whether a lesson can be opened. */
 const isReady = (l: EditorLesson) => Boolean(l.video.trim() || l.body.trim() || l.link.trim() || l.files.length);
 
-export function Curriculum({ product, change }: { product: EditorProduct; change: Change }) {
+export function Curriculum({ product, change, channels }: { product: EditorProduct; change: Change; channels: { id: string; name: string }[] }) {
   const isCourse = product.kind === "course";
   const [open, setOpen] = useState<number | null>(0);
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -76,6 +77,14 @@ export function Curriculum({ product, change }: { product: EditorProduct; change
         )}
         <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
           <span>{isCourse ? `${lessons.length} lessons. ${without ? `${without} still need content.` : "All are ready."}` : `${lessons.length} items, shown on the product page. Attach what people get under Files and links.`}</span>
+          {isCourse && channels.length > 0 && <YouTubePicker channels={channels} used={lessons.flatMap((l) => parseYouTube(l.video) ?? [])} modules={product.modules.map((m) => m.title)} onAdd={(m, videos) => {
+            change((d) => {
+              const list = (d.modules[m] ??= { id: null, title: "New module", handsOn: false, lessons: [] }).lessons;
+              // The first lines of a YouTube description say what the video is about. The links and hashtags below them don't belong here.
+              for (const v of videos) list.push({ ...newLesson(v.title, videoLink(v.id), list.at(-1)?.part), seconds: v.seconds || null, summary: v.about.split(/\n\s*\n|https?:|#/)[0]!.trim().slice(0, 600) });
+            });
+            setOpen(m);
+          }} />}
           {isCourse && (reading || unread.length > 0) && <button type="button" className="btn btn-small" disabled={reading} onClick={() => measure(unread)}>{reading ? `Reading lengths, ${unread.length} left` : `Read ${unread.length} missing video ${unread.length === 1 ? "length" : "lengths"}`}</button>}
         </p>
 

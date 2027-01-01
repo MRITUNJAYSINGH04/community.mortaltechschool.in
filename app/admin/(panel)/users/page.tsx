@@ -1,3 +1,4 @@
+import { numberOf } from "@/lib/certificate-path";
 import { AccessButton, AccountButtons, BlockButton, CertificateButton, GrantForm } from "@/components/admin/access";
 import { day, PageHead, Search, searchFrom } from "@/components/admin/table";
 import { contact } from "@/lib/phone";
@@ -31,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                   <div className="border-t border-line bg-canvas px-5 py-4">
                     {p.access.length === 0 ? <p className="text-sm text-muted">Nothing in their library.</p> : (
                       <ul className="grid gap-2.5">{p.access.map((a) => (
-                        <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"><span className="min-w-0 flex-1 basis-60 font-medium">{a.title}</span>{a.lessons > 0 && <span className="font-mono text-muted">{percentDone(a.done, a.lessons)}%</span>}{a.certificate ? <a className="link font-mono" href={`/verify/${a.certificate}`}>{a.certificate}</a> : a.kind === "course" && !a.revoked && <CertificateButton id={a.id} email={p.email} name={p.name} title={a.title} />}<span className="text-low">{a.source === "admin" ? "You added it" : a.orderId?.startsWith("free_") ? "Enrolled free" : <span className="font-mono">{a.orderId}</span>}</span><span><AccessButton id={a.id} email={p.email} revoked={a.revoked} /></span></li>
+                        <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"><span className="min-w-0 flex-1 basis-60 font-medium">{a.title}</span>{a.lessons > 0 && <span className="font-mono text-muted">{percentDone(a.done, a.lessons)}%</span>}{a.certificate ? <a className="link font-mono" href={`/verify/${a.certificate}`}>{numberOf(a.certificate)}</a> : a.kind === "course" && !a.revoked && <CertificateButton id={a.id} email={p.email} name={p.name} title={a.title} />}<span className="text-low">{a.source === "admin" ? "You added it" : a.orderId?.startsWith("free_") ? "Enrolled free" : <span className="font-mono">{a.orderId}</span>}</span><span><AccessButton id={a.id} email={p.email} revoked={a.revoked} /></span></li>
                       ))}</ul>
                     )}
                     {p.id && <p className="mt-5 flex flex-wrap items-center gap-4 border-t border-line pt-4 text-sm text-low"><AccountButtons id={p.id} who={contact(p.email)} unconfirmed={p.unconfirmed} /><BlockButton id={p.id} email={contact(p.email)} blocked={p.blocked} />Blocking closes this person&apos;s library and stops them signing in.</p>}

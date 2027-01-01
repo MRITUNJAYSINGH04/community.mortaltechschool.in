@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { ToolList } from "@/components/tool-list";
 import { toolNamed } from "@/lib/tools";
@@ -14,9 +14,10 @@ import { Avatar, CheckItem, Cover, Instructor, Status } from "@/components/ui";
 import { isFree, isPreorder, kindName, levelName, plural, practiceHours, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
-import { getCatalog } from "@/lib/region";
+import { getCatalog, movedTo } from "@/lib/region";
 import { getReviews } from "@/lib/reviews";
 import { Reviews } from "@/components/reviews";
+import { Faq } from "@/components/faq";
 import { Markdown } from "@/components/markdown";
 import { SITE } from "@/lib/site-url";
 import { listOwned } from "@/lib/store";
@@ -42,7 +43,10 @@ async function isOwned(slug: string): Promise<boolean> {
 
 export default async function Page(props: Props) {
   const [p, { instructor, links, certificate }] = await Promise.all([find(props), getContent()]);
-  if (!p) notFound();
+  if (!p) {
+    const now = await movedTo((await props.params).slug);
+    return now ? redirect(`/courses/${now}`) : notFound();
+  }
   const reviews = await getReviews(p.id);
   const owned = await isOwned(p.slug);
   const isCourse = p.kind === "course";
@@ -51,6 +55,7 @@ export default async function Page(props: Props) {
     { id: "overview", name: "Overview" },
     ...(p.modules.length ? [{ id: "syllabus", name: isCourse ? "Syllabus" : "What's inside" }] : []),
     ...(isCourse ? [{ id: "instructor", name: "Instructor" }, { id: "certificate", name: "Certificate" }] : []),
+    ...(p.page.faq?.length ? [{ id: "faq", name: "Questions" }] : []),
     ...(reviews.length ? [{ id: "reviews", name: "Reviews" }] : []),
   ];
   const stats: [string, string][] = isCourse
@@ -67,12 +72,14 @@ export default async function Page(props: Props) {
         isFree(p) ? ["Free", "nothing to pay"] : ["One payment", "no subscription"],
       ];
   const about = { "@context": "https://schema.org", "@type": "Course", name: p.title, description: p.summary, url: `${SITE}/courses/${p.slug}`, provider: { "@type": "Organization", name: "Mortal Tech School", sameAs: SITE }, instructor: { "@type": "Person", name: instructor.name } };
-  const action = (className: string) => owned ? <Link href={`/learn/${p.slug}`} className={`btn btn-main ${className}`}>{isCourse ? "Continue learning" : "Open"}</Link> : <EnrolButton product={p} className={className} />;
+  const action = (className: string) => owned ? <Link href={`/learn/${p.slug}`} className={`btn btn-main ${className}`}>{isCourse ? "Continue learning" : "Open"}</Link> : <EnrolButton product={p} label={p.page.button || undefined} className={className} />;
 
   return (
     <main className="overflow-x-clip">
       <TrackView slug={p.slug} />
       {isCourse && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(about).replaceAll("<", "\\u003c") }} />}
+      {/* eslint-disable-next-line @next/next/no-img-element -- the address can be on any host */}
+      {p.page.header && <img src={p.page.header} alt="" className="max-h-[22rem] w-full border-b border-line object-cover" />}
       <div className="wrap grid gap-x-14 lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:grid-rows-[auto_1fr]">
         {/* The band behind the heading runs the full width of the window. */}
         <div className="relative min-w-0 pb-11 pt-9 before:absolute before:inset-y-0 before:-left-[100vw] before:-right-[100vw] before:border-b before:border-line before:bg-surface">
@@ -123,6 +130,7 @@ export default async function Page(props: Props) {
               <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} percent={p.passPercent} words={certificate} heading="text-[1.6rem]" /></section>
             </>
           )}
+          {p.page.faq && p.page.faq.length > 0 && <Part id="faq" title="Questions and answers"><Faq items={p.page.faq} /></Part>}
         </div>
       </div>
       {reviews.length > 0 && <div className="wrap pb-16"><Part id="reviews" title="What learners say"><Reviews reviews={reviews} /></Part></div>}

@@ -80,13 +80,25 @@ export async function youtubeVideos(a: OpenAccount): Promise<YtVideo[]> {
   }));
 }
 
+/** YouTube's own list of uploads silently leaves some public videos out. Searching the channel finds those too, at 100 points a page, so this only runs when someone asks for everything. */
+async function searchIds(token: string, channel: string): Promise<string[]> {
+  const ids: string[] = [];
+  for (let page: string | undefined = "", turns = 0; page !== undefined && turns < 12; turns++) {
+    const asked: string = page;
+    const { data }: { data: { items?: { id: { videoId?: string } }[]; nextPageToken?: string } } = await ask(`${API}/search?${new URLSearchParams({ part: "id", channelId: channel, type: "video", order: "date", maxResults: "50", ...(asked && { pageToken: asked }) })}`, { token });
+    ids.push(...(data.items ?? []).flatMap((i) => i.id.videoId ?? []));
+    page = data.items?.length ? data.nextPageToken : undefined;
+  }
+  return ids;
+}
+
 /** What a course lesson needs from a video. `embeds` is false when YouTube won't play it on other sites. */
 export type YtPick = { id: string; title: string; about: string; at: string; privacy: Privacy; seconds: number; embeds: boolean };
-/** Every video on the channel, for filling a course. A channel with 1,000 videos costs about 40 of the day's 10,000 points. */
+/** Every video on the channel, for filling a course. A channel with 1,000 videos costs about 1,000 of the day's 10,000 points. */
 export async function youtubeAll(a: OpenAccount): Promise<YtPick[]> {
-  const token = await freshToken(a), ids = await uploadIds(token, 2000);
+  const token = await freshToken(a), [listed, found] = await Promise.all([uploadIds(token, 2000), searchIds(token, a.external_id).catch((): string[] => [])]), ids = [...new Set([...listed, ...found])];
   const pages = await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => readVideos(token, ids.slice(i * 50, i * 50 + 50))));
-  return pages.flat().map((v) => ({ id: v.id, title: v.snippet.title, about: (v.snippet.description ?? "").slice(0, 2000), at: v.snippet.publishedAt, privacy: v.status.privacyStatus, seconds: clockTime(v.contentDetails?.duration).split(":").reduce((n, part) => n * 60 + Number(part), 0), embeds: v.status.embeddable !== false }));
+  return pages.flat().sort((x, y) => y.snippet.publishedAt.localeCompare(x.snippet.publishedAt)).map((v) => ({ id: v.id, title: v.snippet.title, about: (v.snippet.description ?? "").slice(0, 2000), at: v.snippet.publishedAt, privacy: v.status.privacyStatus, seconds: clockTime(v.contentDetails?.duration).split(":").reduce((n, part) => n * 60 + Number(part), 0), embeds: v.status.embeddable !== false }));
 }
 
 /** `publishAt` means YouTube itself makes it public then. `altered` says it looks real but was made or changed with AI. */

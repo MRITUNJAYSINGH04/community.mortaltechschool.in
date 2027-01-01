@@ -45,8 +45,8 @@ export async function answer(request: Request, run: () => Promise<Response>): Pr
   }
 }
 
-export async function read<T>(request: Request, shape: z.ZodType<T>): Promise<T> {
-  if (Number(request.headers.get("content-length")) > 1_000_000) throw new Problem(413, "That's too much data for one request.");
+export async function read<T>(request: Request, shape: z.ZodType<T>, most = 1_000_000): Promise<T> {
+  if (Number(request.headers.get("content-length")) > most) throw new Problem(413, "That's too much data for one request.");
   const result = shape.safeParse(await request.json().catch(() => null));
   if (result.success) return result.data;
   const issue = result.error.issues[0]!;
