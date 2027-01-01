@@ -137,7 +137,7 @@ function Preview({ n, path, phone, onChange, onClose }: { n: number; path: strin
     <section ref={place} aria-label="Preview" className="mt-6">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="mr-auto text-lg">Preview</h2>
-        <label className="flex items-center gap-2 text-sm">Page<select className="field min-h-9 w-auto py-1 text-sm" value={path} onChange={(e) => onChange({ path: e.target.value })}><option value="/">Home</option><option value="/courses">Courses</option><option value="/community">Community</option></select></label>
+        <label className="flex items-center gap-2 text-sm">Page<select className="field min-h-9 w-auto py-1 text-sm" value={path} onChange={(e) => onChange({ path: e.target.value })}><option value="/">Home</option><option value="/courses">Courses</option><option value="/products">Products</option><option value="/community">Community</option></select></label>
         <button type="button" className="btn btn-small" aria-pressed={phone} onClick={() => onChange({ phone: !phone })}>{phone ? "Show on a computer" : "Show on a phone"}</button>
         <a className="btn btn-small" href={path} target="_blank" rel="noreferrer">Open in a new tab</a>
         <button type="button" className="btn btn-small" onClick={onClose}>Close preview</button>

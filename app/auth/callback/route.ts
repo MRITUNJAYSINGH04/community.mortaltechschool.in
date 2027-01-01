@@ -21,9 +21,9 @@ export async function GET(request: NextRequest) {
     const { provider, verifier, next } = JSON.parse(started) as { provider: ProviderId; verifier: string; next: string };
     const profile = await finish(code, verifier, provider);
     if (!profile) return fail("unverified");
-    await signIn(profile);
+    const user = await signIn(profile);
     sendToSheet();
-    return goOn(next);
+    return goOn(next, !user.profession);
   } catch (error) {
     if (error instanceof Problem) return fail("closed");
     console.error("Sign-in failed:", (error as Error).message);

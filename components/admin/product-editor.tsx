@@ -52,9 +52,10 @@ export function ProductEditor({ initial, others, zones, channels, host, coupons,
     return () => removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  async function save() {
+  /** Saves everything. Publishing and hiding are saves too, with the page switched on or off. */
+  async function save(published = product.published) {
     setBusy(true);
-    const { id, ...body } = product;
+    const { id, ...body } = { ...product, published };
     const reply = await send<EditorProduct>(`/api/admin/products/${id}`, body, "PUT");
     setBusy(false);
     if (!reply.ok) return setMessage({ text: reply.message, bad: true });
@@ -75,10 +76,15 @@ export function ProductEditor({ initial, others, zones, channels, host, coupons,
         <p className="text-sm text-low"><Link href={product.kind === "course" ? "/admin/courses" : "/admin/products"} className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>{product.kind === "course" ? "Courses" : "Digital products"}</Link> / {product.kind === "course" ? product.title || "Untitled" : kindName(product)}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="min-w-0 flex-1 basis-72 text-[1.5rem] sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
-          <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
+          <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Changes not saved yet" : live.published ? "Live on your site" : "Draft: only you can see it"}</span>
           {live.published && <a href={`/${product.hidden ? "p" : "courses"}/${live.slug}`} target="_blank" rel="noreferrer" className="btn btn-small">See as a visitor</a>}
-          <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-signal" checked={product.published} onChange={(e) => change((d) => { d.published = e.target.checked; })} />Published</label>
-          <button type="button" className="btn btn-small btn-main px-5" disabled={busy || !dirty} onClick={save}>Save</button>
+          {live.published ? <>
+            <button type="button" className="link text-sm text-muted" disabled={busy} onClick={() => confirm("Take this off your site? People who have it keep it. Nothing is deleted.") && void save(false)}>Unpublish</button>
+            <button type="button" className="btn btn-small btn-main px-5" disabled={busy || !dirty} onClick={() => void save()}>Save changes</button>
+          </> : <>
+            <button type="button" className="btn btn-small" disabled={busy || !dirty} onClick={() => void save(false)}>Save draft</button>
+            <button type="button" className="btn btn-small btn-main px-5" disabled={busy} onClick={() => void save(true)}>Publish</button>
+          </>}
         </div>
         {message && <p role="alert" className="mt-3 border-l-2 border-warn pl-3 text-sm">{message.text}</p>}
         <div role="tablist" aria-label="Product" className="tabs mt-3">

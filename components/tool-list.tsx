@@ -1,6 +1,9 @@
 import { Icon } from "./ui";
 
-/** Tools with a line about each, a link to the official site, and where to read more. */
+/** Written as "Short title: more about it". The part after the first colon goes underneath. */
+export const titled = (line: string) => { const at = line.indexOf(": "); return at > 0 ? { name: line.slice(0, at), about: line.slice(at + 2) } : { name: line }; };
+
+/** Boxes with a title and a line about each. Tools can also have a link to the official site, and where to read more. */
 export const ToolList = ({ tools }: { tools: { name: string; about?: string; href?: string; learn?: readonly { name: string; href: string }[] }[] }) => (
   <ul className="grid gap-px border border-line bg-line sm:grid-cols-2">
     {tools.map((t) => (

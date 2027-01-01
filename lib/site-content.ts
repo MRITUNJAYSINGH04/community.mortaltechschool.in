@@ -36,7 +36,7 @@ export const DEFAULTS: SiteContent = {
   look: { signal: "#00ff85", second: "#cdf80a", canvas: "#050507" },
   motion: { cursors: true, speed: 1, count: 9, notices: true },
   bar: { on: false, text: "", label: "", href: "" },
-  menu: [{ label: "Courses", href: "/courses" }, { label: "Community", href: "/community" }],
+  menu: [{ label: "Courses", href: "/courses" }, { label: "Products", href: "/products" }, { label: "Community", href: "/community" }],
   seo: { title: "Mortal Tech School: learn ethical hacking and AI, step by step", text: "Video courses in ethical hacking, cybersecurity and AI by Mritunjay Singh, with written notes, PDF guides and a certificate anyone can check." },
   hero: {
     title: "Learn ethical hacking and AI, step by step.", text: "Video courses by Mritunjay Singh, with written notes, PDF guides and a certificate anyone can check. No experience needed.",

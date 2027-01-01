@@ -38,7 +38,7 @@ export const POST = (request: Request) =>
     // Someone who is signed in buys for their own account. Anyone else types the email the purchase should go to.
     const viewer = await getViewer(), signedIn = hasAccount(viewer) && (!body.email || body.email === viewer.email) ? viewer : null;
     const buyer = signedIn?.email ?? body.email;
-    if (!buyer) throw new Problem(400, "Enter your email address.");
+    if (!buyer) throw new Problem(401, "Sign in first, so this goes into your account.");
     const had = signedIn && (await hasProduct(signedIn, product.id));
     if (had) throw new Problem(409, had.theirs ? "You already have this. It's under My learning." : "This was already bought with your email. Add it under My learning with the payment ID from your receipt.");
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { aboutWords } from "./community.ts";
 import { query } from "./db.ts";
 import { SUBUNITS, type Rates } from "./pricing.ts";
 import { getRates } from "./region.ts";
@@ -38,6 +39,9 @@ export const getWork = () => query<WorkDay>(
   `select day::text as day, sum(n)::int as n from (select ${on("at")} as day, count(*) as n from admin_log where at > now() - interval '372 days' group by 1
      union all select ${on("posted_at")}, count(*) from social_targets where posted_at > now() - interval '372 days' group by 1) x group by day order by day`);
 
+/** What everyone with an account says they do, most common first. */
+export const getAudience = async () => (await query<{ profession: string | null; detail: string | null; n: number }>("select profession, detail, count(*)::int as n from users where login_count > 0 group by 1, 2 order by 3 desc")).map((r) => ({ words: aboutWords(r.profession, r.detail), n: r.n }));
+
 /* ---------- Sheets ---------- */
 
 export const SHEETS = { learners: "Learners", community: "Community forms", orders: "Orders", unfinished: "Unfinished payments", waitlists: "Waitlists" } as const;
@@ -51,14 +55,14 @@ const text = (name: string) => ({ name, kind: "text" as const }), number = (name
 export async function getSheet(id: SheetId, names: { field: (category: string | null, profession: string) => string; contact: (email: string) => string; country: (code: string | null) => string }): Promise<Sheet> {
   const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
   if (id === "learners") {
-    const [rows, rates] = await Promise.all([query<{ name: string; email: string; provider: string; country: string | null; joined: Date | null; last: Date | null; products: string[]; done: number; certificates: number; paid: Record<string, number> | null; blocked: boolean }>(
-      `select u.name, u.email, u.provider, u.country, u.joined_at as joined, u.last_login as last, u.status = 'blocked' as blocked,
+    const [rows, rates] = await Promise.all([query<{ name: string; email: string; provider: string; country: string | null; profession: string | null; detail: string | null; joined: Date | null; last: Date | null; products: string[]; done: number; certificates: number; paid: Record<string, number> | null; blocked: boolean }>(
+      `select u.name, u.email, u.provider, u.country, u.profession, u.detail, u.joined_at as joined, u.last_login as last, u.status = 'blocked' as blocked,
          coalesce((select jsonb_agg(p.title) from enrolments e join products p on p.id = e.product_id where e.email = u.email and e.revoked_at is null), '[]') as products, (select count(*)::int from progress where email = u.email) as done, (select count(*)::int from certificates where email = u.email) as certificates,
          (select jsonb_object_agg(currency, amount) from (select o.currency, sum(o.amount::numeric / ${SUBUNITS})::float8 as amount from orders o where o.email = u.email and o.status = 'paid' and o.amount > 0 group by 1) x) as paid
        from users u order by u.joined_at desc nulls last limit 5000`), getRates()]);
     return {
-      columns: [text("Name"), text("Email or phone"), text("Type"), text("Has"), number("Paid (₹, about)"), number("Lessons done"), number("Certificates"), text("Country"), text("Joined with"), date("Joined"), date("Last seen")], groups: [2, 3, 7, 8],
-      rows: rows.map((r) => { const paid = Math.round(Object.entries(r.paid ?? {}).reduce((n, [c, a]) => n + inRupees(a, c, rates), 0)); return [r.name, names.contact(r.email), r.blocked ? "Blocked" : paid ? "Paid" : r.products.length ? "Free" : "Signed up only", r.products.join(", "), paid, r.done, r.certificates, names.country(r.country), r.provider, iso(r.joined), iso(r.last)]; }),
+      columns: [text("Name"), text("Email or phone"), text("Type"), text("Has"), number("Paid (₹, about)"), number("Lessons done"), number("Certificates"), text("Country"), text("Joined with"), date("Joined"), date("Last seen"), text("Does"), text("Studies or works in")], groups: [2, 11, 12, 3, 7, 8],
+      rows: rows.map((r) => { const paid = Math.round(Object.entries(r.paid ?? {}).reduce((n, [c, a]) => n + inRupees(a, c, rates), 0)); return [r.name, names.contact(r.email), r.blocked ? "Blocked" : paid ? "Paid" : r.products.length ? "Free" : "Signed up only", r.products.join(", "), paid, r.done, r.certificates, names.country(r.country), r.provider, iso(r.joined), iso(r.last), ...aboutWords(r.profession, r.detail)]; }),
     };
   }
   if (id === "community") {

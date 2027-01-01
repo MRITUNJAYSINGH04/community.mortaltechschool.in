@@ -1,13 +1,13 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import { createTransport } from "nodemailer";
 import { appKeys } from "./apps.ts";
 import { backTo } from "./connect.ts";
 import type { Profile } from "./users.ts";
 import { dropSetting, readSecret, readSetting, saveSetting } from "./settings.ts";
-import { sheetIdOf } from "./google-sheet-id.ts";
 
 /**
- * Google sign-in and the Google Sheet both use the Google app the owner already made for YouTube.
+ * Google sign-in, the Google Sheet and sending from Gmail all use the Google app the owner already made for YouTube.
  * Everything comes back to that app's one address, /auth/connect/youtube, which then sorts out what was asked for.
  */
 export class GoogleProblem extends Error {}
@@ -34,25 +34,35 @@ export async function startGoogle(origin: string): Promise<{ href: string; verif
   return { href: `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams(query)}`, verifier, state };
 }
 
+async function whoIs(key: string) {
+  const reply = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  return reply.ok ? ((await reply.json().catch(() => ({}))) as { email?: string; email_verified?: boolean; name?: string; picture?: string }) : {};
+}
 /** Null when Google hasn't checked that the email is theirs. */
 export async function finishGoogle(code: string, verifier: string, origin: string): Promise<Profile | null> {
   const { access_token } = await token({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: backTo("youtube", origin) });
-  const reply = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${access_token}` }, cache: "no-store", signal: AbortSignal.timeout(10_000) });
-  const who = (await reply.json().catch(() => ({}))) as { email?: string; email_verified?: boolean; name?: string; picture?: string };
-  return reply.ok && who.email && who.email_verified === true ? { email: who.email.trim().toLowerCase(), provider: "Google", name: who.name ?? "", avatar: who.picture ?? "" } : null;
+  const who = await whoIs(access_token);
+  return who.email && who.email_verified === true ? { email: who.email.trim().toLowerCase(), provider: "Google", name: who.name ?? "", avatar: who.picture ?? "" } : null;
+}
+
+/** Asks the owner to let this site do one thing in their Google account. */
+async function askLink(origin: string, state: string, scope: string, more: Record<string, string>): Promise<string | null> {
+  const keys = await appKeys("youtube");
+  return keys && `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: keys.id, redirect_uri: backTo("youtube", origin), response_type: "code", scope, state, access_type: "offline", ...more })}`;
 }
 
 // ---- The Sheet
-const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+/** Only reaches files this site made itself, so Google shows no warning. The site makes its own Sheet for that reason. */
+const FILES = "https://www.googleapis.com/auth/drive.file";
 export type SheetPlace = { id?: string; title?: string };
-export async function sheetLink(origin: string, state: string): Promise<string | null> {
-  const keys = await appKeys("youtube");
-  return keys && `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: keys.id, redirect_uri: backTo("youtube", origin), response_type: "code", scope: SCOPE, state, access_type: "offline", prompt: "consent select_account" })}`;
-}
+export const sheetLink = (origin: string, state: string) => askLink(origin, state, FILES, { prompt: "consent select_account" });
+/** Keeps the Sheet it had if this account can still write there. Otherwise it makes one. */
 export async function finishSheet(code: string, origin: string) {
-  const { refresh_token, scope } = await token({ grant_type: "authorization_code", code, redirect_uri: backTo("youtube", origin) });
-  if (!refresh_token || !scope?.includes(SCOPE)) throw new GoogleProblem("Google Sheets wasn't allowed. Connect again and tick the box for Google Sheets.");
-  await saveSetting("google_sheet", (await readSetting<SheetPlace>("google_sheet")) ?? {}, refresh_token);
+  const { access_token, refresh_token, scope } = await token({ grant_type: "authorization_code", code, redirect_uri: backTo("youtube", origin) });
+  if (!refresh_token || !scope?.includes(FILES)) throw new GoogleProblem("Google Drive wasn't allowed. Connect again and tick the box.");
+  const before = (await readSetting<SheetPlace>("google_sheet")) ?? {};
+  await saveSetting("google_sheet", before, refresh_token);
+  if (!before.id || !(await api(access_token, `/${before.id}?fields=spreadsheetId`).then(() => true, () => false))) await makeSheet(access_token);
 }
 /** Null until an account is connected. The `id` is missing until a Sheet is chosen. */
 export const sheetPlace = async () => ((await readSecret("google_sheet")) ? ((await readSetting<SheetPlace>("google_sheet")) ?? {}) : null);
@@ -71,16 +81,37 @@ const access = async () => {
   return (await token({ grant_type: "refresh_token", refresh_token: refresh })).access_token;
 };
 
-/** Uses the Sheet behind this link, or makes a new one when there is no link. */
-export async function chooseSheet(link: string): Promise<string> {
-  const key = await access(), id = link ? sheetIdOf(link) : null;
-  if (link && !id) throw new GoogleProblem("That isn't a Google Sheets link. It looks like https://docs.google.com/spreadsheets/d/…");
-  const sheet = id ? await api<{ spreadsheetId: string; properties: { title: string } }>(key, `/${id}?fields=spreadsheetId,properties.title`) : await api<{ spreadsheetId: string; properties: { title: string } }>(key, "", { properties: { title: "Database Mortal Tech School" } });
-  // Students' names and emails go in here. Google gives a copy to anyone at all when a Sheet is open to everyone with the link.
-  if (id && (await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(10_000) }).then((r) => r.ok || r.headers.get("location")?.includes("googleusercontent.com"), () => false)))
-    throw new GoogleProblem("Anyone with the link can open that Sheet, and students' emails would be in it. In Google Sheets, press Share, set General access to Restricted, and try again.");
+/** A new Sheet in the owner's Drive. Nobody else can open it unless the owner shares it. */
+export async function makeSheet(key?: string): Promise<string> {
+  const sheet = await api<{ spreadsheetId: string; properties: { title: string } }>(key ?? (await access()), "", { properties: { title: "Mortal Tech School: users and orders" } });
   await saveSetting("google_sheet", { id: sheet.spreadsheetId, title: sheet.properties.title });
   return sheet.properties.title;
+}
+
+// ---- Sending email from the owner's Gmail
+const SEND = "https://www.googleapis.com/auth/gmail.send";
+export const mailLink = (origin: string, state: string, address: string) => askLink(origin, state, `openid email ${SEND}`, { prompt: "consent", login_hint: address });
+export async function finishMail(code: string, origin: string): Promise<string> {
+  const { access_token, refresh_token, scope } = await token({ grant_type: "authorization_code", code, redirect_uri: backTo("youtube", origin) });
+  if (!refresh_token || !scope?.includes(SEND)) throw new GoogleProblem("Sending email wasn't allowed. Connect again and tick the box.");
+  const { email } = await whoIs(access_token);
+  if (!email) throw new GoogleProblem("Google didn't say which account this is. Try again.");
+  await saveSetting("google_mail", { address: email }, refresh_token);
+  return email;
+}
+/** The address that sends for the site, or null. */
+export const mailFrom = async () => ((await readSecret("google_mail")) ? ((await readSetting<{ address: string }>("google_mail"))?.address ?? null) : null);
+export const forgetMail = () => dropSetting("google_mail");
+/** False when no Gmail is connected. It can only send: it never reads the mailbox. */
+export async function sendGmail(to: string, subject: string, text: string): Promise<boolean> {
+  const [refresh, address] = await Promise.all([readSecret("google_mail"), mailFrom()]);
+  if (!refresh || !address) return false;
+  const { access_token } = await token({ grant_type: "refresh_token", refresh_token: refresh });
+  const { message } = await createTransport({ streamTransport: true, buffer: true }).sendMail({ from: { name: "Mortal Tech School", address }, to, subject, text });
+  const reply = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ raw: (message as Buffer).toString("base64url") }), cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  if (reply.ok) return true;
+  const why = ((await reply.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? "";
+  throw new GoogleProblem(/has not been used|is disabled/i.test(why) ? "Turn on the Gmail API in Google Cloud first." : reply.status === 429 ? "Gmail's daily limit is reached. It works again tomorrow." : `Gmail refused the email (${reply.status}).`);
 }
 
 type Cell = string | number | boolean | null;

@@ -11,7 +11,9 @@ import { accountOf, accountScope, ADMIN_COOKIE, adminCookie, isAdminEmail, makeS
 export type Provider = "Google" | "GitHub" | "Email" | "Password" | "Phone";
 /** `verified` is false for an account made by typing an email and a password, which proves nothing about who owns the email. */
 export type Profile = { email: string; provider: Provider; name?: string; avatar?: string; verified?: boolean };
-export type User = { id: string; email: string; name: string; avatar: string; login_count: number; status: string };
+/** `profession` and `detail` are what they told us they do. Null until they have. */
+export type User = { id: string; email: string; name: string; avatar: string; login_count: number; status: string; phone: string | null; profession: string | null; detail: string | null };
+const FIELDS = "id, email, name, avatar, login_count, status, phone, profession, detail";
 
 /**
  * Starts a session. Every way of signing in ends here.
@@ -23,7 +25,7 @@ export async function signIn({ email, provider, name = "", avatar = "", verified
     `insert into users as u (email, name, avatar, provider, country, currency, login_count, last_login) values ($1, $2, $3, $4, $5, $6, 1, now())
      on conflict (email) do update set name = case when $7::boolean then coalesce(nullif(excluded.name, ''), u.name) else coalesce(nullif(u.name, ''), excluded.name) end, avatar = coalesce(nullif(excluded.avatar, ''), u.avatar), provider = excluded.provider,
        country = coalesce(excluded.country, u.country), currency = excluded.currency, login_count = u.login_count + (u.status = 'active')::int, last_login = case when u.status = 'active' then now() else u.last_login end
-     returning id, email, name, avatar, login_count, status`,
+     returning ${FIELDS}`,
     [email, name.slice(0, 80), /^https:\/\//.test(avatar) ? avatar.slice(0, 500) : "", provider, region.country, region.currency, verified]);
   if (user!.status !== "active") throw new Problem(403, "This account is closed. Write to us if you think that's a mistake.");
   const jar = await cookies();
@@ -38,7 +40,10 @@ export async function signIn({ email, provider, name = "", avatar = "", verified
   return user!;
 }
 
-export const getUser = async (email: string) => (await query<User>("select id, email, name, avatar, login_count, status from users where email = $1", [email]))[0];
+export const getUser = async (email: string) => (await query<User>(`select ${FIELDS} from users where email = $1`, [email]))[0];
+
+/** Saves whether they study or work, and where. */
+export const setAbout = (email: string, profession: string, detail: string) => query("update users set profession = $2, detail = $3 where email = $1", [email, profession, detail]);
 
 /** Puts a paid order, and what it opened, into an account. Only for someone who has shown the order is theirs. */
 async function keepOrder(orderId: string, email: string, userId: string): Promise<boolean> {

@@ -1,4 +1,5 @@
 import "server-only";
+import { FIELDS, STAGES } from "./community.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
 import { GoogleProblem, pushToGoogle, sheetPlace } from "./google.ts";
 import { seal } from "./seal.ts";
@@ -34,6 +35,9 @@ export const TABS: Tab[] = [
       Course_Progress: `coalesce((select string_agg(c.slug || ' ' || (100 * c.done / c.total) || '%', ', ' order by c.position) from (
         select p.slug, p.position, count(*) as total, count(x.lesson_id) as done from products p join modules m on m.product_id = p.id join lessons l on l.module_id = m.id left join progress x on x.lesson_id = l.id and x.email = u.email group by p.id) c where c.done > 0), '')`,
       Certificates: "coalesce((select string_agg(c.id, ', ' order by c.issued_at) from certificates c where c.email = u.email), '')",
+      Student_or_Working: "case u.profession when 'student' then 'Student' when 'working_professional' then 'Working' else '' end",
+      Studies_or_Works_In: `case u.detail ${Object.entries({ ...STAGES, ...FIELDS }).map(([id, words]) => `when '${id}' then '${words}'`).join(" ")} else '' end`,
+      Phone: "coalesce(u.phone, '')",
     },
     from: `users u where u.id::text in ${IDS} order by u.joined_at`,
   },

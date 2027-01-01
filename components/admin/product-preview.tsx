@@ -9,6 +9,7 @@ import { Faq } from "../faq";
 import { Markdown } from "../markdown";
 import { coloured } from "../product-parts";
 import { PromoVideo } from "../promo-video";
+import { titled, ToolList } from "../tool-list";
 import { CheckItem, Cover, Progress } from "../ui";
 import { showable } from "./picture";
 import { baseOf } from "./price-fields";
@@ -50,7 +51,7 @@ function Sales({ p, phone, others }: { p: EditorProduct; phone: boolean; others:
       </div>
       <div className="grid gap-6 px-5 pb-7 text-sm">
         {shows(p, "highlights") && course && lessons > 0 && <p className="text-muted">{plural(p.modules.length, "module")}, {plural(lessons, "lesson")}{!page.noCertificate && ", certificate"}</p>}
-        {shows(p, "benefits") && p.outcomes.length > 0 && <div><Head>{course ? "What you'll learn" : "What it's for"}</Head><ul className="grid gap-2">{p.outcomes.map((o, i) => <CheckItem key={i}>{o}</CheckItem>)}</ul></div>}
+        {shows(p, "benefits") && p.outcomes.length > 0 && <div><Head>{course ? "What you'll learn" : "What it's for"}</Head><div className="[&_ul]:!grid-cols-1"><ToolList tools={p.outcomes.map(titled)} /></div></div>}
         {page.body && <Markdown text={page.body} />}
         {shows(p, "tools") && p.tools.length > 0 && <div><Head>{"Tools you'll use"}</Head><p className="text-muted">{p.tools.join(", ")}</p></div>}
         {shows(p, "skills") && page.skills && page.skills.length > 0 && <div><Head>What you will be able to do</Head><ul className="grid gap-2">{page.skills.map((s, i) => <CheckItem key={i}>{s}</CheckItem>)}</ul></div>}

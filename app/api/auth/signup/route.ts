@@ -23,6 +23,6 @@ export const POST = (request: Request) =>
     const result = await createAccount(email, body.password, phone);
     if (result === "taken") throw new Problem(409, `That ${phone ? "phone number" : "email"} already has an account. Sign in instead.`);
     if (result === "google") throw new Problem(409, "That email already has an account without a password. Sign in the way you did before, or write to us.");
-    await signIn({ email, provider: phone ? "Phone" : "Password", name: body.name, verified: phone !== null });
-    return Response.json({ ok: true });
+    const user = await signIn({ email, provider: phone ? "Phone" : "Password", name: body.name, verified: phone !== null });
+    return Response.json({ ask: !user.profession });
   });

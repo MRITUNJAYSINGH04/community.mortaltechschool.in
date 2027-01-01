@@ -533,14 +533,14 @@ export const listOrders = (search: string) =>
 export type Person = {
   /** True for an account made with an email and password that nobody has checked. */
   unconfirmed: boolean;
-  id: string | null; email: string; name: string; avatar: string; provider: string; country: string | null; currency: string | null; login_count: number; joined_at: Date | null; last_login: Date | null; blocked: boolean;
+  id: string | null; email: string; name: string; avatar: string; provider: string; country: string | null; currency: string | null; profession: string | null; detail: string | null; phone: string | null; login_count: number; joined_at: Date | null; last_login: Date | null; blocked: boolean;
   access: { id: string; kind: Product["kind"]; title: string; source: string; orderId: string | null; revoked: boolean; lessons: number; done: number; certificate: string | null }[];
 };
 
 /** Everyone who has signed in, plus anyone given access who hasn't signed in yet. */
 export const listPeople = (search: string) =>
   query<Person>(
-    `select u.id, coalesce(u.email, e.email) as email, coalesce(u.name, '') as name, coalesce(u.avatar, '') as avatar, coalesce(u.provider, '') as provider, u.country, u.currency,
+    `select u.id, coalesce(u.email, e.email) as email, coalesce(u.name, '') as name, coalesce(u.avatar, '') as avatar, coalesce(u.provider, '') as provider, u.country, u.currency, u.profession, u.detail, u.phone,
        coalesce(u.login_count, 0) as login_count, u.joined_at, u.last_login, coalesce(u.status = 'blocked', false) as blocked, exists (select 1 from passwords w where w.email = u.email and not w.verified) as unconfirmed, coalesce(e.access, '[]') as access
      from users u full join (
        select n.email, max(n.created_at) as latest, jsonb_agg(jsonb_build_object('id', n.id, 'kind', p.kind, 'title', p.title, 'source', n.source, 'orderId', n.order_id, 'revoked', n.revoked_at is not null or coalesce(n.expires_at < now(), false),

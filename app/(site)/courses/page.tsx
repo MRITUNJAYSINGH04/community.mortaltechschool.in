@@ -11,7 +11,7 @@ export default async function Page() {
     <main className="wrap overflow-x-clip pb-20 pt-12 lg:pt-16">
       <h1 className="h1">{coursesPage.title}</h1>
       <p className="mb-9 mt-4 max-w-2xl text-lg text-muted">{coursesPage.text}</p>
-      <Catalog products={products} />
+      <Catalog products={products.filter((p) => p.kind === "course")} />
     </main>
   );
 }

@@ -1,6 +1,7 @@
 import { numberOf } from "@/lib/certificate-path";
 import { AccessButton, AccountButtons, BlockButton, CertificateButton, GrantForm } from "@/components/admin/access";
 import { day, PageHead, Search, searchFrom } from "@/components/admin/table";
+import { aboutWords } from "@/lib/community";
 import { contact } from "@/lib/phone";
 import { percentDone } from "@/lib/catalog";
 import { listOffers } from "@/lib/offers";
@@ -32,6 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                     <span className={`text-sm font-semibold ${p.blocked ? "text-warn" : open ? "text-ok" : "text-low"}`}>{p.blocked ? "Blocked" : `${open} open`}</span>
                   </summary>
                   <div className="border-t border-line bg-canvas px-5 py-4">
+                    {(p.profession || p.phone) && <p className="mb-4 text-sm text-muted">{[...aboutWords(p.profession, p.detail), p.phone && `+${p.phone}`].filter(Boolean).join(", ")}</p>}
                     {p.access.length === 0 ? <p className="text-sm text-muted">Nothing in their library.</p> : (
                       <ul className="grid gap-2.5">{p.access.map((a) => (
                         <li key={a.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"><span className="min-w-0 flex-1 basis-60 font-medium">{a.title}</span>{a.lessons > 0 && <span className="font-mono text-muted">{percentDone(a.done, a.lessons)}%</span>}{a.certificate ? <a className="link font-mono" href={`/verify/${a.certificate}`}>{numberOf(a.certificate)}</a> : a.kind === "course" && !a.revoked && <CertificateButton id={a.id} email={p.email} name={p.name} title={a.title} />}<span className="text-low">{a.source === "admin" ? "You added it" : a.orderId?.startsWith("free_") ? "Enrolled free" : <span className="font-mono">{a.orderId}</span>}</span><span><AccessButton id={a.id} email={p.email} revoked={a.revoked} /></span></li>

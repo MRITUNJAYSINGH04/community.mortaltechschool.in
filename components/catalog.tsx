@@ -6,12 +6,12 @@ import { facts, FORMAT_NAMES, isOpen, kindName, TRACK_NAMES, type Product, type 
 import { Price } from "./pricing-context";
 import { Cover, Icon, LevelBadge, Status } from "./ui";
 
-type Filter = "all" | "cyber" | "ai" | "digital";
-const FILTERS: [Filter, string][] = [["all", "All"], ["cyber", "Cybersecurity"], ["ai", "AI"], ["digital", "Toolkits"]];
+type Filter = "all" | "cyber" | "ai";
+const FILTERS: [Filter, string][] = [["all", "All"], ["cyber", "Cybersecurity"], ["ai", "AI"]];
 const MARKS: Record<TrackId, string> = { ai: "var(--color-ai)", agents: "var(--color-agents)", hacking: "var(--color-signal)", cyber: "var(--color-signal)", osint: "var(--color-osint)" };
 const isAi = (p: Product) => p.track === "ai" || p.track === "agents";
 
-const inFilter = (p: Product, filter: Filter) => filter === "all" || (filter === "digital" ? p.kind !== "course" : p.kind === "course" && isAi(p) === (filter === "ai"));
+const inFilter = (p: Product, filter: Filter) => filter === "all" || isAi(p) === (filter === "ai");
 
 export function Catalog({ products }: { products: Product[] }) {
   const [search, setSearch] = useState("");
@@ -28,12 +28,12 @@ export function Catalog({ products }: { products: Product[] }) {
   return (
     <>
       {products.length > 3 && <div className="flex flex-wrap items-center justify-between gap-4">
-        <div role="group" aria-label="Filter" className="flex flex-wrap items-center pl-px pt-px">
+        {products.some(isAi) && !products.every(isAi) && <div role="group" aria-label="Filter" className="flex flex-wrap items-center pl-px pt-px">
           {FILTERS.map(([id, name]) => <button key={id} type="button" className="chip" aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}<span className="ml-2 font-mono text-xs opacity-60">{products.filter((p) => inFilter(p, id)).length}</span></button>)}
-        </div>
+        </div>}
         <form role="search" className="relative w-full sm:w-80" onSubmit={(e) => e.preventDefault()}>
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-low" />
-          <input type="search" aria-label="Search courses" placeholder="Search a topic or tool" maxLength={80} autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} className="field pl-10" />
+          <input type="search" aria-label="Search" placeholder="Search a topic or tool" maxLength={80} autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} className="field pl-10" />
         </form>
       </div>}
       <p role="status" className={`mt-4 text-sm text-muted ${words.length ? "" : "sr-only"}`}>{shown.length === 1 ? "1 result" : `${shown.length} results`}{words.length > 0 && <> for “{search.trim()}”</>}</p>

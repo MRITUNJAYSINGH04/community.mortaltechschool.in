@@ -5,7 +5,10 @@ import { Suspense } from "react";
 import { CertificateActions } from "@/components/certificate-actions";
 import { SignOut } from "@/components/sign-out";
 import { Cover, Icon, Instructor, Progress } from "@/components/ui";
-import { kindName, lessonsToPass, percentDone, plural } from "@/lib/catalog";
+import { More } from "@/components/product-parts";
+import { AboutStep } from "@/components/about-step";
+import { isOpen, kindName, lessonsToPass, percentDone, plural, type Product } from "@/lib/catalog";
+import { getCatalog } from "@/lib/region";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import { decimals, format } from "@/lib/pricing";
@@ -35,9 +38,12 @@ export default async function Page() {
 async function Vault({ viewer }: { viewer: Viewer }) {
   // A session that came from a purchase hasn't proved the email is theirs, so it never sees that person's name, history or totals.
   const signedIn = hasAccount(viewer), account = accountOf(viewer);
-  const [{ instructor }, courses, user, study] = await Promise.all([getContent(), listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer).catch(() => undefined) : undefined]);
+  const [{ instructor }, all, courses, user, study] = await Promise.all([getContent(), getCatalog().catch(() => []), listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer).catch(() => undefined) : undefined]);
   const learning = courses.filter((c) => c.kind === "course"), vault = courses.filter((c) => c.kind !== "course");
   const guides = learning.filter((c) => c.guides.length > 0);
+  // What they don't have yet: things like what they already study first, and what is open before what isn't.
+  const near = (p: Product) => (learning.some((c) => c.track === p.track) ? 2 : 0) + (isOpen(p) ? 4 : 0) + (p.featured ? 1 : 0);
+  const more = all.filter((p) => !courses.some((c) => c.id === p.id)).sort((a, b) => near(b) - near(a)).slice(0, 3);
   const first = user?.name.split(" ")[0];
   return (
     <>
@@ -46,11 +52,12 @@ async function Vault({ viewer }: { viewer: Viewer }) {
         <SignOut url="/api/auth/logout" to="/" />
       </div>
       {!signedIn && <p className="panel mb-8 px-5 py-4 text-muted">You&apos;re signed in from your purchase, so only that order shows here. <Link className="link text-ink" href="/login?new=1">Create an account</Link> with the same email in this browser to open it on any device.</p>}
+      {user && !user.profession && <section className="panel mb-9 max-w-xl p-5 sm:p-6"><h2 className="mb-4 text-lg">One quick question: what do you do?</h2><AboutStep /></section>}
       {study && <Stats study={study} />}
       {!courses.length ? (
-        <div className="panel px-6 py-14 text-center">
-          <p className="font-display text-xl font-semibold">Pick your first course</p>
-          <p className="mx-auto mt-2 max-w-md text-muted">There&apos;s nothing in this account yet. If you bought with a different email, sign in with that.</p>
+        <div className="panel px-6 py-10 text-center">
+          <p className="font-display text-xl font-semibold">Your first course is one click away</p>
+          <p className="mx-auto mt-2 max-w-md text-muted">Pick one below and it opens here. If you bought something with a different email, sign in with that.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="btn btn-main" href="/courses">See the courses</Link><Link className="btn" href="/login">Use another email</Link></div>
         </div>
       ) : (
@@ -73,6 +80,11 @@ async function Vault({ viewer }: { viewer: Viewer }) {
           {study && study.orders.length > 0 && <Orders orders={study.orders} />}
         </div>
       )}
+      <section className="mt-14">
+        <h2 className="mb-5 text-2xl">{more.length ? "Recommended for you" : "Keep going"}</h2>
+        {more.length > 0 && <More items={more} />}
+        <div className={`panel flex flex-wrap items-center justify-between gap-x-10 gap-y-4 p-5 sm:p-6 ${more.length ? "mt-5" : ""}`}><div className="max-w-xl"><p className="font-semibold">Learn with other people</p><p className="mt-0.5 text-muted">Ask questions, share what you broke in your lab, and hear about new lessons first.</p></div><Link href="/community" className="btn">Join the community</Link></div>
+      </section>
       {account && <AddPurchase />}
     </>
   );
@@ -93,7 +105,7 @@ function Stats({ study }: { study: Study }) {
 }
 
 function Learning({ course: c, who }: { course: OwnedCourse; who: SiteContent["instructor"] }) {
-  const complete = c.lessons > 0 && c.done >= c.lessons, percent = percentDone(c.done, c.lessons), at = c.last ?? c.next;
+  const complete = c.lessons > 0 && c.done >= c.lessons, percent = percentDone(c.done, c.lessons), at = c.last ?? c.next, toGo = c.certificate ? 0 : lessonsToPass(c.lessons, c.passPercent) - c.done;
   return (
     <article className="card flex w-full flex-col">
       <Cover slug={c.slug} kind={c.kind} track={c.track} thumbnail={c.thumbnail} className="h-44 w-full !aspect-auto border-b border-line object-cover" />
@@ -102,6 +114,7 @@ function Learning({ course: c, who }: { course: OwnedCourse; who: SiteContent["i
         <div className="max-sm:hidden"><Instructor who={who} /></div>
         {c.lessons > 0 && <div><p className="mb-2 flex justify-between text-sm text-muted"><span>{c.done} of {plural(c.lessons, "lesson")}</span><span className="font-mono">{percent}%</span></p><Progress done={c.done} total={c.lessons} label={`Progress in ${c.title}`} /></div>}
         {!complete && at && <p className="text-sm text-muted">{c.last ? "You were on" : "First up"}: <span className="text-ink">{at}</span></p>}
+        {toGo > 0 && c.done > 0 && <p className="flex items-center gap-2 text-sm text-gold"><Icon name="award" className="size-4" />{plural(toGo, "lesson")} to your certificate</p>}
         <Link href={`/learn/${c.slug}`} className={`btn mt-auto self-start ${complete ? "" : "btn-main"}`}>{complete ? "Review the course" : c.last || c.done ? "Resume learning" : "Start learning"}<span className="sr-only">: {c.title}</span></Link>
       </div>
     </article>

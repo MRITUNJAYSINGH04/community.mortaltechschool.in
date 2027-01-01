@@ -153,3 +153,6 @@ html:not([data-built]) .site main { animation: hold 1s; }
   .no-print { display: none !important; }
   :root { --color-canvas: #fff; --color-surface: #fff; --color-ink: #000; --color-muted: #333; --color-low: #555; --color-line: #bbb; }
 }
+
+/* The real file input is hidden inside its button. Kept there, so choosing a picture doesn't make the page jump. */
+label:has(> input[type="file"].sr-only) { position: relative; }

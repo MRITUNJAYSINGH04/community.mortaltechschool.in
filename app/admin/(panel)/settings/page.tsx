@@ -9,7 +9,7 @@ import { GooglePanel } from "@/components/admin/google-panel";
 import { minute, PageHead } from "@/components/admin/table";
 import { Tick } from "@/components/ui";
 import { appKeys } from "@/lib/apps";
-import { googleLogin, sheetPlace } from "@/lib/google";
+import { googleLogin, mailFrom, sheetPlace } from "@/lib/google";
 import { adminPage } from "@/lib/page-guard";
 import { checks } from "@/lib/setup-checks";
 import { bridgeReady, sheetStatus } from "@/lib/sheet";
@@ -17,13 +17,13 @@ import { listLog } from "@/lib/store";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ google?: string | string[] }> }) {
   await adminPage("owner");
-  const [log, sheet, team, apps, telegram, clock, place, login, google, { google: came }] = await Promise.all([listLog(), sheetStatus(), listTeam(), appRows(), telegramBot(), clockRuns(), sheetPlace(), googleLogin(), appKeys("youtube"), searchParams]);
+  const [log, sheet, team, apps, telegram, clock, place, login, google, mail, { google: came }] = await Promise.all([listLog(), sheetStatus(), listTeam(), appRows(), telegramBot(), clockRuns(), sheetPlace(), googleLogin(), appKeys("youtube"), mailFrom(), searchParams]);
   return (
     <>
       <PageHead title="Settings" />
       <Team site={SITE} team={team.map((m) => ({ ...m, last_login: m.last_login && new Date(m.last_login).toISOString() }))} />
       <h2 className="mb-4 text-[1.4rem]">Google</h2>
-      <GooglePanel app={Boolean(google)} login={login} account={Boolean(place)} title={place?.title ?? ""} url={place?.id ? `https://docs.google.com/spreadsheets/d/${place.id}/edit` : (process.env.SHEET_URL ?? "")} script={bridgeReady()} waiting={sheet.waiting} lastSent={sheet.lastSent && minute(sheet.lastSent)} problem={sheet.problem} came={typeof came === "string" ? came.slice(0, 300) : ""} />
+      <GooglePanel app={Boolean(google)} login={login} account={Boolean(place)} mail={mail ?? ""} title={place?.title ?? ""} url={place?.id ? `https://docs.google.com/spreadsheets/d/${place.id}/edit` : (process.env.SHEET_URL ?? "")} script={bridgeReady()} waiting={sheet.waiting} lastSent={sheet.lastSent && minute(sheet.lastSent)} problem={sheet.problem} came={typeof came === "string" ? came.slice(0, 300) : ""} />
       <div id="connections" />
       <Connections apps={apps} telegram={telegram} clock={clock} local={!process.env.VERCEL} />
       <h2 className="mb-2 text-[1.4rem]">Site setup</h2>

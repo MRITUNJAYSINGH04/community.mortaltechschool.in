@@ -18,7 +18,7 @@ export const POST = (request: Request) =>
     const body = await read(request, Body);
     if (!(await allow(`login:${clientIp(request)}`, 30, 15))) throw new Problem(429, "Too many attempts. Wait 15 minutes and try again.");
     if (!(await checkCode(body.email, keyedHash(`${body.email}:${body.code}`)))) throw new Problem(400, "That code is wrong or has expired. Request a new one if it keeps failing.");
-    await signIn({ email: body.email, provider: "Email", name: body.name });
+    const user = await signIn({ email: body.email, provider: "Email", name: body.name });
     if (body.password) await setPassword(body.email, body.password);
-    return Response.json({ ok: true });
+    return Response.json({ ask: !user.profession });
   });
