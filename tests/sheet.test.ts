@@ -59,12 +59,12 @@ test("purchases, access and events show up for the person", async () => {
   await store.saveOrder({ id: "order_1", productId: String(course.Course_ID), title: "Bootcamp", email: "a@x.com", amount: 44900, currency: "INR", country: "IN" });
   await store.fulfil("order_1", "pay_1");
   await store.grant("a@x.com", String(kit.Product_ID));
-  await record("PURCHASE_SUCCESS", { email: "a@x.com", id: "order_1", title: "Bootcamp", meta: { amount: 449 } });
+  await record("PURCHASE_SUCCESS", { email: "a@x.com", id: "order_1", title: "Bootcamp", meta: { amount: 449, currency: "INR" } });
   await sheet.syncSheet();
   const user = row("Users_Log", "Email", "a@x.com")!, order = row("Orders_Revenue", "Order_ID", "order_1")!;
   assert.deepEqual([user.Enrolled_Courses, user.Purchased_Products, user.Status], ["bootcamp", "osint900", "active"]);
   assert.deepEqual([order.Amount, order.Payment_Status, order.Payment_Gateway, order.Transaction_Ref], [449, "paid", "Razorpay", "pay_1"]);
-  assert.equal(google.rows("Activity_Telemetry").at(-1)!.Metadata_JSON, '{"amount": 449}');
+  assert.equal(google.rows("Site_Log").find((r: Record<string, unknown>) => r.Event_Type === "PURCHASE_SUCCESS")!.Amount, "INR 449");
   assert.deepEqual([(await getNumbers()).inr, (await getNumbers()).enrolments, (await getNumbers()).users], [449, 2, 1]);
   const { id } = (await store.listPeople("a@x.com"))[0]!.access.find((a) => a.title === "OSINT Vault: 900+ tools")!;
   await store.setRevoked(id, true);
@@ -90,7 +90,7 @@ test("nothing is sent while the Sheet is open to anyone, and nothing is lost", a
 test("two syncs at once send each row once", async () => {
   await Promise.all(Array.from({ length: 5 }, (_, i) => record("COURSE_VIEW", { id: `p${i}`, title: "Busy" })));
   await Promise.all([sheet.syncSheet(), sheet.syncSheet(), sheet.syncSheet()]);
-  assert.equal(google.rows("Activity_Telemetry").filter((r: Record<string, unknown>) => r.Target_Title === "Busy").length, 5);
+  assert.equal(google.rows("Site_Log").filter((r: Record<string, unknown>) => r.About === "Busy").length, 5);
 });
 
 test("a request with the wrong secret or an old time is refused", async () => {

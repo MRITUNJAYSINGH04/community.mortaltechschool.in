@@ -27,7 +27,7 @@ export const POST = (request: Request) =>
     const link = `${site}/login${body.reset ? "?reset=1" : ""}#${Buffer.from(`${code}${body.email}`).toString("base64url")}`;
     const end = "Both work for 10 minutes. If you didn't ask for this, ignore the email and don't share the code.";
     after(() => body.reset
-      ? sendMail(body.email, `${code} is your code to reset your password`, `Someone asked to reset the password for your Mortal Tech School account.\n\nYour code is ${code}\n\nOr open this link and choose a new password:\n${link}\n\n${end} Your old password keeps working until you choose a new one.`)
-      : sendMail(body.email, `${code} is your sign-in code`, `Your Mortal Tech School sign-in code is ${code}\n\nOr open this link and press Sign in:\n${link}\n\n${end}`));
+      ? sendMail(body.email, `${code} is your code to reset your password`, `Someone asked to reset the password for your Mortal Tech School account.\n\nYour code is ${code}\n\nOr open this link and choose a new password:\n${link}\n\n${end} Your old password keeps working until you choose a new one.`, "Password reset code (OTP)")
+      : sendMail(body.email, `${code} is your sign-in code`, `Your Mortal Tech School sign-in code is ${code}\n\nOr open this link and press Sign in:\n${link}\n\n${end}`, "Sign-in code (OTP)"));
     return Response.json({ ok: true });
   });

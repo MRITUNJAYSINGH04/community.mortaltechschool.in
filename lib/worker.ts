@@ -108,6 +108,8 @@ export async function startClock(): Promise<boolean> {
          or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
          or exists (select 1 from public.yt_jobs where status = 'waiting' and next_at <= now())
+         or (exists (select 1 from public.sheet_queue where queued_at < now() - interval '40 seconds') and exists (select 1 from public.settings where key = 'google_sheet')
+             and (extract(minute from now())::int % 10 = 0 or not exists (select 1 from public.admin_state where key = 'sheet' and value <> '')))
          or (extract(minute from now())::int % 2 = 0 and (exists (select 1 from public.dm_rules where active) or exists (select 1 from public.yt_rules where active)))`;
     await query("select cron.schedule($1, '* * * * *', $2)", [JOB, job]);
     await query("select cron.schedule($1, '30 20 * * *', $2)", [DAILY, call("/api/cron/clock?daily=1")]); // 2 at night in India

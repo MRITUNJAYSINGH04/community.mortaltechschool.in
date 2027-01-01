@@ -12,12 +12,25 @@ const QUEUE = [
   watch("enrolments", "sheet_enrolments", "queue_user()"),
   watch("progress", "sheet_progress", "queue_user()"),
   watch("certificates", "sheet_certificates", "queue_user()"),
-  watch("events", "sheet_events", "queue_row('Activity_Telemetry')"),
+  watch("events", "sheet_events", "queue_row('Site_Log')"),
   watch("products", "sheet_courses", "queue_row('Courses_Catalog')"),
   watch("products", "sheet_products", "queue_row('Digital_Products')"),
   watch("lessons", "sheet_lessons", "queue_row('Course_Curriculum')"),
   watch("orders", "sheet_orders", "queue_row('Orders_Revenue')"),
   watch("site_versions", "sheet_site", "queue_row('Site_Content')"),
+].join("\n");
+
+/**
+ * Notes in `events` what happens in other tables, so nothing that runs by itself is missed. A failure here never stops the change it is noting.
+ * `when` picks which changes count.
+ */
+const keep = (table: string, on: string, when = "true") => `drop trigger if exists keep_${table} on ${table};\ncreate trigger keep_${table} after ${on} on ${table} for each row when (${when}) execute function keep_log();`;
+const done = (...status: string[]) => `new.status is distinct from old.status and new.status in (${status.map((s) => `'${s}'`).join(", ")})`;
+const LOG = [
+  "create or replace function keep_log() returns trigger language plpgsql set search_path = public as $$ declare r jsonb := to_jsonb(new); s text := to_jsonb(new) ->> 'status'; what text; who text := coalesce(to_jsonb(new) ->> 'email', ''); about text := ''; more jsonb := '{}'; good boolean := true; begin case tg_table_name when 'admin_log' then what := 'ADMIN'; who := r ->> 'who'; about := r ->> 'action'; if about <> 'Signed in' and r ->> 'detail' !~ '^[0-9a-f-]{30,}$' then more := jsonb_build_object('detail', left(r ->> 'detail', 300)); end if; when 'orders' then what := 'REFUND'; about := r ->> 'title'; more := jsonb_build_object('payment', r ->> 'payment_id'); when 'passwords' then what := 'PASSWORD_CHANGED'; when 'community_members' then what := 'COMMUNITY_JOIN'; about := r ->> 'name'; when 'leads' then what := 'LEAD'; about := r ->> 'interest'; when 'reviews' then what := 'REVIEW'; about := (r ->> 'stars') || ' stars'; more := jsonb_build_object('detail', left(r ->> 'body', 300)); when 'short_links' then what := 'LINK_CLICK'; about := '/' || (r ->> 'code'); more := jsonb_build_object('detail', left(r ->> 'url', 300)); when 'dm_jobs' then good := s = 'sent'; what := case when good then 'DM_SENT' else 'DM_FAILED' end; about := r ->> 'person'; more := jsonb_build_object('detail', left(case when good then r ->> 'body' else r ->> 'problem' end, 300)); when 'yt_jobs' then good := s = 'sent'; what := case when good then 'YT_REPLY' else 'YT_FAILED' end; about := r ->> 'person'; more := jsonb_build_object('detail', left(case when good then r ->> 'reply' else r ->> 'problem' end, 300)); when 'social_targets' then good := s = 'posted'; what := case when good then 'POST_LIVE' else 'POST_FAILED' end; select coalesce(nullif(p.title, ''), left(p.caption, 80)) into about from social_posts p where p.id = (r ->> 'post_id')::uuid; more := jsonb_build_object('detail', left(case when good then r ->> 'link' else r ->> 'problem' end, 300)); end case; insert into events (email, type, target_title, meta, ok) values (coalesce(who, ''), what, coalesce(about, ''), more, good); return null; exception when others then raise warning 'keep_log: %', sqlerrm; return null; end $$;",
+  keep("admin_log", "insert"), keep("community_members", "insert"), keep("leads", "insert"), keep("reviews", "insert", "new.source = ''"),
+  keep("orders", "update", done("refunded")), keep("passwords", "update", "new.hash <> old.hash"), keep("short_links", "update", "new.clicks > old.clicks"),
+  keep("dm_jobs", "update", done("sent", "failed")), keep("yt_jobs", "update", done("sent", "failed")), keep("social_targets", "update", done("posted", "failed")),
 ].join("\n");
 
 /**
@@ -285,6 +298,8 @@ alter table orders add column if not exists answers jsonb not null default '[]';
 create table if not exists offers (id uuid primary key default gen_random_uuid(), email text not null, product_id uuid not null references products on delete cascade, percent int check (percent between 1 and 99), amount numeric(12,2) check (amount >= 1), currency text not null default 'INR', created_at timestamptz not null default now(), unique (email, product_id));
 create table if not exists short_links (code text primary key, url text not null, title text not null default '', clicks int not null default 0, last_click timestamptz, created_at timestamptz not null default now());
 create table if not exists places (day date not null, country text not null default '', region text not null default '', city text not null, views int not null default 0, primary key (day, country, region, city));
+alter table events add column if not exists ok boolean not null default true;
 ${QUEUE}
+${LOG}
 ${POLICIES}
 `;

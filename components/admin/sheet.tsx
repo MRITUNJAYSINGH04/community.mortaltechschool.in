@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from "react";
 import type { Cell, Sheet as Data } from "@/lib/reports";
+import { saveCsv } from "./csv";
 
 const PAGE = 100;
 const shown = (cell: Cell, kind: string) => (cell === null || cell === "" ? "" : kind === "date" ? new Date(cell).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : kind === "number" ? Number(cell).toLocaleString("en-IN") : String(cell));
-/* A cell that starts like a formula would run when the file is opened in Excel. */
-const csv = (text: string) => `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
 
 /** A table that works like a small spreadsheet: search it, sort it, split it by category, open a row, or download it. */
 export function Sheet({ name, sheet: { columns, groups, rows }, empty }: { name: string; sheet: Data; empty: string }) {
@@ -26,14 +25,7 @@ export function Sheet({ name, sheet: { columns, groups, rows }, empty }: { name:
   }, [rows, search, only, by, sort]);
   const pages = Math.max(1, Math.ceil(found.length / PAGE)), here = Math.min(page, pages - 1);
 
-  function download() {
-    const text = [columns.map((c) => csv(c.name)).join(","), ...found.map((r) => r.map((c, i) => csv(shown(c, columns[i]!.kind === "number" ? "text" : columns[i]!.kind))).join(","))].join("\r\n");
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv" }));
-    link.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
+  const download = () => saveCsv(name, columns.map((c) => c.name), found.map((r) => r.map((c, i) => shown(c, columns[i]!.kind === "number" ? "text" : columns[i]!.kind))));
   if (!rows.length) return <p className="panel px-6 py-10 text-center text-muted">{empty}</p>;
   return (
     <div>

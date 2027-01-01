@@ -4,27 +4,40 @@ import { Crowd } from "@/components/admin/crowd";
 import { Takings } from "@/components/admin/takings";
 import { ReportOverview } from "@/components/admin/report-overview";
 import { PageHead, Table } from "@/components/admin/table";
-import { Sheet } from "@/components/admin/sheet";
+import { Payments, type Show } from "@/components/admin/payments";
+import { ProductPick } from "@/components/admin/product-pick";
 import { adminPage } from "@/lib/page-guard";
 import { format } from "@/lib/pricing";
 import { listSettlements, paymentsReady, type Settlement } from "@/lib/razorpay";
-import { getSheet, getTakings } from "@/lib/reports";
-import { sheetNames } from "@/lib/sheet-names";
+import { getPayments, getTakings, PAYMENT_LIMIT } from "@/lib/reports";
 
-const TABS = [["overview", "Overview"], ["revenue", "Revenue"], ["visitors", "Visitors"], ["transactions", "Transactions"], ["unfinished", "Unfinished payments"], ["settlements", "Settlements"]] as const;
-type Search = Promise<{ days?: string | string[]; tab?: string | string[] }>;
+const TABS = [["overview", "Overview"], ["revenue", "Revenue"], ["visitors", "Visitors"], ["settlements", "Settlements"]] as const;
+type Search = Promise<{ days?: string | string[]; tab?: string | string[]; product?: string | string[]; show?: string | string[] }>;
 
 export default async function Page({ searchParams }: { searchParams: Search }) {
   await adminPage("sales");
-  const asked = (await searchParams).tab, tab = TABS.find(([id]) => id === asked)?.[0] ?? "overview", days = await rangeFrom(searchParams);
+  const { tab: asked, product, show } = await searchParams, tab = TABS.find(([id]) => id === asked)?.[0] ?? "overview", days = await rangeFrom(searchParams);
   return (
     <>
-      <PageHead title="Reports" note={{ overview: "Days start at midnight, India time.", revenue: "What you earned, today and over time. Days start at midnight, India time.", visitors: "Which countries and cities people open your site from.", transactions: "Every payment checked with Razorpay. Make refunds in Razorpay: access closes here by itself.", unfinished: "People who got as far as paying and stopped. A friendly message often helps.", settlements: "Money Razorpay has sent to your bank, straight from Razorpay." }[tab]}>{(tab === "overview" || tab === "visitors") && <Range path="/admin/reports" days={days} extra={tab === "visitors" ? "&tab=visitors" : ""} />}</PageHead>
+      <PageHead title="Reports" note={{ overview: "Days start at midnight, India time.", revenue: "What you earned, who paid and who stopped half-way. Days start at midnight, India time.", visitors: "Which countries and cities people open your site from.", settlements: "Money Razorpay has sent to your bank, straight from Razorpay." }[tab]}>{(tab === "overview" || tab === "visitors") && <Range path="/admin/reports" days={days} extra={tab === "visitors" ? "&tab=visitors" : ""} />}</PageHead>
       <nav aria-label="Reports" className="mb-6 flex flex-wrap pl-px pt-px">{TABS.map(([id, name]) => <Link key={id} href={`/admin/reports?tab=${id}`} aria-current={id === tab ? "page" : undefined} className="chip inline-flex items-center whitespace-nowrap px-4 aria-[current]:border-ink aria-[current]:bg-ink aria-[current]:text-canvas">{name}</Link>)}</nav>
-      {tab === "overview" ? <ReportOverview days={days} /> : tab === "revenue" ? <Takings {...await getTakings()} /> : tab === "visitors" ? <Crowd days={days} /> : tab === "settlements" ? <Settlements /> : <Sheet key={tab} name={tab} sheet={await getSheet(tab === "transactions" ? "orders" : "unfinished", sheetNames)} empty={tab === "transactions" ? "No payments yet." : "Nobody has stopped half-way."} />}
+      {tab === "overview" ? <ReportOverview days={days} /> : tab === "revenue" ? <Revenue product={typeof product === "string" && /^[0-9a-f-]{36}$/.test(product) ? product : ""} show={show === "paid" || show === "stopped" || show === "refunded" ? show : "all"} /> : tab === "visitors" ? <Crowd days={days} /> : <Settlements />}
     </>
   );
 }
+
+async function Revenue({ product, show }: { product: string; show: Show }) {
+  const [takings, every] = await Promise.all([getTakings(product), getPayments()]), items = new Map(every.toReversed().map((p) => [p.item, p.title]));
+  return (
+    <>
+      {items.size > 1 && <div className="mb-4 flex justify-end"><ProductPick items={[...items]} value={product} /></div>}
+      <Takings key={product} {...takings} />
+      <Payments key={`${product}${show}`} payments={product ? every.filter((p) => p.item === product) : every} now={await clock()} limit={PAYMENT_LIMIT} start={show} />
+    </>
+  );
+}
+/** Read once on the server, so the page in the browser agrees with it. */
+const clock = async () => Date.now();
 
 async function Settlements() {
   if (!paymentsReady()) return <p className="panel px-6 py-10 text-center text-muted">Razorpay isn&apos;t connected.</p>;

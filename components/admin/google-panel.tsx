@@ -6,7 +6,7 @@ import { Note } from "./note";
 import { useAct } from "./use-act";
 
 type Props = { app: boolean; login: boolean; account: boolean; mail: string; title: string; url: string; script: boolean; waiting: number; lastSent: string | null; problem: string; came: string };
-const CAME: Record<string, string> = { connected: "Connected. Your new Sheet is filling up now.", mail: "Gmail is connected. Password resets and receipts go out by themselves.", declined: "You didn't press Allow, so nothing was connected.", keys: "Add the Google app under Connections first.", failed: "Something went wrong. Try again." };
+const CAME: Record<string, string> = { connected: "Connected. The Sheet is filling up now.", mail: "Gmail is connected. Password resets and receipts go out by themselves.", declined: "You didn't press Allow, so nothing was connected.", keys: "Add the Google app under Connections first.", failed: "Something went wrong. Try again." };
 
 /** Google sign-in for students, the Gmail that sends for the site, and the Google Sheet that new users and orders are copied to. */
 export function GooglePanel({ app, login, account, mail, title, url, script, waiting, lastSent, problem, came }: Props) {
@@ -31,7 +31,12 @@ export function GooglePanel({ app, login, account, mail, title, url, script, wai
         {!script && account && !title && <div className="mt-4"><button type="button" className="btn btn-main" disabled={busy} onClick={() => void make()}>Make the Sheet</button></div>}
         <div className="mt-4 flex flex-wrap items-center gap-3">{ready && <><button type="button" className="btn btn-small" disabled={busy} onClick={() => void send(false)}>Send what&apos;s waiting</button><button type="button" className="btn btn-small" disabled={busy} onClick={() => void send(true)}>Send everything again</button></>}
           {account && !script && <button type="button" className="btn btn-small" disabled={busy} onClick={() => confirm("Disconnect Google Sheets? New rows stop being added. The Sheet stays as it is.") && void act("/api/admin/google", {}, "DELETE")}>Disconnect</button>}<Note note={note} /></div>
-        <p className="mt-4 text-sm text-low">It is a copy. Editing a row there doesn&apos;t change the site. We only write in our own tabs, so other tabs in the Sheet are safe.</p>
+        {!script && <form onSubmit={(e) => { e.preventDefault(); location.assign(`/api/admin/google?sheet=${encodeURIComponent(String(new FormData(e.currentTarget).get("sheet")))}`); }} className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
+          <label className="min-w-0 flex-1 basis-72 text-sm text-muted">{title ? "Use another Sheet" : "Or use a Sheet you already have"}<input name="sheet" type="url" required pattern="https://docs\\.google\\.com/spreadsheets/.+" placeholder="https://docs.google.com/spreadsheets/d/…" className="field mt-1.5" /></label>
+          <button className="btn" disabled={!app}>Use this Sheet</button>
+          <p className="basis-full text-sm text-low">Google shows the Sheet. Choose it and press Allow. We can only open that one file. Keep it on Restricted: it holds customers&apos; details.</p>
+        </form>}
+        <p className="mt-4 text-sm text-low">Daily_Summary has one row for each day. Site_Log has everything that happens, newest first: visits, payments, emails, codes, auto DMs and your own changes. It never holds the codes themselves. It is a copy. Editing a row there doesn&apos;t change the site. We only write in our own tabs, so other tabs in the Sheet are safe.</p>
       </div>
     </section>
   );

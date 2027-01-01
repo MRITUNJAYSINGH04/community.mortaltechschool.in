@@ -1,13 +1,16 @@
 import { after } from "next/server";
 import { same } from "@/lib/session";
+import { sheetReady, syncSheet } from "@/lib/sheet";
 import { clockKey, daily, runDue } from "@/lib/worker";
 
 export const maxDuration = 300;
 
-/** Our database calls this when a post or a message is due. It answers at once and works afterwards. It isn't a browser, so there is no origin to check, only the key. */
+/** Our database calls this when a post or a message is due, or the Sheet is behind. It answers at once and works afterwards. It isn't a browser, so there is no origin to check, only the key. */
 export async function POST(request: Request) {
   if (!same(request.headers.get("authorization") ?? "", `Bearer ${clockKey()}`)) return new Response("Not allowed", { status: 401 });
   const night = new URL(request.url).searchParams.has("daily");
-  after(async () => { if (night) await daily(); await runDue(); });
+  const tell = async () => { if (await sheetReady()) await syncSheet(); };
+  // The Sheet goes first, and again at the end for what was sent in between.
+  after(async () => { await tell(); if (night) await daily(); await runDue(); await tell(); });
   return new Response("OK");
 }

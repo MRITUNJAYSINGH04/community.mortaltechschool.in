@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import type { Activity } from "@/lib/events";
+import { EVENT_WORDS } from "@/lib/event-words";
 import { contact } from "@/lib/phone";
 
 type Row = Omit<Activity, "at"> & { at: string };
-const SAYS: Record<Activity["type"], (row: Row) => string> = {
+const SAYS: Partial<Record<Activity["type"], (row: Row) => string>> = {
   SIGNUP: (r) => `joined with ${r.meta?.provider ?? "email"}`,
   LOGIN: (r) => `signed in with ${r.meta?.provider ?? "email"}`,
   COURSE_VIEW: (r) => `looked at ${r.target_title}`,
@@ -16,6 +17,8 @@ const SAYS: Record<Activity["type"], (row: Row) => string> = {
   CERTIFICATE_ISSUED: (r) => `earned the certificate for ${r.target_title}`,
   FREE_ENROLL: (r) => `enrolled free in ${r.target_title}`,
 };
+/** Things that aren't about someone with an account start with what happened. */
+const says = (row: Row) => SAYS[row.type]?.(row) ?? `${EVENT_WORDS[row.type] ?? row.type}${row.target_title && `: ${row.target_title}`}`;
 const time = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 /** Asks for new activity every 15 seconds while this page is in front of you. */
@@ -39,7 +42,7 @@ export function ActivityFeed({ initial }: { initial: Row[] }) {
           {rows.map((row) => (
             <li key={row.id} className="fade flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-line px-5 py-2.5 text-[0.93rem]">
               <time dateTime={row.at} className="w-28 shrink-0 font-mono text-[0.78rem] text-low">{time(row.at)}</time>
-              <span className="min-w-0 flex-1 basis-60 break-words"><span className={row.email ? "font-medium" : "text-muted"}>{row.email ? contact(row.email) : "A visitor"}</span> <span className={row.type === "PURCHASE_SUCCESS" ? "text-ok" : "text-muted"}>{SAYS[row.type]?.(row) ?? row.type}</span></span>
+              <span className="min-w-0 flex-1 basis-60 break-words"><span className={row.email ? "font-medium" : "text-muted"}>{row.email ? contact(row.email) : SAYS[row.type] ? "A visitor" : ""}</span> <span className={row.type === "PURCHASE_SUCCESS" ? "text-ok" : "text-muted"}>{says(row)}</span></span>
             </li>
           ))}
         </ol>
