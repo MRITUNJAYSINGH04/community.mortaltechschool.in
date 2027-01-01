@@ -54,7 +54,7 @@ export const DEFAULTS: SiteContent = {
     ],
   },
   certificate: { title: "A certificate anyone can check", text: "" },
-  instructor: { title: "Who teaches here", text: "Watch the free videos first and see if the teaching suits you.", name: INSTRUCTOR.name, role: INSTRUCTOR.role, bio: INSTRUCTOR.bio, photo: "" },
+  instructor: { title: "Who teaches here", text: "", name: INSTRUCTOR.name, role: INSTRUCTOR.role, bio: INSTRUCTOR.bio, photo: "" },
   testimonials: { title: "What students say", items: [] },
   community: { title: "Join our free community", text: "For students, developers, creators and founders, on WhatsApp and Telegram. Be the first to hear about workshops, courses and new lessons.", label: "Join the community" },
   faq: {
@@ -65,6 +65,13 @@ export const DEFAULTS: SiteContent = {
       { title: "Is this legal?", text: "Yes, on systems you own or have written permission to test. Every lab runs on your own machine. Testing anything else without permission is a crime in most countries, and we don't help with it." },
       { title: "What is the certificate worth?", text: "It shows you finished the share of the course that its page asks for, usually 75%, and anyone can check it on our site. It's not an industry certification such as CEH, Security+ or OSCP, and we don't claim it is." },
       { title: "Will this get me a job?", text: "We can't promise that, and you should be wary of anyone who does. You'll finish with skills you can show: a lab you built, reports you wrote and findings you can explain." },
+      { title: "When do I get my certificate?", text: "When you finish 75% of the course, not before. Enter your name once, and it's ready to download and share." },
+      { title: "How can an employer check my certificate?", text: "They scan the code on it, or type its number at the bottom of any page here. They'll see your name and the course you completed." },
+      { title: "Is the masterclass really free?", text: "Yes. Every lesson, note and link in it is free, and so is the certificate." },
+      { title: "How long does it take?", text: "The masterclass has about 18 hours of video, and practice takes longer. There's no deadline, so go at your own speed." },
+      { title: "Do I have to buy any tools?", text: "No. Every tool you need has a free version, and the lessons link to the official pages." },
+      { title: "Will my progress be saved?", text: "Yes. Sign in with the same account on any device and carry on where you stopped." },
+      { title: "I'm stuck. Who can I ask?", text: "Ask in our free community, or write to us by email." },
       { title: "Can I get a refund?", text: "Sales are final once you have access, because everything opens at once. If you were charged twice, or paid and didn't get access, email us and we'll put it right." },
     ],
   },
@@ -73,7 +80,7 @@ export const DEFAULTS: SiteContent = {
     title: "Join our community", text: "Visual Virtuoso is our free community for students, developers, creators and founders, on WhatsApp and Telegram.",
     points: ["News about workshops, new courses and new lessons", "A WhatsApp channel for students, and another for people at work", "Mritunjay's Telegram channel, for updates and resources"],
   },
-  links: { email: EMAIL, youtube: CHANNELS.youtube.href, instagram: CHANNELS.instagram.href, founder: CHANNELS.founder.href, telegram: CHANNELS.telegram.href, students: CHANNELS.students.href, professionals: CHANNELS.professionals.href },
+  links: { email: EMAIL, youtube: "", instagram: CHANNELS.instagram.href, founder: CHANNELS.founder.href, telegram: CHANNELS.telegram.href, students: CHANNELS.students.href, professionals: CHANNELS.professionals.href },
   footer: {
     text: "Cybersecurity and AI courses by Mritunjay Singh. Practise only on systems you own or have written permission to test.", small: "Mortal Tech School.",
     columns: [
