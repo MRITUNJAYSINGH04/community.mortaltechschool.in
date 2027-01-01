@@ -53,7 +53,9 @@ export type Product = {
   includes: { slug: string; title: string }[];
   lessons: number;
   lessonsReady: number;
+  /** Everything attached, and how many of those are links to other sites. */
   files: number;
+  links: number;
   /** Modules with written lessons. Each one is also a PDF study guide. */
   guides: number;
   /** Planned, not made yet: show the plan and a waitlist, and never a price. */

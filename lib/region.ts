@@ -46,7 +46,7 @@ export async function getRates(): Promise<Rates> {
 /** The original catalogue, shown only while the database can't be reached. Nothing in it is marked ready, so nothing is on sale. */
 const SAMPLE: Product[] = PRODUCTS.filter((p) => p.slug === "ethical-hacking-masterclass").map((p) => ({
   ...p,
-  id: p.slug, format: p.kind === "toolkit" ? "vault" : null, waitlist: p.waitlist ?? false, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, guides: 0, ready: false, passPercent: PASS_PERCENT, featured: false, presell: false, hidden: false, page: {}, oldSlugs: [],
+  id: p.slug, format: p.kind === "toolkit" ? "vault" : null, waitlist: p.waitlist ?? false, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, links: 0, guides: 0, ready: false, passPercent: PASS_PERCENT, featured: false, presell: false, hidden: false, page: {}, oldSlugs: [],
   modules: p.modules.map((m, i) => ({ title: m.title, handsOn: m.handsOn ?? p.handsOn?.includes(i) ?? false, lessons: m.lessons.map((l) => ({ id: "", title: typeof l === "string" ? l : l.title, kind: typeof l === "string" ? "video" : l.kind, part: "", seconds: null, ready: false, preview: false })) })),
   lessons: p.modules.reduce((n, m) => n + m.lessons.length, 0),
 }));
