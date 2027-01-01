@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { EnrolButton } from "@/components/checkout";
 import { Faq } from "@/components/faq";
 import { Markdown } from "@/components/markdown";
-import { PaymentMethods, Price, PricingProvider } from "@/components/pricing-context";
+import { UnderButton, Price, PricingProvider } from "@/components/pricing-context";
 import { Reviews } from "@/components/reviews";
 import { titled, ToolList } from "@/components/tool-list";
 import { Traffic } from "@/components/traffic";
@@ -44,7 +44,7 @@ export default async function Page({ params }: Props) {
   const more = shows(p, "more") ? all.filter((m) => p.page.more?.includes(m.id) && m.id !== p.id) : [];
   return (
     <PricingProvider region={region} rates={rates} zones={zones} onSale={canSell(p) ? [p.slug] : []} me={hasAccount(viewer) ? contact(viewer.email) : null} buyer={{ name: user?.name ?? "", phone: user?.phone ?? "" }} offers={offers}>
-      <div style={coloured(p)}>
+      <div className="site" style={coloured(p)}>
       <Traffic /><TrackView slug={p.slug} />
       <header className="border-b border-line"><div className="wrap flex h-[4.25rem] items-center justify-between gap-4"><Link href="/" className="rounded-lg"><Logo short /></Link><Link href={viewer ? "/dashboard" : "/login"} className="btn btn-small">{viewer ? "My learning" : "Sign in"}</Link></div></header>
       {/* eslint-disable-next-line @next/next/no-img-element -- the address can be on any host */}
@@ -61,7 +61,7 @@ export default async function Page({ params }: Props) {
           <div className="panel p-6">
             {owned ? <p className="font-semibold">You have this.</p> : <Price product={p} className="text-3xl font-semibold" />}
             <div className="mt-4">{owned ? <Link className="btn btn-main w-full" href={p.kind === "bundle" ? "/dashboard" : `/learn/${p.slug}`}>Open it</Link> : <EnrolButton product={p} bump={bump} label={p.page.button || undefined} className="mb-3 w-full" />}</div>
-            {!owned && !isFree(p) && <PaymentMethods />}
+            {!owned && !isFree(p) && <UnderButton product={p} />}
             {shows(p, "highlights") && <ul className="mt-5 grid gap-2.5 border-t border-line pt-5 text-[0.92rem]">{included(p).map((item) => <CheckItem key={item}>{item}</CheckItem>)}</ul>}
           </div>
           <p className="mt-4 text-sm text-low">Questions? <a className="link" href={`mailto:${links.email}`}>{links.email}</a>. <Link className="link" href="/policies">Refunds, privacy and terms</Link></p>

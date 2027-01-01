@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isFree, isPreorder, type Product } from "@/lib/catalog";
 import { format, lessPercent, plus } from "@/lib/pricing";
@@ -10,7 +10,7 @@ import { send } from "@/lib/send";
 import { Dialog } from "./dialog";
 import { LeadForm } from "./lead-form";
 import { LoginForm, type Ways } from "./login-form";
-import { usePricing } from "./pricing-context";
+import { usePricing, type Coupon } from "./pricing-context";
 
 const SUPPORT = "mortaltechschool@gmail.com";
 
@@ -20,6 +20,7 @@ type View =
   | { step: "account" }
   | { step: "form"; message?: string; offer?: Offer }
   | { step: "busy"; message: string }
+  | { step: "problem"; message: string }
   | { step: "switched"; order: Order; from: string }
   | { step: "paid"; paymentId: string; url: string; thanks?: { text?: string; link?: string } }
   | { step: "unconfirmed"; receipt: Receipt; message: string };
@@ -31,40 +32,36 @@ const pending = {
   clear: (slug: string) => { try { localStorage.removeItem(`mts_pending_${slug}`); } catch { /* storage is blocked */ } },
 };
 
-/** `bump` is the add-on offered at checkout. Nobody pays before they have an account to keep it in. */
+/**
+ * One press opens Razorpay. Someone who isn't signed in does that first, in a window on this page, and Razorpay follows by itself.
+ * A form comes in between only where there is something to fill in: questions the admin added, an add-on, a price the buyer picks, or a pre-order.
+ * `bump` is that add-on.
+ */
 export function EnrolButton({ product, className = "", label, bump = null }: { product: Product; className?: string; label?: string; bump?: Product | null }) {
-  const { currency, price, region, onSale, me, buyer, offers } = usePricing();
+  const { currency, price, onSale, me, buyer, offers, coupons, tryCode } = usePricing();
   const [ways, setWays] = useState<Ways | null>(null);
   const [added, setAdded] = useState(false);
   const [chosen, setChosen] = useState("");
   const [answers, setAnswers] = useState<string[]>([]);
   const page = product.page, questions = page.questions ?? [], special = Boolean(offers[product.id]);
-  const [coupon, setCoupon] = useState<{ code: string; percent: number } | null>(null);
+  const coupon = special ? null : (coupons[product.id] ?? null);
   const preorder = isPreorder(product);
   /** What the account already says, so we don't ask it again. */
   const known = (q: { label: string; kind: string }) => (q.kind === "phone" ? buyer.phone && `+${buyer.phone.replace(/^\+/, "")}` : /^((what['’]?s|what is) )?(your )?(full )?name\??$/i.test(q.label.trim()) ? buyer.name : "");
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<View>({ step: "form" });
-  const [claiming, setClaiming] = useState(false);
-  const [problem, setProblem] = useState("");
+  const [opening, setOpening] = useState(false);
   const router = useRouter();
   const path = usePathname();
   const selling = onSale.includes(product.slug);
   const free = isFree(product);
-  const least = (code: string) => (coupon && !special ? lessPercent(price(product, code), coupon.percent, code) : price(product, code));
+  const least = (code: string, using = coupon) => price(product, code, false, using);
   const extra = (code: string) => (bump && page.bump ? lessPercent(price(bump, code), page.bump.percent, code) : 0);
   /** `own` is what the buyer typed, where they decide the price. It only counts in the currency they typed it in. */
   const own = page.anyPrice ? Math.max(Number(chosen) || 0, least(currency)) : 0;
-  const cost = (code: string) => plus(own && code === currency ? own : least(code), added ? extra(code) : 0);
+  const cost = (code: string, using = coupon) => plus(own && code === currency ? own : least(code, using), added ? extra(code) : 0);
+  const asks = Boolean(page.anyPrice || (bump && page.bump) || preorder || questions.some((q) => !known(q)));
   const offer: Offer = (view.step === "form" && view.offer) || { currency, price: cost(currency) };
-
-  /** A shared link such as ?code=LAUNCH20 puts the code in by itself. */
-  async function openLink() {
-    const code = new URLSearchParams(location.search).get("code");
-    if (!code || coupon || special || free) return;
-    const reply = await send<{ code: string; percent: number }>("/api/coupons", { code: code.slice(0, 40), product: product.slug });
-    if (reply.ok) setCoupon(reply.data);
-  }
 
   /** Everything goes into an account, so that comes first. Signing in happens right here, and then this carries on. */
   async function askAccount() {
@@ -74,40 +71,40 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
   }
   function signedIn() {
     router.refresh(); // the page now knows who they are, and what they already have
+    dialog.current?.close();
     if (free) void claim(); else open();
   }
-  const start = () => { if (selling && !me) void askAccount(); else if (selling && free) void claim(); else open(); };
-  const code = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("code")?.match(/^[\w-]{1,40}$/)?.[0];
+  const start = (using?: Coupon | null) => { if (selling && !me) void askAccount(); else if (selling && free) void claim(); else open(using); };
+  const shared = typeof location === "undefined" ? undefined : new URLSearchParams(location.search).get("code")?.match(/^[\w-]{1,40}$/)?.[0], code = coupon?.code ?? shared;
 
   /** Coming back from Google: carry on with what they pressed. The page can hold two of these buttons, and the first one takes it. */
-  const comeBack = useEffectEvent(() => {
+  const comeBack = useEffectEvent(async () => {
     const asked = new URLSearchParams(location.search);
     if (!me || !asked.has("enrol")) return;
     asked.delete("enrol");
     history.replaceState(null, "", location.pathname + (asked.size ? `?${asked}` : ""));
-    start();
+    const found = shared && !special && !free ? await tryCode(product, shared) : null;
+    start(typeof found === "string" ? null : found);
   });
-  useEffect(() => { const soon = setTimeout(comeBack); return () => clearTimeout(soon); }, []); // once the window itself is on the page
+  useEffect(() => { const soon = setTimeout(() => void comeBack()); return () => clearTimeout(soon); }, []); // once the window itself is on the page
 
-  function open() {
-    void openLink();
+  const show = (next: View) => { setView(next); if (!dialog.current?.open) dialog.current?.showModal(); };
+
+  function open(using = coupon) {
     const receipt = pending.read(product.slug);
-    if (receipt) void confirmPayment(receipt);
-    else setView({ step: "form" });
-    if (!dialog.current?.open) dialog.current?.showModal();
+    if (receipt) { show({ step: "busy", message: "Confirming your payment" }); void confirmPayment(receipt); }
+    else if (!selling || asks) show({ step: "form" });
+    else void pay({ currency, price: cost(currency, using) }, using);
   }
 
   /** Free things open in one click. */
   async function claim() {
-    setClaiming(true);
-    setProblem("");
-    if (dialog.current?.open) setView({ step: "busy", message: "Opening it" });
+    setOpening(true);
     const reply = await send<{ url: string }>("/api/enrol", { product: product.slug });
     if (reply.ok) return router.push(reply.data.url);
-    setClaiming(false);
+    setOpening(false);
     if (reply.status === 401) return askAccount();
-    dialog.current?.close();
-    setProblem(reply.message);
+    show({ step: "problem", message: reply.message });
   }
 
   async function confirmPayment(receipt: Receipt) {
@@ -121,14 +118,21 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
     setView({ step: "unconfirmed", receipt, message: reply.message });
   }
 
-  async function pay(event: FormEvent) {
-    event.preventDefault();
-    setView({ step: "busy", message: "Opening secure payment" });
-    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/razorpay/create-order", { product: product.slug, currency: offer.currency, price: offer.price, coupon: special ? undefined : coupon?.code, ...(own > 0 && offer.currency === currency && { chosen: own }), ...(added && { bump: true }), ...(questions.length > 0 && { answers: questions.map((q, i) => known(q) || (answers[i] ?? "")) }), source: trafficSource() }), loadRazorpay()]);
-    if (!reply.ok && reply.status === 401) return askAccount();
-    if (!reply.ok) return setView({ step: "form", message: reply.message, offer: reply.data.offer as Offer | undefined });
-    if (!loaded) return setView({ step: "form", message: "The payment window was blocked. Check your connection or ad blocker, then try again. You have not been charged." });
-    if (reply.data.switched) return setView({ step: "switched", order: reply.data, from: offer.currency });
+  async function pay(now: Offer, using = coupon): Promise<void> {
+    setOpening(true);
+    if (dialog.current?.open) setView({ step: "busy", message: "Opening Razorpay" });
+    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/razorpay/create-order", { product: product.slug, currency: now.currency, price: now.price, coupon: using?.code, ...(own > 0 && now.currency === currency && { chosen: own }), ...(added && { bump: true }), ...(questions.length > 0 && { answers: questions.map((q, i) => known(q) || (answers[i] ?? "")) }), source: trafficSource() }), loadRazorpay()]);
+    if (!reply.ok) {
+      if (reply.status === 401) { setOpening(false); return askAccount(); }
+      const fresh = reply.data.offer as Offer | undefined;
+      // Signing in can bring up someone's own lower price. Nobody needs to be asked about paying less.
+      if (fresh && fresh.currency === now.currency && fresh.price < now.price) return pay(fresh, using);
+      setOpening(false);
+      return show(fresh || asks ? { step: "form", message: reply.message, offer: fresh } : { step: "problem", message: reply.message });
+    }
+    setOpening(false);
+    if (!loaded) return show({ step: "problem", message: "The payment window was blocked. Check your connection or ad blocker, then try again. You have not been charged." });
+    if (reply.data.switched) return show({ step: "switched", order: reply.data, from: now.currency });
     openRazorpay(reply.data);
   }
 
@@ -145,9 +149,8 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
       modal: {
         ondismiss: () => {
           // A bank can refuse one currency and accept another. Offer dollars, but never switch without asking.
-          const retry = failure && !["USD", "INR"].includes(order.currency) ? { currency: "USD", price: cost("USD") } : undefined;
-          setView({ step: "form", message: failure ? `The payment didn't go through: ${failure}` : "Payment cancelled. You have not been charged.", offer: retry });
-          dialog.current?.showModal();
+          // Someone who just closes the window is simply back on the page.
+          if (failure && !["USD", "INR"].includes(order.currency)) show({ step: "form", message: `The payment didn't go through: ${failure}`, offer: { currency: "USD", price: cost("USD") } });
         },
       },
     });
@@ -158,10 +161,9 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
 
   return (
     <>
-      <button type="button" disabled={claiming} onClick={start} className={`btn btn-main ${className}`}>
-        {claiming ? "Opening…" : product.waitlist ? "Join the waitlist" : !selling ? "Notify me" : preorder ? "Pre-order" : label ? label : free ? (product.kind === "course" ? "Enrol for free" : "Get it free") : product.kind === "course" ? "Enrol now" : "Buy now"}<span className="sr-only">: {product.title}</span>
+      <button type="button" disabled={opening} onClick={() => start()} onPointerEnter={() => { if (selling && !free) void loadRazorpay(); }} className={`btn btn-main ${className}`}>
+        {opening ? "Opening…" : product.waitlist ? "Join the waitlist" : !selling ? "Notify me" : preorder ? "Pre-order" : label ? label : free ? (product.kind === "course" ? "Enrol for free" : "Get it free") : product.kind === "course" ? "Enrol now" : "Buy now"}<span className="sr-only">: {product.title}</span>
       </button>
-      {problem && <p role="alert" className="mb-3 text-sm text-warn">{problem}</p>}
       <Dialog ref={dialog} title={view.step === "account" ? "First, your account" : product.title}>
         {view.step === "account" ? (
           <>
@@ -174,19 +176,15 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
             <LeadForm interest={product.slug} button="Notify me" done={<p>Saved. We&apos;ll email you when enrolment opens.</p>} />
           </>
         ) : view.step === "form" ? (
-          <form onSubmit={pay}>
+          <form onSubmit={(e) => { e.preventDefault(); void pay(offer); }}>
             {view.message && <p role="alert" className="mb-5 border-l-2 border-warn pl-3 text-sm">{view.message}{view.offer && ` The price is now ${format(view.offer.price, view.offer.currency)}.`}</p>}
             <p className="font-mono text-3xl font-semibold tracking-[-0.03em]">{format(offer.price, offer.currency)}</p>
-            <p className="mt-1 text-sm text-muted">{coupon && !special && <span className="block text-ok">{coupon.code}: {coupon.percent}% off. <button type="button" className="link" onClick={() => setCoupon(null)}>Take it off</button></span>}{offer.currency === "INR" ? "One payment. Nothing is added at checkout." : "One payment, with no Indian GST added. Your bank may charge a conversion fee."}</p>
-            {preorder ? <p className="mt-4 border-l-2 border-warn pl-3 text-sm"><strong>This is a pre-order.</strong> It isn&apos;t ready yet. You pay now, and {product.kind === "course" ? "each lesson" : "every file"} opens in your account as soon as we add it.</p> : product.lessonsReady < product.lessons && product.kind === "course" && <p className="mt-4 border-l-2 border-warn pl-3 text-sm">{product.lessonsReady} of {product.lessons} lessons are available today. We&apos;re still adding the rest.</p>}
-            {me && <p className="mt-5 text-sm text-muted">It goes into your account, <strong className="break-all text-ink">{me}</strong>.</p>}
+            <p className="mt-1 text-sm text-muted">{coupon && <span className="block text-ok">{coupon.code}: {coupon.percent}% off</span>}</p>
+            {preorder && <p className="mt-4 border-l-2 border-warn pl-3 text-sm"><strong>This is a pre-order.</strong> It isn&apos;t ready yet. You pay now, and {product.kind === "course" ? "each lesson" : "every file"} opens in your account as soon as we add it.</p>}
             {page.anyPrice && !view.offer && <label className="mt-5 block"><span className="label">Pay what you want ({currency})</span><input type="number" inputMode="decimal" min={least(currency)} step="0.01" value={chosen} placeholder={String(least(currency))} onChange={(e) => setChosen(e.target.value)} className="field font-mono" /><span className="mt-1 block text-sm text-muted">At least {format(least(currency), currency)}.</span></label>}
             {questions.map((q, i) => !known(q) && <label key={i} className="mt-4 block"><span className="label">{q.label}{!q.required && " (optional)"}</span><input type={q.kind === "phone" ? "tel" : "text"} required={q.required} maxLength={500} autoComplete={q.kind === "phone" ? "tel" : undefined} value={answers[i] ?? ""} onChange={(e) => setAnswers(questions.map((_, n) => (n === i ? e.target.value : answers[n] ?? "")))} className="field" /></label>)}
             {bump && page.bump && <label className="mt-5 flex cursor-pointer gap-3 border border-dashed border-edge p-4"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={added} onChange={(e) => { setAdded(e.target.checked); setView({ step: "form" }); }} /><span><strong>Add {bump.title} for {format(extra(offer.currency), offer.currency)}</strong>{page.bump.percent > 0 && <s className="ml-2 text-sm text-low">{format(price(bump, offer.currency), offer.currency)}</s>}{page.bump.text && <span className="mt-0.5 block text-sm text-muted">{page.bump.text}</span>}</span></label>}
-            {!coupon && !special && <CouponField product={product.slug} onFound={setCoupon} />}
             <button className="btn btn-main mt-4 w-full">Pay {format(offer.price, offer.currency)}</button>
-            <p className="mt-3 text-sm text-muted">{offer.currency === "INR" && region.tier === "india" ? "UPI, cards, NetBanking or wallets" : "International cards"}, through Razorpay. {page.refund ? "See the refund policy below." : <>{preorder ? "You can ask for a refund until the first part opens" : "Sales are final once you have access"}: <a className="link" href="/policies#refunds">refund policy</a>.</>}</p>
-            {([["Refund policy for this", page.refund], ["Terms for this", page.terms]] as const).map(([name, text]) => text && <details key={name} className="mt-2 text-sm text-muted"><summary className="cursor-pointer">{name}</summary><p className="mt-2 whitespace-pre-line">{text}</p></details>)}
           </form>
         ) : view.step === "switched" ? (
           <div role="alert">
@@ -194,6 +192,8 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
             <p className="mt-3 font-mono text-3xl font-semibold tracking-[-0.03em]">{format(view.order.price, view.order.currency)}</p>
             <button type="button" className="btn btn-main mt-4 w-full" onClick={() => openRazorpay(view.order)}>Pay {format(view.order.price, view.order.currency)}</button>
           </div>
+        ) : view.step === "problem" ? (
+          <div role="alert"><p>{view.message}</p><button type="button" className="btn btn-main mt-5 w-full" onClick={() => { dialog.current?.close(); start(); }}>Try again</button></div>
         ) : view.step === "busy" ? (
           <p role="status" className="py-6 font-mono text-sm">{view.message} <span className="cursor" /></p>
         ) : view.step === "paid" ? (
@@ -213,25 +213,5 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
         )}
       </Dialog>
     </>
-  );
-}
-
-/** Stays one quiet link until someone says they have a code. It isn't its own form, because it sits inside the payment form. */
-function CouponField({ product, onFound }: { product: string; onFound: (coupon: { code: string; percent: number }) => void }) {
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
-  const [note, setNote] = useState("");
-  async function check() {
-    if (!code.trim()) return;
-    setNote("Checking…");
-    const reply = await send<{ code: string; percent: number }>("/api/coupons", { code, product });
-    if (reply.ok) onFound(reply.data); else setNote(reply.message);
-  }
-  if (!open) return <button type="button" className="link mt-3 text-sm text-muted" onClick={() => setOpen(true)}>Have a discount code?</button>;
-  return (
-    <div className="mt-4">
-      <div className="flex gap-2"><input aria-label="Discount code" className="field font-mono uppercase" maxLength={40} value={code} autoFocus onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void check(); } }} /><button type="button" className="btn" onClick={check}>Apply</button></div>
-      <p role="status" className="mt-1.5 text-sm text-muted">{note}</p>
-    </div>
   );
 }

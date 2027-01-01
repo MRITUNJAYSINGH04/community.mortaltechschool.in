@@ -1,5 +1,5 @@
 /** First words of addresses the site uses itself, so nobody's certificate can sit on top of a page. */
-const TAKEN = new Set("admin api auth certificate-of community course courses dashboard groups learn links login my-courses offer p pay policies toolkit verify www mail".split(" "));
+export const TAKEN = new Set("admin api auth certificate-of community course courses dashboard go groups learn links login my-courses offer opengraph-image p pay policies products robots sitemap toolkit verify welcome www mail".split(" "));
 
 export const slugOf = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-$/, "");
 

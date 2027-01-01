@@ -6,7 +6,7 @@ import { titled, ToolList } from "@/components/tool-list";
 import { toolNamed } from "@/lib/tools";
 import { CertificatePreview } from "@/components/certificate-preview";
 import { EnrolButton } from "@/components/checkout";
-import { PaymentMethods, Price } from "@/components/pricing-context";
+import { UnderButton, Price } from "@/components/pricing-context";
 import { SectionTabs } from "@/components/section-tabs";
 import { Syllabus } from "@/components/syllabus";
 import { TrackView } from "@/components/track-view";
@@ -104,7 +104,7 @@ export default async function Page(props: Props) {
             <div className="build p-6">
               {owned ? <p className="mb-4 font-semibold">You have this {p.kind}.</p> : p.waitlist ? <p className="mb-4"><strong className="block font-display text-xl font-semibold">Planned, not open yet</strong><span className="mt-1.5 block text-sm text-muted">There&apos;s no price or date so far. Join the waitlist and we&apos;ll write once, when it opens.</span></p> : <p className="mb-4"><Price product={p} className="text-[2.1rem] font-bold leading-none" /></p>}
               {action("mb-3 w-full")}
-              {!owned && (p.ready || isPreorder(p)) && !isFree(p) && <PaymentMethods />}
+              {!owned && (p.ready || isPreorder(p)) && !isFree(p) && <UnderButton product={p} />}
               {shows(p, "highlights") && <><h2 className="mt-5 border-t border-line pt-5 text-base">{p.waitlist ? "What’s planned" : "What’s included"}</h2>
               <ul className="mt-3 grid gap-2.5 text-[0.92rem]">{included(p).map((item) => <CheckItem key={item}>{item}</CheckItem>)}</ul></>}
               {isCourse && !p.waitlist && p.lessonsReady > 0 && p.lessonsReady < p.lessons && <p className="mt-4 border-l-2 border-warn pl-3 text-sm text-muted">{p.lessonsReady} of {p.lessons} lessons are available today. We&apos;re still adding the rest.</p>}
