@@ -11,7 +11,9 @@ const META = "v27.0", GRAPH = `https://graph.facebook.com/${META}`, LINKEDIN = "
 
 /** `again` means trying later may work. `account` means the account has to be connected again. */
 export class SocialError extends Error {
-  constructor(message: string, readonly again = false, readonly account = false) { super(message); }
+  readonly again: boolean;
+  readonly account: boolean;
+  constructor(message: string, again = false, account = false) { super(message); this.again = again; this.account = account; }
 }
 
 type Json = Record<string, unknown>;
