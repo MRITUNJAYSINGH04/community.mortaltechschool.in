@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { ToolList } from "@/components/tool-list";
+import { titled, ToolList } from "@/components/tool-list";
 import { toolNamed } from "@/lib/tools";
 import { CertificatePreview } from "@/components/certificate-preview";
 import { EnrolButton } from "@/components/checkout";
@@ -87,7 +87,7 @@ export default async function Page(props: Props) {
         {/* The band behind the heading runs the full width of the window. */}
         <div className="relative min-w-0 pb-11 pt-9 before:absolute before:inset-y-0 before:-left-[100vw] before:-right-[100vw] before:border-b before:border-line before:bg-surface">
           <div className="build relative">
-            <p className="mb-5 text-sm text-low"><Link href="/courses" className="hover:text-ink">Courses</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
+            <p className="mb-5 text-sm text-low"><Link href={isCourse ? "/courses" : "/products"} className="hover:text-ink">{isCourse ? "Courses" : "Products"}</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
             <h1 className="h1">{p.title}</h1>
             <p className="mb-7 mt-4 max-w-2xl text-lg text-muted">{p.summary}</p>
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor who={instructor} /><Readiness product={p} /><Joined p={p} /></div>
@@ -115,10 +115,10 @@ export default async function Page(props: Props) {
         <div className="min-w-0 pb-16 pt-2 max-lg:pt-6">
           {sections.length > 1 && <SectionTabs sections={sections} />}
           <Part id="overview" title={!shows(p, "benefits") ? "Overview" : isCourse ? "What you'll learn" : "What it's for"}>
-            {shows(p, "benefits") && p.outcomes.length > 0 && <ul className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul>}
+            {shows(p, "benefits") && p.outcomes.length > 0 && <ToolList tools={p.outcomes.map(titled)} />}
             {p.page.body && <div className="mt-9"><Markdown text={p.page.body} /></div>}
             {p.includes.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">What&apos;s in the bundle</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug}><Link className="block px-6 py-4 font-semibold hover:bg-raised" href={`/courses/${i.slug}`}>{i.title}</Link></li>)}</ul></>}
-            {shows(p, "tools") && p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => toolNamed(name) ?? { name })} /></>}
+            {shows(p, "tools") && p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => { const tool = toolNamed(name); return !tool ? { name } : owned ? tool : { name, about: tool.about }; })} />{!owned && !p.waitlist && <p className="mt-3 text-sm text-low">The official link and a guide for each tool open when you join.</p>}</>}
             <Skills p={p} />
             {p.needs.length > 0 && <><h2 className="mb-4 mt-12 text-[1.6rem]">What you need</h2><ul className="list-disc pl-5 text-muted marker:text-low">{p.needs.map((n) => <li key={n} className="py-1">{n}</li>)}</ul></>}
           </Part>

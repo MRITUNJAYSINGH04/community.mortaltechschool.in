@@ -13,6 +13,6 @@ export const POST = (request: Request) =>
     if (!(await allow(`password-ip:${clientIp(request)}`, 20, 15)) || !(await allow(`password:${email}`, 8, 15))) throw new Problem(429, "Too many attempts. Wait 15 minutes and try again.");
     const found = await checkPassword(email, password);
     if (!found) throw new Problem(401, "That email or phone number and password don't match. New here? Create an account.");
-    await signIn({ email, provider: isPhoneEmail(email) ? "Phone" : "Password", verified: found.verified });
-    return Response.json({ ok: true });
+    const user = await signIn({ email, provider: isPhoneEmail(email) ? "Phone" : "Password", verified: found.verified });
+    return Response.json({ ask: !user.profession });
   });

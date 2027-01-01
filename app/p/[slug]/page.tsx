@@ -6,6 +6,7 @@ import { Faq } from "@/components/faq";
 import { Markdown } from "@/components/markdown";
 import { PaymentMethods, Price, PricingProvider } from "@/components/pricing-context";
 import { Reviews } from "@/components/reviews";
+import { titled, ToolList } from "@/components/tool-list";
 import { Traffic } from "@/components/traffic";
 import { TrackView } from "@/components/track-view";
 import { CheckItem, Instructor, Logo } from "@/components/ui";
@@ -20,6 +21,7 @@ import { getReviews } from "@/lib/reviews";
 import { hasAccount } from "@/lib/session";
 import { SITE } from "@/lib/site-url";
 import { hasProduct } from "@/lib/store";
+import { getUser } from "@/lib/users";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -38,10 +40,10 @@ export default async function Page({ params }: Props) {
     const now = await movedTo(slug);
     return now ? redirect(`/p/${now}`) : notFound();
   }
-  const [owned, reviews, offers, bump, all] = await Promise.all([viewer ? hasProduct(viewer, p.id).then((had) => had?.theirs ?? false, () => false) : false, shows(p, "reviews") ? getReviews(p.id) : [], hasAccount(viewer) ? offersFor(viewer.email).catch(() => ({})) : {}, bumpOf(p), getCatalog()]);
+  const [owned, reviews, offers, bump, all] = await Promise.all([viewer ? hasProduct(viewer, p.id).then((had) => had?.theirs ?? false, () => false) : false, shows(p, "reviews") ? getReviews(p.id) : [], hasAccount(viewer) ? offersFor(viewer.email).catch(() => ({})) : {}, bumpOf(p), getCatalog()]), user = hasAccount(viewer) ? await getUser(viewer.email).catch(() => undefined) : undefined;
   const more = shows(p, "more") ? all.filter((m) => p.page.more?.includes(m.id) && m.id !== p.id) : [];
   return (
-    <PricingProvider region={region} rates={rates} zones={zones} onSale={canSell(p) ? [p.slug] : []} me={hasAccount(viewer) ? contact(viewer.email) : null} offers={offers}>
+    <PricingProvider region={region} rates={rates} zones={zones} onSale={canSell(p) ? [p.slug] : []} me={hasAccount(viewer) ? contact(viewer.email) : null} buyer={{ name: user?.name ?? "", phone: user?.phone ?? "" }} offers={offers}>
       <div style={coloured(p)}>
       <Traffic /><TrackView slug={p.slug} />
       <header className="border-b border-line"><div className="wrap flex h-[4.25rem] items-center justify-between gap-4"><Link href="/" className="rounded-lg"><Logo short /></Link><Link href={viewer ? "/dashboard" : "/login"} className="btn btn-small">{viewer ? "My learning" : "Sign in"}</Link></div></header>
@@ -66,7 +68,7 @@ export default async function Page({ params }: Props) {
         </aside>
         <div className="grid min-w-0 gap-12 empty:hidden">
           {p.page.body && <div><Markdown text={p.page.body} /></div>}
-          {shows(p, "benefits") && p.outcomes.length > 0 && <section><h2 className="mb-4 text-[1.5rem]">{p.kind === "course" ? "What you'll learn" : "What it's for"}</h2><ul className="grid gap-x-10 gap-y-3 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul></section>}
+          {shows(p, "benefits") && p.outcomes.length > 0 && <section><h2 className="mb-4 text-[1.5rem]">{p.kind === "course" ? "What you'll learn" : "What it's for"}</h2><ToolList tools={p.outcomes.map(titled)} /></section>}
           <section className="empty:hidden [&>h2:first-child]:mt-0"><Skills p={p} /></section>
           <section className="empty:hidden"><Gallery p={p} /></section>
           {p.includes.length > 0 && <section><h2 className="mb-4 text-[1.5rem]">What you get</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug} className="px-5 py-3.5 font-semibold">{i.title}</li>)}</ul></section>}

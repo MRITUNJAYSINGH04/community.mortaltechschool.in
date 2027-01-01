@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { appKeys, isApp } from "@/lib/apps";
 import { backTo, CONNECT_COOKIE, fromOf, homeOf, isConnect, originOf } from "@/lib/connect";
 import { allow } from "@/lib/db";
-import { finishGoogle, finishSheet, GoogleProblem } from "@/lib/google";
+import { finishGoogle, finishMail, finishSheet, GoogleProblem } from "@/lib/google";
 import { clientIp, Problem, sendToSheet } from "@/lib/http";
 import { unseal } from "@/lib/seal";
 import { OAUTH_COOKIE, oauthCookie, same } from "@/lib/session";
@@ -11,6 +11,7 @@ import { signIn } from "@/lib/users";
 import { finishOutlook, MailProblem } from "@/lib/mailbox";
 import { finishConnect, SocialError, subscribe } from "@/lib/social-api";
 import { saveAccount } from "@/lib/social";
+import { queueEverything } from "@/lib/sheet";
 import { log } from "@/lib/store";
 
 export const maxDuration = 60;
@@ -19,7 +20,7 @@ export const maxDuration = 60;
 export async function GET(request: Request, { params }: { params: Promise<{ app: string }> }) {
   const { app } = await params, asked = new URL(request.url).searchParams, jar = await cookies();
   if (app === "youtube") {
-    const reply = (await signInWithGoogle(request, asked, jar)) ?? (await connectSheet(request, asked, jar));
+    const reply = (await signInWithGoogle(request, asked, jar)) ?? (await connectGoogle(request, asked, jar));
     if (reply) return reply;
   }
   const home = homeOf(app, fromOf(jar.get(CONNECT_COOKIE)?.value));
@@ -69,9 +70,9 @@ async function signInWithGoogle(request: Request, asked: URLSearchParams, jar: J
     if (!(await allow(`oauth:${clientIp(request)}`, 30, 15))) return fail("busy");
     const profile = await finishGoogle(code, started.verifier, originOf(request));
     if (!profile) return fail("unverified");
-    await signIn(profile);
+    const user = await signIn(profile);
     sendToSheet();
-    return goOn(started.next ?? "");
+    return goOn(started.next ?? "", !user.profession);
   } catch (error) {
     if (error instanceof Problem) return fail("closed");
     console.error("Google sign-in failed:", (error as Error).message);
@@ -79,18 +80,24 @@ async function signInWithGoogle(request: Request, asked: URLSearchParams, jar: J
   }
 }
 
-/** The owner allowed Google Sheets. */
-async function connectSheet(request: Request, asked: URLSearchParams, jar: Jar): Promise<Response | null> {
-  if (!isConnect("sheets", jar.get(CONNECT_COOKIE)?.value, asked.get("state") ?? "")) return null;
+/** The owner allowed the Sheet, or sending from Gmail. */
+async function connectGoogle(request: Request, asked: URLSearchParams, jar: Jar): Promise<Response | null> {
+  const cookie = jar.get(CONNECT_COOKIE)?.value, state = asked.get("state") ?? "", mail = isConnect("gmail", cookie, state);
+  if (!mail && !isConnect("sheets", cookie, state)) return null;
   jar.delete(CONNECT_COOKIE);
   const code = asked.get("code");
   if (!code) return backPage("/admin/settings", { google: "declined" });
   try {
-    await finishSheet(code, originOf(request));
-    await log("Connected Google Sheets", "", undefined, "");
-    return backPage("/admin/settings", { google: "connected" });
+    if (mail) await log(`Site email now goes out from ${await finishMail(code, originOf(request))}`, "", undefined, "");
+    else {
+      await finishSheet(code, originOf(request));
+      await queueEverything();
+      sendToSheet();
+      await log("Connected Google Sheets", "", undefined, "");
+    }
+    return backPage("/admin/settings", { google: mail ? "mail" : "connected" });
   } catch (error) {
-    if (!(error instanceof GoogleProblem)) console.error("Connecting Google Sheets failed:", error);
+    if (!(error instanceof GoogleProblem)) console.error("Connecting Google failed:", error);
     return backPage("/admin/settings", { google: error instanceof GoogleProblem ? error.message : "failed" });
   }
 }

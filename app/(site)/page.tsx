@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CertificatePreview } from "@/components/certificate-preview";
@@ -7,12 +8,26 @@ import { duration } from "@/lib/time";
 import { isFree, isOpen, kindName, plural, videoSeconds, type Product } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
 import { getCatalog } from "@/lib/region";
+import { SITE } from "@/lib/site-url";
 import { socials, type Link as SiteLink, type SectionId, type SiteContent } from "@/lib/site-content";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Tells search engines that this site, and these social pages, are one school called Mortal Tech School. */
+function About({ content }: { content: SiteContent }) {
+  const { instructor, links, seo } = content, id = `${SITE}/#school`;
+  const graph = [
+    { "@type": "EducationalOrganization", "@id": id, name: "Mortal Tech School", alternateName: ["MortalTechSchool", "Mortal Tech"], url: SITE, logo: `${SITE}/icon.svg`, image: `${SITE}/opengraph-image`, description: seo.text, email: links.email, founder: { "@type": "Person", name: instructor.name, ...(links.founder && { sameAs: [links.founder] }) }, sameAs: socials(content).filter((c) => c.href !== links.founder && c.icon !== "telegram").map((c) => c.href) },
+    { "@type": "WebSite", "@id": `${SITE}/#website`, name: "Mortal Tech School", alternateName: "mortaltechschool.in", url: `${SITE}/`, publisher: { "@id": id } },
+  ];
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c") }} />;
+}
 
 export default async function Home() {
   const [products, content] = await Promise.all([getCatalog(), getContent()]);
   return (
     <main className="overflow-x-clip">
+      <About content={content} />
       <OldLinks />
       <Hero hero={content.hero} />
       {content.sections.filter((s) => s.on).map(({ id }) => <Section key={id} id={id} content={content} products={products} />)}
@@ -68,7 +83,7 @@ function Section({ id, content, products }: { id: SectionId; content: SiteConten
           <h2 className="h2">{content.open.title || title}</h2>
           <p className="mb-9 mt-3 max-w-2xl text-[1.05rem] text-muted">{content.open.text || (open && !picked.length ? "Every lesson is ready to watch today." : "")}</p>
           <div className={shown.length > 1 ? "grid gap-6 lg:grid-cols-2" : "max-w-2xl"}>{shown.map((p) => <Featured key={p.id} product={p} />)}</div>
-          {products.length > shown.length && <p className="mt-8"><Link href="/courses" className="btn">See all {products.length} courses and products</Link></p>}
+          {products.length > shown.length && <p className="mt-8 flex flex-wrap gap-3">{courses.length > 1 && <Link href="/courses" className="btn">See all {courses.length} courses</Link>}{products.length > courses.length && <Link href="/products" className="btn">See all products</Link>}</p>}
         </div></section>
       );
     }

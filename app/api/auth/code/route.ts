@@ -12,7 +12,7 @@ import { getUser } from "@/lib/users";
 /** Emails a sign-in code and a link that fills it in. It works for new and existing accounts alike, so it doesn't reveal who has one. */
 export const POST = (request: Request) =>
   answer(request, async () => {
-    const body = await read(request, z.object({ email }));
+    const body = await read(request, z.object({ email, reset: z.boolean().optional() }));
     if (!(await mailReady())) throw new Problem(503, `Sign-in email isn't working right now. Write to ${SUPPORT}.`);
     if (!(await allow(`code-ip:${clientIp(request)}`, 15, 60)) || !(await allow(`code:${body.email}`, 4, 15))) throw new Problem(429, "Too many codes requested. Wait 15 minutes and try again.");
     if (!(await allow(`code-day:${body.email}`, 10, 24 * 60))) throw new Problem(429, "You've had 10 codes today. Use Google, GitHub or your password, or try again tomorrow.");
@@ -24,7 +24,10 @@ export const POST = (request: Request) =>
     await saveCode(body.email, keyedHash(`${body.email}:${code}`));
     const site = process.env.VERCEL_ENV === "production" ? SITE : new URL(request.url).origin;
     // The code sits after a #, which browsers never send to a server, so it stays out of logs.
-    const link = `${site}/login#${Buffer.from(`${code}${body.email}`).toString("base64url")}`;
-    after(() => sendMail(body.email, `${code} is your sign-in code`, `Your Mortal Tech School sign-in code is ${code}\n\nOr open this link and press Sign in:\n${link}\n\nBoth work for 10 minutes. If you didn't ask for this, ignore the email and don't share the code.`));
+    const link = `${site}/login${body.reset ? "?reset=1" : ""}#${Buffer.from(`${code}${body.email}`).toString("base64url")}`;
+    const end = "Both work for 10 minutes. If you didn't ask for this, ignore the email and don't share the code.";
+    after(() => body.reset
+      ? sendMail(body.email, `${code} is your code to reset your password`, `Someone asked to reset the password for your Mortal Tech School account.\n\nYour code is ${code}\n\nOr open this link and choose a new password:\n${link}\n\n${end} Your old password keeps working until you choose a new one.`)
+      : sendMail(body.email, `${code} is your sign-in code`, `Your Mortal Tech School sign-in code is ${code}\n\nOr open this link and press Sign in:\n${link}\n\n${end}`));
     return Response.json({ ok: true });
   });

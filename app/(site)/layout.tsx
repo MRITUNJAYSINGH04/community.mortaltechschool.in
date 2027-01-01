@@ -10,6 +10,7 @@ import { Icon, Logo } from "@/components/ui";
 import { VerifyBox } from "@/components/verify-box";
 import { getViewer } from "@/lib/http";
 import { hasAccount } from "@/lib/session";
+import { getUser } from "@/lib/users";
 import { PreviewBar } from "@/components/preview-bar";
 import { getContent, isPreview } from "@/lib/content";
 import { socials, type Link as SiteLink } from "@/lib/site-content";
@@ -19,9 +20,9 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   const [region, rates, zones, products, content, preview] = await Promise.all([getRegion(), getRates(), getZones(), getCatalog(), getContent(), isPreview()]);
   const { bar, menu, motion, footer, links } = content;
   const viewer = await getViewer().catch(() => null);
-  const offers = hasAccount(viewer) ? await offersFor(viewer.email).catch(() => ({})) : {};
+  const [user, offers] = hasAccount(viewer) ? await Promise.all([getUser(viewer.email).catch(() => undefined), offersFor(viewer.email).catch(() => ({}))]) : [undefined, {}];
   return (
-    <PricingProvider region={region} rates={rates} zones={zones} onSale={products.filter(canSell).map((p) => p.slug)} me={hasAccount(viewer) ? contact(viewer.email) : null} offers={offers}>
+    <PricingProvider region={region} rates={rates} zones={zones} onSale={products.filter(canSell).map((p) => p.slug)} me={hasAccount(viewer) ? contact(viewer.email) : null} buyer={{ name: user?.name ?? "", phone: user?.phone ?? "" }} offers={offers}>
       <Traffic />
       <a href="#content" className="btn btn-main sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50">Skip to content</a>
       {preview && <PreviewBar />}

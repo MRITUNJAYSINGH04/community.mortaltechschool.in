@@ -17,7 +17,7 @@ export default async function Page() {
   ];
   return (
     <>
-      <PageHead title="Link page" note="One page with all your links, for your Instagram and LinkedIn bio." />
+      <PageHead title="Link in bio" note="Your own Linktree: one page with all your links, for your Instagram, YouTube and LinkedIn bio." />
       <LinkPageEditor initial={page} site={SITE} ready={ready} />
     </>
   );

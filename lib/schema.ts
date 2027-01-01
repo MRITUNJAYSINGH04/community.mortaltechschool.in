@@ -211,6 +211,8 @@ with once as (insert into admin_state (key) values ('presell_all') on conflict d
 alter table passwords add column if not exists verified boolean not null default true;
 alter table passwords add column if not exists created_at timestamptz not null default now();
 alter table users add column if not exists phone text;
+alter table users add column if not exists profession text;
+alter table users add column if not exists detail text;
 create unique index if not exists users_phone on users (phone);
 alter table orders add column if not exists account uuid;
 alter table orders add column if not exists coupon text;
