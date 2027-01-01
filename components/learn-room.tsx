@@ -8,6 +8,7 @@ import { toolsIn } from "@/lib/tools";
 import type { IssuedCertificate, LearnFile, LearnLesson, LearnPage } from "@/lib/store";
 import { clock } from "@/lib/time";
 import { Claim } from "./claim";
+import { LiveClasses } from "./live-classes";
 import { ToolList } from "./tool-list";
 import { Notes } from "./notes";
 import { Markdown } from "./markdown";
@@ -88,6 +89,7 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
           )}
         </div>
       </header>
+      {page.live && page.live.length > 0 && <LiveClasses classes={page.live} />}
       {page.readOnly && <p role="status" className="border-b border-warn/40 px-5 py-2.5 text-center text-sm">You can watch and read your lessons, but progress, notes and downloads can&apos;t be saved or opened for the moment. Try again in a few minutes.</p>}
 
       {!current ? (

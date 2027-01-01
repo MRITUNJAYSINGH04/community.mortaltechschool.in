@@ -10,11 +10,12 @@ import { PaymentMethods, Price } from "@/components/pricing-context";
 import { SectionTabs } from "@/components/section-tabs";
 import { Syllabus } from "@/components/syllabus";
 import { TrackView } from "@/components/track-view";
-import { Avatar, CheckItem, Cover, Instructor, Status } from "@/components/ui";
-import { isFree, isPreorder, kindName, levelName, plural, practiceHours, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
+import { Avatar, CheckItem, Instructor, Status } from "@/components/ui";
+import { access, coloured, Gallery, Hero, Joined, More, Skills } from "@/components/product-parts";
+import { isFree, isPreorder, kindName, levelName, plural, practiceHours, shows, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
-import { getCatalog, movedTo } from "@/lib/region";
+import { bumpOf, getCatalog, movedTo } from "@/lib/region";
 import { getReviews } from "@/lib/reviews";
 import { Reviews } from "@/components/reviews";
 import { Faq } from "@/components/faq";
@@ -47,15 +48,17 @@ export default async function Page(props: Props) {
     const now = await movedTo((await props.params).slug);
     return now ? redirect(`/courses/${now}`) : notFound();
   }
-  const reviews = await getReviews(p.id);
-  const owned = await isOwned(p.slug);
+  const [reviews, owned, bump, all] = await Promise.all([shows(p, "reviews") ? getReviews(p.id) : [], isOwned(p.slug), bumpOf(p), getCatalog()]);
+  const more = shows(p, "more") ? all.filter((m) => p.page.more?.includes(m.id) && m.id !== p.id) : [], faq = shows(p, "faq") ? p.page.faq ?? [] : [], certified = p.kind === "course" && !p.page.noCertificate;
   const isCourse = p.kind === "course";
   const video = videoSeconds(p), hours = practiceHours(p);
   const sections = [
     { id: "overview", name: "Overview" },
     ...(p.modules.length ? [{ id: "syllabus", name: isCourse ? "Syllabus" : "What's inside" }] : []),
-    ...(isCourse ? [{ id: "instructor", name: "Instructor" }, { id: "certificate", name: "Certificate" }] : []),
-    ...(p.page.faq?.length ? [{ id: "faq", name: "Questions" }] : []),
+    ...(shows(p, "gallery") && p.page.gallery?.length ? [{ id: "gallery", name: "Gallery" }] : []),
+    ...(isCourse && shows(p, "about") ? [{ id: "instructor", name: "Instructor" }] : []),
+    ...(certified ? [{ id: "certificate", name: "Certificate" }] : []),
+    ...(faq.length ? [{ id: "faq", name: "Questions" }] : []),
     ...(reviews.length ? [{ id: "reviews", name: "Reviews" }] : []),
   ];
   const stats: [string, string][] = isCourse
@@ -63,7 +66,7 @@ export default async function Page(props: Props) {
         [plural(p.modules.length, "module"), plural(p.lessons, "lesson")],
         [levelName(p.level), p.level === "Beginner" ? "No experience needed" : "Some experience helps"],
         video ? [duration(video), "of video"] : hours && !p.waitlist ? [`About ${hours} h`, "of practice"] : ["Your pace", "no deadlines"],
-        ["Certificate", "anyone can check"],
+        certified ? ["Certificate", "anyone can check"] : p.page.days ? [plural(p.page.days, "day"), "of access"] : ["Lifetime", "access"],
       ]
     : [
         p.includes.length ? [plural(p.includes.length, "product"), "in one bundle"] : [plural(p.modules.length, "part"), plural(p.lessons, "item")],
@@ -72,10 +75,10 @@ export default async function Page(props: Props) {
         isFree(p) ? ["Free", "nothing to pay"] : ["One payment", "no subscription"],
       ];
   const about = { "@context": "https://schema.org", "@type": "Course", name: p.title, description: p.summary, url: `${SITE}/courses/${p.slug}`, provider: { "@type": "Organization", name: "Mortal Tech School", sameAs: SITE }, instructor: { "@type": "Person", name: instructor.name } };
-  const action = (className: string) => owned ? <Link href={`/learn/${p.slug}`} className={`btn btn-main ${className}`}>{isCourse ? "Continue learning" : "Open"}</Link> : <EnrolButton product={p} label={p.page.button || undefined} className={className} />;
+  const action = (className: string) => owned ? <Link href={`/learn/${p.slug}`} className={`btn btn-main ${className}`}>{isCourse ? "Continue learning" : "Open"}</Link> : <EnrolButton product={p} bump={bump} label={p.page.button || undefined} className={className} />;
 
   return (
-    <main className="overflow-x-clip">
+    <main className="overflow-x-clip" style={coloured(p)}>
       <TrackView slug={p.slug} />
       {isCourse && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(about).replaceAll("<", "\\u003c") }} />}
       {/* eslint-disable-next-line @next/next/no-img-element -- the address can be on any host */}
@@ -87,23 +90,23 @@ export default async function Page(props: Props) {
             <p className="mb-5 text-sm text-low"><Link href="/courses" className="hover:text-ink">Courses</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
             <h1 className="h1">{p.title}</h1>
             <p className="mb-7 mt-4 max-w-2xl text-lg text-muted">{p.summary}</p>
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor who={instructor} /><Readiness product={p} /></div>
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor who={instructor} /><Readiness product={p} /><Joined p={p} /></div>
             {p.formerly && p.formerly !== p.title && <p className="mt-4 text-sm text-low">Previously sold as “{p.formerly}”.</p>}
-            <dl className="mt-7 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
+            {shows(p, "highlights") && <dl className="mt-7 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
               {stats.map(([figure, label]) => <div key={figure} className="flex flex-col-reverse justify-end bg-canvas px-4 py-4 sm:px-5"><dt className="text-sm text-low">{label}</dt><dd className="font-display text-[1.05rem] font-semibold">{figure}</dd></div>)}
-            </dl>
+            </dl>}
           </div>
         </div>
 
         <aside className="relative z-20 pt-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pb-16 lg:pt-9">
           <div className="overflow-hidden rounded-md border border-line bg-raised lg:sticky lg:top-[5.75rem]">
-            <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className="border-b border-line lg:[@media(max-height:760px)]:hidden" />
+            <Hero p={p} className={`border-b border-line ${p.page.video ? "" : "lg:[@media(max-height:760px)]:hidden"}`} />
             <div className="build p-6">
               {owned ? <p className="mb-4 font-semibold">You have this {p.kind}.</p> : p.waitlist ? <p className="mb-4"><strong className="block font-display text-xl font-semibold">Planned, not open yet</strong><span className="mt-1.5 block text-sm text-muted">There&apos;s no price or date so far. Join the waitlist and we&apos;ll write once, when it opens.</span></p> : <p className="mb-4"><Price product={p} className="text-[2.1rem] font-bold leading-none" /></p>}
               {action("mb-3 w-full")}
               {!owned && (p.ready || isPreorder(p)) && !isFree(p) && <PaymentMethods />}
-              <h2 className="mt-5 border-t border-line pt-5 text-base">{p.waitlist ? "What’s planned" : "What’s included"}</h2>
-              <ul className="mt-3 grid gap-2.5 text-[0.92rem]">{included(p).map((item) => <CheckItem key={item}>{item}</CheckItem>)}</ul>
+              {shows(p, "highlights") && <><h2 className="mt-5 border-t border-line pt-5 text-base">{p.waitlist ? "What’s planned" : "What’s included"}</h2>
+              <ul className="mt-3 grid gap-2.5 text-[0.92rem]">{included(p).map((item) => <CheckItem key={item}>{item}</CheckItem>)}</ul></>}
               {isCourse && !p.waitlist && p.lessonsReady > 0 && p.lessonsReady < p.lessons && <p className="mt-4 border-l-2 border-warn pl-3 text-sm text-muted">{p.lessonsReady} of {p.lessons} lessons are available today. We&apos;re still adding the rest.</p>}
             </div>
           </div>
@@ -111,29 +114,32 @@ export default async function Page(props: Props) {
 
         <div className="min-w-0 pb-16 pt-2 max-lg:pt-6">
           {sections.length > 1 && <SectionTabs sections={sections} />}
-          <Part id="overview" title={isCourse ? "What you'll learn" : "What it's for"}>
-            {p.outcomes.length > 0 && <ul className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul>}
+          <Part id="overview" title={!shows(p, "benefits") ? "Overview" : isCourse ? "What you'll learn" : "What it's for"}>
+            {shows(p, "benefits") && p.outcomes.length > 0 && <ul className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul>}
             {p.page.body && <div className="mt-9"><Markdown text={p.page.body} /></div>}
             {p.includes.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">What&apos;s in the bundle</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug}><Link className="block px-6 py-4 font-semibold hover:bg-raised" href={`/courses/${i.slug}`}>{i.title}</Link></li>)}</ul></>}
-            {p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => toolNamed(name) ?? { name })} /></>}
+            {shows(p, "tools") && p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => toolNamed(name) ?? { name })} /></>}
+            <Skills p={p} />
             {p.needs.length > 0 && <><h2 className="mb-4 mt-12 text-[1.6rem]">What you need</h2><ul className="list-disc pl-5 text-muted marker:text-low">{p.needs.map((n) => <li key={n} className="py-1">{n}</li>)}</ul></>}
           </Part>
           {p.modules.length > 0 && <Part id="syllabus" title={p.waitlist ? "Planned syllabus" : isCourse ? "Syllabus" : "What's inside"}><Syllabus product={p} /></Part>}
+          {shows(p, "gallery") && p.page.gallery && p.page.gallery.length > 0 && <Part id="gallery" title="See what's inside"><Gallery p={p} /></Part>}
           {isCourse && (
             <>
-              <Part id="instructor" title="Your instructor">
+              {shows(p, "about") && <Part id="instructor" title="Your instructor">
                 <div className="panel flex flex-col gap-5 p-6 sm:flex-row">
                   <Avatar who={instructor} large />
                   <div><h3 className="text-xl">{instructor.name}</h3><p className="text-sm text-low">{instructor.role}</p><p className="mt-3 text-muted">{instructor.bio}</p>{links.founder && <a className="link mt-3 inline-block text-sm" href={links.founder}>Instagram</a>}</div>
                 </div>
-              </Part>
-              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} percent={p.passPercent} words={certificate} heading="text-[1.6rem]" /></section>
+              </Part>}
+              {certified && <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} percent={p.passPercent} words={certificate} heading="text-[1.6rem]" /></section>}
             </>
           )}
-          {p.page.faq && p.page.faq.length > 0 && <Part id="faq" title="Questions and answers"><Faq items={p.page.faq} /></Part>}
+          {faq.length > 0 && <Part id="faq" title="Questions and answers"><Faq items={faq} /></Part>}
         </div>
       </div>
       {reviews.length > 0 && <div className="wrap pb-16"><Part id="reviews" title="What learners say"><Reviews reviews={reviews} /></Part></div>}
+      {more.length > 0 && <div className="wrap pb-16"><Part id="more" title="You may also like"><More items={more} /></Part></div>}
       <div className="sticky bottom-0 z-20 flex items-center justify-between gap-4 border-t border-edge bg-raised px-5 py-3 lg:hidden">
         {owned ? <span className="font-semibold max-sm:hidden">You have this {p.kind}.</span> : p.waitlist ? <span className="font-semibold">Planned</span> : <Price product={p} className="text-xl font-semibold" />}{action(owned ? "max-sm:w-full" : "")}
       </div>
@@ -158,6 +164,6 @@ function included(p: Product): string[] {
   const all = p.modules.flatMap((m) => m.lessons);
   const count = (kind: string, word: string) => { const n = all.filter((l) => l.kind === kind).length; return n ? [plural(n, word)] : []; };
   return p.kind === "course"
-    ? [...count("video", "video lesson"), ...count("article", "article"), ...count("lab", "lab"), ...count("resource", "resource"), ...(p.guides ? [plural(p.guides, "PDF study guide")] : []), ...files, "Notes and progress on any device", "Certificate with its own check page", "No expiry date"]
-    : [...(p.includes.length ? [`All ${p.includes.length} products listed below`] : [plural(p.lessons, "item")]), ...files, "Opens on any device", "No expiry date"];
+    ? [...count("video", "video lesson"), ...count("article", "article"), ...count("lab", "lab"), ...count("resource", "resource"), ...(p.guides ? [plural(p.guides, "PDF study guide")] : []), ...files, "Notes and progress on any device", ...(p.page.noCertificate ? [] : ["Certificate with its own check page"]), access(p)]
+    : [...(p.includes.length ? [`All ${p.includes.length} products listed below`] : [plural(p.lessons, "item")]), ...files, "Opens on any device", access(p)];
 }

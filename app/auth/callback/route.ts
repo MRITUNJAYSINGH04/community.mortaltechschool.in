@@ -2,9 +2,9 @@ import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { allow } from "@/lib/db";
 import { clientIp, Problem, sendToSheet } from "@/lib/http";
-import { ADMIN_HOME, HOME, safeNext } from "@/lib/next-page";
 import { unseal } from "@/lib/seal";
 import { OAUTH_COOKIE, oauthCookie } from "@/lib/session";
+import { goOn } from "@/lib/signed-in";
 import { finish, type ProviderId } from "@/lib/supabase";
 import { signIn } from "@/lib/users";
 
@@ -23,11 +23,7 @@ export async function GET(request: NextRequest) {
     if (!profile) return fail("unverified");
     const { admin } = await signIn(profile);
     sendToSheet();
-    const to = admin && next === HOME ? ADMIN_HOME : safeNext(next);
-    // A plain redirect would still count as coming from Google, and the browser would hold back the admin cookie. A page of our own doesn't.
-    return new Response(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in</title><body style="background:#050507;color:#f4f6f5;font:16px system-ui;padding:3rem"><a style="color:#00ff85" href="${to}">Continue</a>`, {
-      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
-    });
+    return goOn(admin, next);
   } catch (error) {
     if (error instanceof Problem) return fail("closed");
     console.error("Sign-in failed:", (error as Error).message);

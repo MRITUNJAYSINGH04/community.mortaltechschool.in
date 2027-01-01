@@ -24,7 +24,7 @@ const QUEUE = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks yt_rules yt_jobs slugs".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks yt_rules yt_jobs slugs pay_links offers".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -270,6 +270,17 @@ create index if not exists dm_clicks_job on dm_clicks (comment_id);
 create table if not exists yt_rules (id uuid primary key default gen_random_uuid(), name text not null, accounts jsonb not null default '[]', videos jsonb not null default '[]', words jsonb not null default '[]', replies jsonb not null default '[]', active boolean not null default false, runs int not null default 0, since timestamptz not null default now(), created_at timestamptz not null default now());
 create table if not exists yt_jobs (comment_id text primary key, rule_id uuid references yt_rules on delete set null, account_id uuid not null references social_accounts on delete cascade, video_id text not null, person text not null default '', person_id text not null default '', body text not null default '', reply text not null default '', status text not null default 'waiting' check (status in ('waiting','sent','failed')), problem text not null default '', tries int not null default 0, next_at timestamptz not null default now(), created_at timestamptz not null default now(), sent_at timestamptz);
 create index if not exists yt_jobs_due on yt_jobs (next_at) where status = 'waiting';
+alter table products add column if not exists extra jsonb not null default '{}';
+alter table products add column if not exists zone_prices jsonb not null default '{}';
+alter table enrolments add column if not exists expires_at timestamptz;
+create table if not exists pay_links (id uuid primary key default gen_random_uuid(), slug text not null unique, title text not null, about text not null default '', amount numeric(12,2) check (amount >= 1), currency text not null default 'INR', payer jsonb not null default '{}', ask_phone boolean not null default false, max_uses int, expires_at timestamptz, thanks jsonb not null default '{}', active boolean not null default true, created_at timestamptz not null default now());
+alter table orders alter column product_id drop not null;
+alter table orders add column if not exists link_id uuid references pay_links on delete set null;
+alter table orders add column if not exists bump_id uuid references products on delete set null;
+alter table orders add column if not exists name text not null default '';
+alter table orders add column if not exists phone text not null default '';
+alter table orders add column if not exists answers jsonb not null default '[]';
+create table if not exists offers (id uuid primary key default gen_random_uuid(), email text not null, product_id uuid not null references products on delete cascade, percent int check (percent between 1 and 99), amount numeric(12,2) check (amount >= 1), currency text not null default 'INR', created_at timestamptz not null default now(), unique (email, product_id));
 ${QUEUE}
 ${POLICIES}
 `;

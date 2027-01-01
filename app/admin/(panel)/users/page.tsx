@@ -3,17 +3,19 @@ import { AccessButton, AccountButtons, BlockButton, CertificateButton, GrantForm
 import { day, PageHead, Search, searchFrom } from "@/components/admin/table";
 import { contact } from "@/lib/phone";
 import { percentDone } from "@/lib/catalog";
+import { listOffers } from "@/lib/offers";
 import { adminPage } from "@/lib/page-guard";
+import { SITE } from "@/lib/site-url";
 import { listAllProducts, listPeople } from "@/lib/store";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   await adminPage("people");
   const search = await searchFrom(searchParams);
-  const [people, products] = await Promise.all([listPeople(search.toLowerCase()), listAllProducts()]);
+  const [people, products, offers] = await Promise.all([listPeople(search.toLowerCase()), listAllProducts(), listOffers()]);
   return (
     <>
       <PageHead title="Learners" note="Everyone who has signed in, bought something or been given access. The latest 200 are shown."><Search value={search} hint="Name or email" /></PageHead>
-      <section className="panel mb-6 p-5"><h2 className="mb-4 text-lg">Give someone access</h2><GrantForm products={products.map(({ id, title }) => ({ id, title }))} /></section>
+      <section className="panel mb-6 p-5"><h2 className="mb-4 text-lg">Give someone access</h2><GrantForm products={products.map(({ id, title }) => ({ id, title }))} site={SITE} offers={offers.map(({ id, email, product, percent, amount, currency, bought }) => ({ id, email: contact(email), product, percent, amount, currency, bought }))} /></section>
       {people.length === 0 ? <p className="panel px-6 py-10 text-center text-muted">{search ? "Nobody matches that search." : "Nobody yet."}</p> : (
         <ul className="border border-line bg-surface">
           {people.map((p) => {

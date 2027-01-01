@@ -1,6 +1,13 @@
 import { cookies } from "next/headers";
 import { appKeys, isApp } from "@/lib/apps";
 import { backTo, CONNECT_COOKIE, fromOf, homeOf, isConnect, originOf } from "@/lib/connect";
+import { allow } from "@/lib/db";
+import { finishGoogle, finishSheet, GoogleProblem } from "@/lib/google";
+import { clientIp, Problem, sendToSheet } from "@/lib/http";
+import { unseal } from "@/lib/seal";
+import { OAUTH_COOKIE, oauthCookie, same } from "@/lib/session";
+import { goOn } from "@/lib/signed-in";
+import { signIn } from "@/lib/users";
 import { finishOutlook, MailProblem } from "@/lib/mailbox";
 import { finishConnect, SocialError, subscribe } from "@/lib/social-api";
 import { saveAccount } from "@/lib/social";
@@ -11,12 +18,12 @@ export const maxDuration = 60;
 /** Where a service sends the admin back to, with a code we swap for a key. */
 export async function GET(request: Request, { params }: { params: Promise<{ app: string }> }) {
   const { app } = await params, asked = new URL(request.url).searchParams, jar = await cookies();
+  if (app === "youtube") {
+    const reply = (await signInWithGoogle(request, asked, jar)) ?? (await connectSheet(request, asked, jar));
+    if (reply) return reply;
+  }
   const home = homeOf(app, fromOf(jar.get(CONNECT_COOKIE)?.value));
-  /* A page of our own in between, because the admin's cookie isn't sent on a visit that began on another site. */
-  const next = (query: Record<string, string>) => {
-    const to = `${home}?${new URLSearchParams(query)}`.replaceAll("&", "&amp;");
-    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=${to}"><title>One moment</title><body style="background:#050507;color:#f4f6f5;font-family:system-ui;padding:3rem"><p>Taking you back. <a style="color:#00ff85" href="${to}">Continue</a></p>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
-  };
+  const next = (query: Record<string, string>) => backPage(home, query);
   const allowed = isApp(app) && isConnect(app, jar.get(CONNECT_COOKIE)?.value, asked.get("state") ?? "");
   jar.delete(CONNECT_COOKIE);
   if (!allowed) return next({ problem: "expired" });
@@ -39,5 +46,51 @@ export async function GET(request: Request, { params }: { params: Promise<{ app:
   } catch (error) {
     if (!(error instanceof SocialError) && !(error instanceof MailProblem)) console.error("Connecting failed:", error);
     return next({ problem: error instanceof SocialError || error instanceof MailProblem ? error.message : "failed" });
+  }
+}
+
+/** A page of our own in between, because the admin's cookie isn't sent on a visit that began on another site. */
+function backPage(home: string, query: Record<string, string>) {
+  const to = `${home}?${new URLSearchParams(query)}`.replaceAll("&", "&amp;");
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=${to}"><title>One moment</title><body style="background:#050507;color:#f4f6f5;font-family:system-ui;padding:3rem"><p>Taking you back. <a style="color:#00ff85" href="${to}">Continue</a></p>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+type Jar = Awaited<ReturnType<typeof cookies>>;
+
+/** Google sign-in for students comes back to this same address. Null when that isn't what this visit is. */
+async function signInWithGoogle(request: Request, asked: URLSearchParams, jar: Jar): Promise<Response | null> {
+  const started = JSON.parse(unseal(jar.get(OAUTH_COOKIE)?.value) || "{}") as { provider?: string; verifier?: string; state?: string; next?: string };
+  if (started.provider !== "google" || !started.verifier || !started.state || !same(started.state, asked.get("state") ?? "")) return null;
+  const fail = (problem: string) => Response.redirect(new URL(`/login?problem=${problem}`, originOf(request)), 303);
+  jar.set(OAUTH_COOKIE, "", { ...oauthCookie, maxAge: 0 });
+  const code = asked.get("code");
+  if (!code) return fail("cancelled");
+  try {
+    if (!(await allow(`oauth:${clientIp(request)}`, 30, 15))) return fail("busy");
+    const profile = await finishGoogle(code, started.verifier, originOf(request));
+    if (!profile) return fail("unverified");
+    const { admin } = await signIn(profile);
+    sendToSheet();
+    return goOn(admin, started.next ?? "");
+  } catch (error) {
+    if (error instanceof Problem) return fail("closed");
+    console.error("Google sign-in failed:", (error as Error).message);
+    return fail("failed");
+  }
+}
+
+/** The owner allowed Google Sheets. */
+async function connectSheet(request: Request, asked: URLSearchParams, jar: Jar): Promise<Response | null> {
+  if (!isConnect("sheets", jar.get(CONNECT_COOKIE)?.value, asked.get("state") ?? "")) return null;
+  jar.delete(CONNECT_COOKIE);
+  const code = asked.get("code");
+  if (!code) return backPage("/admin/settings", { google: "declined" });
+  try {
+    await finishSheet(code, originOf(request));
+    await log("Connected Google Sheets", "", undefined, "");
+    return backPage("/admin/settings", { google: "connected" });
+  } catch (error) {
+    if (!(error instanceof GoogleProblem)) console.error("Connecting Google Sheets failed:", error);
+    return backPage("/admin/settings", { google: error instanceof GoogleProblem ? error.message : "failed" });
   }
 }

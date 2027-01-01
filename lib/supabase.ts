@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import { googleLogin } from "./google.ts";
 import type { Profile, Provider } from "./users.ts";
 
 /**
@@ -14,6 +15,11 @@ export const supabaseReady = () => Boolean(url() && key());
 
 /** Asks Supabase which buttons will work, so a visitor never sees one that leads to an error. */
 export async function getProviders(): Promise<ProviderId[]> {
+  const own: ProviderId[] = (await googleLogin().catch(() => false)) ? ["google"] : [];
+  return [...new Set([...own, ...(await fromSupabase())])];
+}
+
+async function fromSupabase(): Promise<ProviderId[]> {
   if (!supabaseReady()) return [];
   try {
     const reply = await fetch(`${url()}/auth/v1/settings`, { headers: { apikey: key() }, next: { revalidate: 300 }, signal: AbortSignal.timeout(3000) });

@@ -1,7 +1,7 @@
 import { sendToSheet } from "@/lib/http";
 import { afterPurchase } from "@/lib/receipt";
 import { isSigned } from "@/lib/session";
-import { fulfil, getOrder, refund } from "@/lib/store";
+import { fulfil, fulfilLink, getOrder, refund } from "@/lib/store";
 
 type Event = {
   event: string;
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (event === "order.paid" || event === "payment.captured") {
     const order = await getOrder(payment.order_id);
     if (!order || order.amount !== payment.amount || order.currency !== payment.currency) return new Response("Not one of our orders");
-    if (await fulfil(order.id, payment.id)) await afterPurchase(order, payment.id);
+    if (await (order.slug ? fulfil : fulfilLink)(order.id, payment.id)) await afterPurchase(order, payment.id);
   } else if ((event === "refund.processed" && payment.amount_refunded === payment.amount) || event === "payment.dispute.lost") {
     await refund(payment.order_id, payment.id);
   }

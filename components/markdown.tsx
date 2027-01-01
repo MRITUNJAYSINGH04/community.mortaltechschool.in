@@ -11,6 +11,8 @@ function draw(block: Block, key: number): ReactNode {
     case "list": { const Tag = block.ordered ? "ol" : "ul"; return <Tag key={key}>{block.items.map((item, n) => <li key={n}>{inline(item)}</li>)}</Tag>; }
     case "code": return <pre key={key} tabIndex={0}><code>{block.lines.join("\n")}</code></pre>;
     case "quote": return <blockquote key={key}>{block.blocks.map(draw)}</blockquote>;
+    // eslint-disable-next-line @next/next/no-img-element -- the address can be on any host
+    case "picture": return <img key={key} src={block.src} alt={block.alt} loading="lazy" className="w-full rounded-md border border-line" />;
     case "rule": return <hr key={key} />;
     case "table": return (
       <div key={key} className="overflow-x-auto"><table>

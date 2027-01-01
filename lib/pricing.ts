@@ -84,6 +84,8 @@ export function priceIn(base: BasePrice, { tier, country, currency: local, times
   const cut = usual ? 1 : (base.saleINR ?? base.INR) / base.INR, per = (code: string) => rates[code] ?? FALLBACK_RATES[code] ?? 1;
   const fixed = country && tier !== "india" ? base.fixed?.[country] : undefined;
   if (fixed) return currency === local ? (cut === 1 ? fixed : tidy(fixed * cut, currency)) : tidy(((fixed * cut) / per(local)) * per(currency), currency);
+  const zone = tier === "india" ? 0 : base.auto ? (base.zones?.[country ? zoneOf(country) : "north"] ?? 0) : 0;
+  if (zone) return tidy((zone / (usual ? (base.saleINR ?? base.INR) / base.INR : 1) / per("INR")) * per(currency), currency);
   if (base.auto && !(tier === "india" && currency === "INR")) return tidy(((base.INR * cut) / per("INR")) * times * per(currency), currency);
   const inrPrice = usual ? base.INR : (base.saleINR ?? base.INR);
   const full = usual ? base.USD : (base.saleUSD ?? base.USD);
@@ -94,9 +96,23 @@ export function priceIn(base: BasePrice, { tier, country, currency: local, times
 
 /** A price with a code taken off. Never below what Razorpay can charge. */
 export function lessPercent(price: number, percent: number, currency: string): number {
+  if (!percent) return price;
   const places = Math.min(2, Number.isInteger(price) && price >= 5 ? 0 : decimals(currency)), size = 10 ** places;
   return Math.max(1, Math.round((price * (100 - percent) * size) / 100) / size);
 }
+
+/** A price for one person: a percent off, or an amount of its own, which can also be higher than usual. */
+export type Offer = { percent: number | null; amount: number | null; currency: string };
+export function offerPrice(offer: Offer, usual: number, currency: string, rates: Rates = FALLBACK_RATES): number {
+  if (offer.percent) return lessPercent(usual, offer.percent, currency);
+  const amount = offer.amount ?? usual;
+  return offer.currency === currency || offer.amount === null ? amount : convert(amount, offer.currency, currency, rates);
+}
+export const convert = (amount: number, from: string, to: string, rates: Rates = FALLBACK_RATES) => (from === to ? amount : tidy((amount / (rates[from] ?? FALLBACK_RATES[from] ?? 1)) * (rates[to] ?? FALLBACK_RATES[to] ?? 1), to));
+/** Adding 0.1 and 0.2 should give 0.3. */
+export const plus = (a: number, b: number) => Math.round((a + b) * 1000) / 1000;
+/** The currencies Razorpay takes, the usual ones first. */
+export const CURRENCIES = [...new Set(["INR", "USD", "EUR", "GBP", "AED", ...Object.values(LOCAL)])];
 
 /** 449 INR -> 44900, 2435 JPY -> 2435, 6.5 KWD -> 6500 (Razorpay wants the last digit of three-decimal currencies to be 0). */
 export function toSubunits(amount: number, currency: string): number {

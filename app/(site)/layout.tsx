@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { NavLink } from "@/components/nav-link";
 import { PricingProvider } from "@/components/pricing-context";
 import { Traffic } from "@/components/traffic";
+import { offersFor } from "@/lib/offers";
 import { contact } from "@/lib/phone";
 import { PulseNotices } from "@/components/pulse";
 import { Icon, Logo } from "@/components/ui";
@@ -19,9 +20,9 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   const [region, rates, zones, products, content, preview] = await Promise.all([getRegion(), getRates(), getZones(), getCatalog(), getContent(), isPreview()]);
   const { bar, menu, motion, footer, links } = content;
   const viewer = await getViewer().catch(() => null);
-  const user = hasAccount(viewer) ? await getUser(viewer.email).catch(() => undefined) : undefined;
+  const [user, offers] = hasAccount(viewer) ? await Promise.all([getUser(viewer.email).catch(() => undefined), offersFor(viewer.email).catch(() => ({}))]) : [undefined, {}];
   return (
-    <PricingProvider region={region} rates={rates} zones={zones} onSale={products.filter(canSell).map((p) => p.slug)} me={hasAccount(viewer) ? contact(viewer.email) : null}>
+    <PricingProvider region={region} rates={rates} zones={zones} onSale={products.filter(canSell).map((p) => p.slug)} me={hasAccount(viewer) ? contact(viewer.email) : null} offers={offers}>
       <Traffic />
       <a href="#content" className="btn btn-main sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50">Skip to content</a>
       {preview && <PreviewBar />}
@@ -58,7 +59,6 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           </div>
         </div>
         <div className="wrap mt-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-3 border-t border-line pt-7"><p><strong className="font-semibold">Verify a certificate</strong><span className="block text-muted">Enter its number to see who completed the course.</span></p><VerifyBox id="verify-footer" compact /></div>
-        <p className="wrap mt-9 text-xs text-low">© {new Date().getFullYear()} {footer.small} <a className="link" href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a></p>
       </footer>
     </PricingProvider>
   );

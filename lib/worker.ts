@@ -71,7 +71,7 @@ export async function runDue(seconds = 240) {
 export async function daily() {
   await query("delete from rate_limits where resets_at < now()");
   await query("delete from login_codes where expires_at < now()");
-  if (sheetReady()) await syncSheet().catch((error: Error) => console.error("The Sheet couldn't be updated:", error.message));
+  if (await sheetReady()) await syncSheet().catch((error: Error) => console.error("The Sheet couldn't be updated:", error.message));
   for (const a of await openAccounts()) {
     if (a.problem) continue;
     try { await freshToken(a); const n = await readFollowers(a); await query("update social_accounts set followers = coalesce($2, followers), checked_at = now() where id = $1", [a.id, n]); if (n !== null) await saveFollowers(a.id, n); }
