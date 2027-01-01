@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ADMIN_HOME, HOME } from "@/lib/next-page";
 import { send } from "@/lib/send";
 
 type Way = "new" | "password" | "code" | "enter";
@@ -54,10 +53,10 @@ export function LoginForm({ next, providers, codes, isNew }: { next: string; pro
       const reply = await send("/api/auth/code", { email: who });
       if (reply.ok) go("enter"); else setError(reply.message);
     } else {
-      const reply = way === "new" ? await send<{ admin: boolean }>("/api/auth/signup", { name: form.get("name"), who, password, website: form.get("website") })
-        : way === "password" ? await send<{ admin: boolean }>("/api/auth/password", { who, password })
-        : await send<{ admin: boolean }>("/api/auth/login", { email: who, code: form.get("code"), name: form.get("name"), password });
-      if (reply.ok) return location.assign(reply.data.admin && next === HOME ? ADMIN_HOME : next);
+      const reply = way === "new" ? await send("/api/auth/signup", { name: form.get("name"), who, password, website: form.get("website") })
+        : way === "password" ? await send("/api/auth/password", { who, password })
+        : await send("/api/auth/login", { email: who, code: form.get("code"), name: form.get("name"), password });
+      if (reply.ok) return location.assign(next);
       setError(reply.message);
     }
     setBusy(false);

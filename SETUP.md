@@ -86,9 +86,8 @@ Your current site is already on Vercel, so anything pushed to `main` replaces it
 2. Open the project in Vercel. If the repository isn't connected yet, connect it under **Settings**, **Git**.
 3. In **Settings**, **Environment Variables**, add the values you have so far. `.env.example` lists every name. Tick **Preview** and **Production**.
 4. Deploy the branch and open its preview address.
-5. Set `ADMIN_EMAILS` to the Google account you want to run the site with. Only accounts listed there can open `/admin`, and the server checks on every page and every request.
-6. Go to `/admin/login`. If you also want a separate password as a way in when Google and email are down, use the form on that page. It makes `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`, and `JWT_SECRET` if the site has no secret yet. The password never leaves your browser. Otherwise you can leave `JWT_SECRET` out if you connected Supabase through Vercel: the site makes its own from `SUPABASE_JWT_SECRET`. Changing either one signs everyone out.
-7. Redeploy after adding values. Sign in at `/login`, and `/admin` opens.
+5. Go to `/admin/login` and use the form on that page. It makes `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`, and `JWT_SECRET` if the site has no secret yet. The password never leaves your browser. You can leave `JWT_SECRET` out if you connected Supabase through Vercel: the site makes its own from `SUPABASE_JWT_SECRET`. Changing either one signs everyone out.
+6. Redeploy after adding values. `/admin/login` with that email and password is the only way into the admin panel. Signing in on the site, with Google or anything else, never opens it.
 
 Use a separate Supabase project for **Preview** if you don't want test orders mixed with real ones.
 

@@ -15,7 +15,7 @@ const Body = z.object({
 export const POST = (request: Request) =>
   answer(request, async () => {
     const body = await read(request, Body);
-    if (body.website) return Response.json({ admin: false }); // a hidden field that only bots fill in
+    if (body.website) return Response.json({ ok: true }); // a hidden field that only bots fill in
     const isEmail = body.who.includes("@"), phone = isEmail ? null : parsePhone(body.who);
     if (!isEmail && !phone) throw new Problem(400, "Enter an email address, or a phone number with its country code.");
     const email = phone ? phoneEmail(phone) : emailShape.parse(body.who);
@@ -24,5 +24,5 @@ export const POST = (request: Request) =>
     if (result === "taken") throw new Problem(409, `That ${phone ? "phone number" : "email"} already has an account. Sign in instead.`);
     if (result === "google") throw new Problem(409, "That email already has an account without a password. Sign in the way you did before, or write to us.");
     await signIn({ email, provider: phone ? "Phone" : "Password", name: body.name, verified: phone !== null });
-    return Response.json({ admin: false });
+    return Response.json({ ok: true });
   });

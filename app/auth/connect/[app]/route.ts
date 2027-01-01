@@ -69,9 +69,9 @@ async function signInWithGoogle(request: Request, asked: URLSearchParams, jar: J
     if (!(await allow(`oauth:${clientIp(request)}`, 30, 15))) return fail("busy");
     const profile = await finishGoogle(code, started.verifier, originOf(request));
     if (!profile) return fail("unverified");
-    const { admin } = await signIn(profile);
+    await signIn(profile);
     sendToSheet();
-    return goOn(admin, started.next ?? "");
+    return goOn(started.next ?? "");
   } catch (error) {
     if (error instanceof Problem) return fail("closed");
     console.error("Google sign-in failed:", (error as Error).message);
