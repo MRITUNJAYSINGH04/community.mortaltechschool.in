@@ -74,7 +74,7 @@ async function setUp(db: Database) {
   await db.tx(async (query) => {
     await query("select pg_advisory_xact_lock(724001)");
     for (const statement of SCHEMA.split(";\n").filter((s) => s.trim())) await query(statement);
-    if (!(await query("select 1 from products limit 1")).length) await seed(query);
+    if (!(await query("select 1 from products limit 1")).length) { await seed(query); await query("update products set presell = true where price_inr > 0 and not waitlist"); }
   });
 }
 

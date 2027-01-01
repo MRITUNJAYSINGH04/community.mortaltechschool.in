@@ -1,9 +1,12 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN_COOKIE, isAdminToken } from "./session.ts";
+import { currentAdmin, mayOpen } from "./admin.ts";
+import type { Admin, Section } from "./sections.ts";
 
-/** Every admin page calls this itself, so none of them relies on the proxy alone. */
-export async function adminPage() {
-  if (!(await isAdminToken((await cookies()).get(ADMIN_COOKIE)?.value))) redirect("/admin/login");
+/** Every admin page calls this itself, so none of them relies on the proxy alone. A page that forgets to say which part it belongs to is open to the owner only. */
+export async function adminPage(section: Section | "any" | "owner" = "owner"): Promise<Admin> {
+  const admin = await currentAdmin();
+  if (!admin) redirect("/admin/login");
+  if (!mayOpen(admin, section)) redirect("/admin?closed=1");
+  return admin;
 }

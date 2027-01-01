@@ -1,21 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
+import { uploadFile } from "@/lib/upload";
 import { parseDrive, parseWeb } from "@/lib/links";
 import type { EditorFile } from "@/lib/store";
 import { Icon } from "../ui";
 
 export function Files({ files, onChange }: { files: EditorFile[]; onChange: (edit: (files: EditorFile[]) => void) => void }) {
+  const [state, setState] = useState("");
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = [...(event.target.files ?? [])];
+    event.target.value = "";
+    for (const file of chosen) {
+      setState(`Uploading ${file.name}`);
+      const reply = await uploadFile(file, "file", (n) => setState(`Uploading ${file.name}: ${n}%`));
+      if (!reply.ok) return setState(reply.message);
+      onChange((d) => { d.push({ id: null, title: file.name.replace(/\.[a-z0-9]{1,8}$/i, ""), link: `upload:${reply.file.id}` }); });
+    }
+    setState("");
+  }
   return (
     <>
       <ul className="grid gap-2">
         {files.map((file, i) => {
-          const wrong = file.link.trim() !== "" && !parseDrive(file.link) && (!parseWeb(file.link) || /(drive|docs)\.google\.com/.test(file.link));
+          const uploaded = file.link.startsWith("upload:"), wrong = !uploaded && file.link.trim() !== "" && !parseDrive(file.link) && (!parseWeb(file.link) || /(drive|docs)\.google\.com/.test(file.link));
           return (
             <li key={file.id ?? `new-${i}`}>
               <div className="flex flex-wrap gap-2">
                 <input aria-label={`Name of file ${i + 1}`} className="field min-w-0 flex-1 basis-44" placeholder="Name students see" value={file.title} onChange={(e) => onChange((d) => { d[i]!.title = e.target.value; })} />
-                <input aria-label={`Link for file ${i + 1}`} aria-invalid={wrong} className="field min-w-0 flex-1 basis-44 font-mono text-sm" placeholder="Google Drive file, or any https:// link" value={file.link} onChange={(e) => onChange((d) => { d[i]!.link = e.target.value; })} />
+                {uploaded ? <span className="field flex min-w-0 flex-1 basis-44 items-center text-sm text-muted">Uploaded here</span> : <input aria-label={`Link for file ${i + 1}`} aria-invalid={wrong} className="field min-w-0 flex-1 basis-44 font-mono text-sm" placeholder="Google Drive file, or any https:// link" value={file.link} onChange={(e) => onChange((d) => { d[i]!.link = e.target.value; })} />}
                 <button type="button" className="btn btn-small" onClick={() => onChange((d) => { d.splice(i, 1); })}>Remove<span className="sr-only"> {file.title}</span></button>
               </div>
               {wrong && <p className="mt-1 text-sm text-warn">{file.link.includes("/folders/") ? "This is a folder. Link to a single file, such as a ZIP." : "This isn't a Google Drive file or an https:// link."}</p>}
@@ -23,7 +36,11 @@ export function Files({ files, onChange }: { files: EditorFile[]; onChange: (edi
           );
         })}
       </ul>
-      <button type="button" className="btn btn-small mt-3" onClick={() => onChange((d) => { d.push({ id: null, title: "", link: "" }); })}>Add file or link</button>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <label className="btn btn-small btn-main focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">Upload files<input type="file" multiple className="sr-only" onChange={upload} /></label>
+        <button type="button" className="btn btn-small" onClick={() => onChange((d) => { d.push({ id: null, title: "", link: "" }); })}>Add a link</button>
+        <span role="status" className="text-sm text-muted">{state || "Up to 50 MB each"}</span>
+      </div>
     </>
   );
 }

@@ -13,7 +13,7 @@ import { getUser } from "@/lib/users";
 export const POST = (request: Request) =>
   answer(request, async () => {
     const body = await read(request, z.object({ email }));
-    if (!mailReady()) throw new Problem(503, `Sign-in email isn't working right now. Write to ${SUPPORT}.`);
+    if (!(await mailReady())) throw new Problem(503, `Sign-in email isn't working right now. Write to ${SUPPORT}.`);
     if (!(await allow(`code-ip:${clientIp(request)}`, 15, 60)) || !(await allow(`code:${body.email}`, 4, 15))) throw new Problem(429, "Too many codes requested. Wait 15 minutes and try again.");
     if (!(await allow(`code-day:${body.email}`, 10, 24 * 60))) throw new Problem(429, "You've had 10 codes today. Use Google, GitHub or your password, or try again tomorrow.");
     // The email plan has a daily limit. Codes leave some of it for receipts, and new addresses leave some for people who already have an account.

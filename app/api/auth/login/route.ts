@@ -9,7 +9,7 @@ const Body = z.object({
   email,
   code: z.string().trim().regex(/^\d{8}$/, "The code is 8 digits."),
   name: z.string().trim().max(80).optional(),
-  password: z.string().max(200).refine((v) => v === "" || v.length >= 10, "Use at least 10 characters for your password.").optional(),
+  password: z.string().max(200).refine((v) => v === "" || v.length >= 8, "Use at least 8 characters for your password.").optional(),
 });
 
 /** Checks an emailed code. The same step makes a new account, and sets or replaces a password. */

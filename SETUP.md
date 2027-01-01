@@ -15,13 +15,15 @@ Do the steps in order and test everything on a preview address before it replace
 
 You don't need to create any tables. The first visit creates them, with row-level security on, and adds the starting catalogue: the two finished flagship courses, your 8 products and 4 planned AI courses.
 
-The `service_role` key isn't used anywhere. It can read and change everything, so leave it in Supabase.
+**For uploads**, also set `SUPABASE_SERVICE_ROLE_KEY` (Project Settings, API). The site keeps your product files and pictures in a private Supabase bucket that it makes itself. This key can read and change everything, so it belongs only in Vercel's settings. If Supabase was added from Vercel's Storage page, it is already there. The free plan holds 1 GB, with 50 MB for one file.
 
 Supabase pauses a free project after about a week with no activity. The daily job in `vercel.json` visits the database, which should keep it awake.
 
 ## 2. Turn on sign-in
 
-**Email codes and links (Resend).** This has to work before you sell.
+People can join with an email or a phone number and a password, with no code to enter. An account whose email was never checked only opens what was bought from that account or that browser. Older purchases under the same email open with the payment ID, an emailed code, or **Confirm account** under **Learners**.
+
+**Mail from the site.** Receipts and password resets need a way to send mail. The easiest is to connect your Gmail under **Inbox** in `/admin` and let it send for the site. For your own domain, use Resend:
 
 1. Sign up at [resend.com](https://resend.com), choose **Domains**, and add `mortaltechschool.in`.
 2. Add the DNS records it shows you wherever you manage your domain. Wait until the domain says **Verified**.
@@ -78,7 +80,7 @@ To charge in dollars, euros and other currencies, ask Razorpay to turn on **Inte
 
 ## 5. Deploy a preview on Vercel
 
-Your current site is already on Vercel, so anything pushed to `main` replaces it straight away. Work on a branch until step 8.
+Your current site is already on Vercel, so anything pushed to `main` replaces it straight away. Work on a branch until step 9.
 
 1. Push this branch to GitHub. Vercel builds a preview of it if your project is connected to this repository. In the project settings, the framework should say **Next.js**, because the old site was a plain page.
 2. Open the project in Vercel. If the repository isn't connected yet, connect it under **Settings**, **Git**.
@@ -126,14 +128,14 @@ Test and live mode have separate keys and separate webhooks in Razorpay.
 
 **Digital products and downloads**
 
-Press **New product** and choose what it is: a PDF playbook, vault, web app, prompt library or source code. Under **Files and links**, paste any `https://` link, or a link to a single Google Drive file, not a folder. Links to other sites are only handed to people who have the product, but once it opens they can see and share the address, so protect the tool itself if that matters.
+Press **Create a payment page**. Add a title, cover, description, price and discount, then upload files or paste links, and you get an address and a QR code to share. For more control, edit the product. Under **Files and links**, paste any `https://` link, or a link to a single Google Drive file, not a folder. Links to other sites are only handed to people who have the product, but once it opens they can see and share the address, so protect the tool itself if that matters.
 
 For Drive files, choose one of these:
 
 - **Simple:** share the file as **Anyone with the link**. Students never see the link, but anyone who gets it could open the file.
 - **Private (better):** in [Google Cloud](https://console.cloud.google.com), create a project, enable the **Google Drive API**, create a service account and download its JSON key. Put the whole JSON in Vercel as `GOOGLE_SERVICE_ACCOUNT`. Then share your Drive folder with the service account's email address as **Viewer**. The files can stay private.
 
-A course opens as soon as one lesson has content, and buyers are told how many lessons are available. A digital product needs at least one file or link. Everything else shows **Notify me**.
+A course opens as soon as one lesson has content, and buyers are told how many lessons are available. A digital product needs at least one file or link. A paid one that isn't finished can still be sold as a **Pre-order** (switch it under **Pricing**). Everything else shows **Notify me**.
 
 Under **Pricing** you can make something free, set a sale price, or put it on a waitlist. The four AI courses start on a waitlist with outlines written for you as a first draft. Edit or hide them before you go live.
 
@@ -149,7 +151,7 @@ These appear on every course page. Put a square photo in the `public` folder, fo
 
 **Prices and country**
 
-Visitors don't choose a currency. India sees rupees, the US sees dollars, and other countries see their own money if Razorpay supports it, or dollars. The country comes from Vercel. If that is missing, the browser asks ipapi.co, then ipwho.is.
+Visitors don't choose a currency. India sees rupees, the US sees dollars, and other countries see their own money if Razorpay supports it, or dollars. You set one price in rupees, and **Prices and coupons** says how many times that price each part of the world pays. A product can also have fixed prices of its own. The country comes from Vercel. If that is missing, the browser asks ipapi.co, then ipwho.is.
 
 **The small notices**
 
@@ -157,9 +159,30 @@ The notices in the corner only show things that really happened in the last 7 da
 
 **The community form**
 
-It is the page at `/community`, and the old community address leads there. People who join are listed in the admin panel under Sign-ups, where you can download them as a CSV.
+It is the page at `/community`, and the old community address leads there. People who join are listed in the admin panel under Sheets, where you can sort them by category and download them as a CSV.
 
-## 8. Test it, then go live
+## 8. Connect social media, mail and groups
+
+All of this is in `/admin`. **Settings**, **Connections** lists the steps and the exact addresses to copy for each service. Secrets are encrypted in the database with `JWT_SECRET`, so if you change `JWT_SECRET`, connect everything again.
+
+| What | What you need | Good to know |
+| --- | --- | --- |
+| Instagram | A free Meta app with your accounts added to it. Each account must be Business or Creator. | Any number of accounts. Instagram allows a limited number of posts a day for each. Your own accounts don't need Meta's app review. |
+| Facebook Pages | The same Meta app, or another one. | Pages only. Facebook doesn't let any tool post to a personal profile. |
+| YouTube | A Google Cloud project with YouTube Data API v3. | While the Google app is in testing, the connection ends every 7 days. Google may keep uploads from an app it hasn't checked private. |
+| LinkedIn | A LinkedIn app. | Connect again every 60 days. |
+| Gmail and other mail | An app password, under **Inbox**. | Your mail stays with the provider. Nothing is copied to the site. |
+| Outlook | A Microsoft app. | Microsoft no longer accepts passwords here. |
+| Telegram | A bot from @BotFather, made admin of your groups. | Messages go both ways between a channel and its group. |
+| WhatsApp | An invite link. | WhatsApp has no official way for a site to write in your groups. |
+
+**The minute clock.** Scheduled posts and auto DMs need something that wakes the site every minute. Press **Start** next to **Minute clock** in **Settings**. It uses Supabase's own scheduler. Until then they go out while the panel is open.
+
+**Auto DM.** When someone comments one of your words, they get one message. Instagram allows this within 7 days of the comment. The site looks at new comments every few minutes, and at once if you also set up the webhook shown in **Settings**.
+
+**Other admins.** Add them in **Settings**, **Team**, and tick what each one may open.
+
+## 9. Test it, then go live
 
 On the preview, with Razorpay in Test Mode:
 
@@ -171,7 +194,7 @@ On the preview, with Razorpay in Test Mode:
 - [ ] Write a note on a lesson, reload, and check it is still there.
 - [ ] Finish 75% of a course, check that the certificate appears, scan its code, and open its PDF and PNG. Add it to LinkedIn.
 - [ ] Download a file and a study guide.
-- [ ] In `/admin`, under **People**, remove that student's access. Their next click is refused.
+- [ ] In `/admin`, under **Learners**, remove that student's access. Their next click is refused.
 - [ ] Refund the test payment in Razorpay. Access closes.
 
 Then:
@@ -179,7 +202,7 @@ Then:
 1. Replace the test keys and webhook with the live ones, for **Production** only.
 2. Merge the branch and point `mortaltechschool.in` at the Vercel project.
 3. Buy the cheapest product yourself with real money, check it, and refund it.
-4. Add past buyers under **People**, **Give someone access**.
+4. Add past buyers under **Learners**, **Give someone access**.
 
 ## What the video protection does and doesn't do
 
@@ -216,7 +239,7 @@ Without `DATABASE_URL`, it uses a practice database in the `.data` folder. Witho
 | The Sheet isn't updating | Open **Settings** in `/admin`. It shows what is waiting and why. |
 | Google sign-in returns to the login page | Check the redirect URLs in Supabase, and that your email is verified with Google or GitHub. |
 | Codes don't arrive | Check the domain is verified in Resend, and look at its **Logs**. |
-| A buyer paid but has no access | Find the payment in Razorpay. Use **People**, **Give someone access**, then check the webhook. |
+| A buyer paid but has no access | Find the payment in Razorpay. Use **Learners**, **Give someone access**, then check the webhook. |
 | "We couldn't open this file" | Check the Drive file's sharing, and that the link is a file and not a folder. |
 | You forgot the admin password | Delete `ADMIN_PASSWORD_HASH` in Vercel and redeploy. `/admin/login` shows the setup form again. |
 | You want to sign everyone out | Change `JWT_SECRET` and redeploy. |

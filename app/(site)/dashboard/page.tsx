@@ -9,7 +9,9 @@ import { kindName, lessonsToPass, percentDone, plural } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import { decimals, format } from "@/lib/pricing";
-import type { Viewer } from "@/lib/session";
+import { contact } from "@/lib/phone";
+import { accountOf, hasAccount, type Viewer } from "@/lib/session";
+import { AddPurchase } from "@/components/add-purchase";
 import type { SiteContent } from "@/lib/site-content";
 import { SITE } from "@/lib/site-url";
 import { getStudy, listOwned, type OwnedCourse, type Study } from "@/lib/store";
@@ -31,23 +33,23 @@ export default async function Page() {
 
 async function Vault({ viewer }: { viewer: Viewer }) {
   // A session that came from a purchase hasn't proved the email is theirs, so it never sees that person's name, history or totals.
-  const signedIn = !viewer.orderId;
-  const [{ instructor }, courses, user, study] = await Promise.all([getContent(), listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer.email).catch(() => undefined) : undefined]);
+  const signedIn = hasAccount(viewer), account = accountOf(viewer);
+  const [{ instructor }, courses, user, study] = await Promise.all([getContent(), listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer).catch(() => undefined) : undefined]);
   const learning = courses.filter((c) => c.kind === "course"), vault = courses.filter((c) => c.kind !== "course");
   const guides = learning.filter((c) => c.guides.length > 0);
   const first = user?.name.split(" ")[0];
   return (
     <>
       <div className="build mb-9 flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="h1">{first ? `Hello, ${first}` : "My learning"}</h1><p className="mt-1.5 break-all text-muted">{viewer.email}</p></div>
+        <div><h1 className="h1">{first ? `Hello, ${first}` : "My learning"}</h1><p className="mt-1.5 break-all text-muted">{contact(viewer.email)}</p></div>
         <SignOut url="/api/auth/logout" to="/" />
       </div>
-      {!signedIn && <p className="panel mb-8 px-5 py-4 text-muted">You&apos;re signed in from your purchase, so only that order shows here. <Link className="link text-ink" href="/login">Sign in</Link> to see everything you own, on any device.</p>}
+      {!signedIn && <p className="panel mb-8 px-5 py-4 text-muted">You&apos;re signed in from your purchase, so only that order shows here. <Link className="link text-ink" href="/login?new=1">Create an account</Link> with the same email in this browser to open it on any device.</p>}
       {study && <Stats study={study} />}
       {!courses.length ? (
         <div className="panel px-6 py-14 text-center">
           <p className="font-display text-xl font-semibold">Pick your first course</p>
-          <p className="mx-auto mt-2 max-w-md text-muted">There&apos;s nothing under this email yet. If you bought with a different one, sign in with that.</p>
+          <p className="mx-auto mt-2 max-w-md text-muted">There&apos;s nothing in this account yet. If you bought with a different email, sign in with that.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="btn btn-main" href="/courses">See the courses</Link><Link className="btn" href="/login">Use another email</Link></div>
         </div>
       ) : (
@@ -70,6 +72,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
           {study && study.orders.length > 0 && <Orders orders={study.orders} />}
         </div>
       )}
+      {account && <AddPurchase />}
     </>
   );
 }

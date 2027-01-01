@@ -24,7 +24,7 @@ const QUEUE = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -195,6 +195,45 @@ alter table products add column if not exists featured boolean not null default 
 with once as (insert into admin_state (key) values ('cyber_category') on conflict do nothing returning key) update products set track = 'cyber' where track = 'hacking' and slug in ('cybersecurity-ai-defense', 'bootcamp') and exists (select 1 from once);
 alter table certificates add column if not exists percent int not null default 75;
 create table if not exists site_versions (id uuid primary key default gen_random_uuid(), at timestamptz not null default clock_timestamp(), content jsonb not null);
+alter table products drop constraint if exists products_format_check;
+alter table products add constraint products_format_check check (format in ('pdf','vault','app','prompts','code','image','video','music','doc','link'));
+alter table products add column if not exists hidden boolean not null default false;
+alter table products add column if not exists page jsonb not null default '{}';
+alter table products add column if not exists auto_price boolean not null default true;
+alter table products add column if not exists fixed jsonb not null default '{}';
+alter table products add column if not exists presell boolean not null default false;
+with once as (insert into admin_state (key) values ('presell_all') on conflict do nothing returning key) update products set presell = true where price_inr > 0 and not waitlist and exists (select 1 from once);
+alter table passwords add column if not exists verified boolean not null default true;
+alter table passwords add column if not exists created_at timestamptz not null default now();
+alter table users add column if not exists phone text;
+create unique index if not exists users_phone on users (phone);
+alter table orders add column if not exists account uuid;
+alter table orders add column if not exists coupon text;
+alter table orders add column if not exists source text not null default '';
+alter table enrolments add column if not exists account uuid;
+alter table admin_log add column if not exists who text not null default '';
+create index if not exists admin_log_at on admin_log (at);
+create table if not exists admins (email text primary key, name text not null default '', hash text not null, sections jsonb not null default '[]', active boolean not null default true, created_at timestamptz not null default now(), last_login timestamptz);
+create table if not exists settings (key text primary key, value jsonb not null default '{}', secret text not null default '', at timestamptz not null default now());
+create table if not exists coupons (code text primary key, percent int not null check (percent between 1 and 95), product_id uuid references products on delete cascade, max_uses int, expires_at timestamptz, active boolean not null default true, created_at timestamptz not null default now());
+create table if not exists traffic (day date not null, path text not null, source text not null, country text not null default '', views int not null default 0, primary key (day, path, source, country));
+create table if not exists visitors (day date not null, hash text not null, primary key (day, hash));
+create table if not exists reviews (id uuid primary key default gen_random_uuid(), email text not null, name text not null, product_id uuid not null references products on delete cascade, stars int not null check (stars between 1 and 5), body text not null default '', status text not null default 'waiting' check (status in ('waiting','shown','hidden')), created_at timestamptz not null default now(), unique (email, product_id));
+create table if not exists media (id uuid primary key default gen_random_uuid(), path text not null, name text not null, type text not null, size bigint not null, width int, height int, seconds int, purpose text not null default 'file' check (purpose in ('file','social')), ready boolean not null default false, gone boolean not null default false, created_at timestamptz not null default now());
+create table if not exists mailboxes (id uuid primary key default gen_random_uuid(), address text not null unique, kind text not null check (kind in ('password','outlook')), settings jsonb not null default '{}', secret text not null, sends boolean not null default false, created_at timestamptz not null default now());
+create table if not exists communities (id uuid primary key default gen_random_uuid(), slug text not null unique, title text not null, about text not null default '', cover text not null default '', access text not null default 'open' check (access in ('open','buyers')), product_id uuid references products on delete set null, links jsonb not null default '[]', published boolean not null default false, position int not null default 0, created_at timestamptz not null default now());
+create table if not exists channels (id uuid primary key default gen_random_uuid(), community_id uuid not null references communities on delete cascade, name text not null, topic text not null default '', locked boolean not null default false, telegram_chat text, position int not null default 0);
+create table if not exists chat_messages (id bigint generated always as identity primary key, channel_id uuid not null references channels on delete cascade, email text not null default '', name text not null, body text not null, team boolean not null default false, origin text not null default 'site', hidden boolean not null default false, at timestamptz not null default now());
+create index if not exists chat_messages_channel on chat_messages (channel_id, id);
+create table if not exists telegram_chats (id text primary key, title text not null, active boolean not null default true, at timestamptz not null default now());
+create table if not exists social_accounts (id uuid primary key default gen_random_uuid(), platform text not null check (platform in ('instagram','facebook','youtube','linkedin')), external_id text not null, name text not null, handle text not null default '', avatar text not null default '', followers bigint, token text not null, refresh text not null default '', expires_at timestamptz, problem text not null default '', daily_limit int not null default 10, checked_at timestamptz, created_at timestamptz not null default now(), unique (platform, external_id));
+create table if not exists social_posts (id uuid primary key default gen_random_uuid(), title text not null default '', caption text not null default '', media jsonb not null default '[]', link text not null default '', privacy text not null default 'public', status text not null default 'draft' check (status in ('draft','queued')), run_at timestamptz, created_at timestamptz not null default now());
+create table if not exists social_targets (id uuid primary key default gen_random_uuid(), post_id uuid not null references social_posts on delete cascade, account_id uuid not null references social_accounts on delete cascade, status text not null default 'waiting' check (status in ('waiting','working','posted','failed')), step jsonb not null default '{}', external_id text, link text, problem text not null default '', tries int not null default 0, next_at timestamptz not null default now(), posted_at timestamptz, unique (post_id, account_id));
+create index if not exists social_targets_due on social_targets (next_at) where status in ('waiting','working');
+create table if not exists social_stats (account_id uuid not null references social_accounts on delete cascade, day date not null, followers bigint not null, primary key (account_id, day));
+create table if not exists dm_rules (id uuid primary key default gen_random_uuid(), name text not null, accounts jsonb not null default '[]', posts jsonb not null default '[]', words jsonb not null default '[]', replies jsonb not null default '[]', message text not null, buttons jsonb not null default '[]', active boolean not null default false, since timestamptz not null default now(), created_at timestamptz not null default now());
+create table if not exists dm_jobs (comment_id text primary key, rule_id uuid references dm_rules on delete set null, account_id uuid not null references social_accounts on delete cascade, media_id text not null default '', person text not null default '', body text not null default '', reply text not null default '', status text not null default 'waiting' check (status in ('waiting','sent','failed')), replied boolean not null default false, problem text not null default '', tries int not null default 0, next_at timestamptz not null default now(), created_at timestamptz not null default now(), sent_at timestamptz);
+create index if not exists dm_jobs_due on dm_jobs (next_at) where status = 'waiting';
 ${QUEUE}
 ${POLICIES}
 `;

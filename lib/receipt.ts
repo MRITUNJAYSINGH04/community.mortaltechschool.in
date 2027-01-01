@@ -17,8 +17,8 @@ const sendReceipt = (order: PaidOrder, paymentId: string) =>
     `You're enrolled: ${order.title}`,
     `Your payment went through and ${order.title} is open.
 
-Start here: ${SITE}/login
-Sign in with this email address (${order.email}) and we'll send you a code.
+Start here: ${SITE}/login?new=1
+Create an account with this email address (${order.email}), or sign in if you have one. If it isn't in your account yet, add it there with the payment ID below.
 
 Order ${order.id}
 Payment ${paymentId}

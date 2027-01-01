@@ -1,0 +1,14 @@
+import { z } from "zod";
+import { allow } from "@/lib/db";
+import { answer, Problem, read, requireViewer } from "@/lib/http";
+import { addPurchase } from "@/lib/users";
+
+/** Opens something bought before the account was made. The payment ID from the receipt shows it is theirs. */
+export const POST = (request: Request) =>
+  answer(request, async () => {
+    const viewer = await requireViewer();
+    const { payment } = await read(request, z.object({ payment: z.string().trim().regex(/^(pay|order)_[A-Za-z0-9]{10,30}$/, "Payment IDs start with pay_ and are in the email Razorpay sent you.") }));
+    if (!(await allow(`claim:${viewer.email}`, 10, 60))) throw new Problem(429, "Too many attempts. Try again in an hour.");
+    if (!(await addPurchase(viewer, payment))) throw new Problem(404, "We couldn't find that payment under your email. Check the ID, or write to us and we'll look.");
+    return Response.json({ ok: true });
+  });

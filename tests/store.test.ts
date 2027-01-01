@@ -173,7 +173,7 @@ test("certificates open at 75% of the whole course, and stop being valid if acce
   assert.equal(await store.renameCertificate(me("c@x.com"), first.id, "Again Iyer"), null);
   assert.deepEqual([await at(`asha-rao/${slug}`), await at(`asha-iyer/${slug}`)], [first.id, first.id]);
   assert.equal(await store.renameCertificate(me("d@x.com"), second.id, "ASHA RAO"), `asha-rao-2/${slug}`);
-  const study = await store.getStudy("c@x.com");
+  const study = await store.getStudy(me("c@x.com"));
   assert.deepEqual([study.lessons, study.days.length], [3, 1]);
   await store.setRevoked((await store.listPeople("c@x.com"))[0]!.access[0]!.id, true);
   assert.equal((await store.getCertificate(first.id))!.valid, false);

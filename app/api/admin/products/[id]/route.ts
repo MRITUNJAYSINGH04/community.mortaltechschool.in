@@ -14,7 +14,7 @@ async function idFrom({ params }: Context) {
 
 export const PUT = (request: Request, context: Context) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("courses");
     const id = await idFrom(context);
     const result = await saveProduct({ id, ...(await read(request, ProductInput)) });
     if (result === "stale") throw new Problem(409, "This product was changed in another tab. Reload the page to get the latest version, then make your change again.");
@@ -26,7 +26,7 @@ export const PUT = (request: Request, context: Context) =>
 
 export const PATCH = (request: Request, context: Context) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("courses");
     const body = await read(request, z.union([z.object({ published: z.boolean() }), z.object({ featured: z.boolean() })])), id = await idFrom(context);
     if (!("published" in body ? await setPublished(id, body.published) : await setFeatured(id, body.featured))) throw new Problem(404, "That product was not found.");
     refreshCatalog();
@@ -35,7 +35,7 @@ export const PATCH = (request: Request, context: Context) =>
 
 export const DELETE = (request: Request, context: Context) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("courses");
     if (!(await deleteProduct(await idFrom(context)))) throw new Problem(409, "Students have this product, so it can't be deleted. Unpublish it instead: they keep access and nobody new can buy it.");
     refreshCatalog();
     return Response.json({ ok: true });

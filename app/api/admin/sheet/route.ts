@@ -7,7 +7,7 @@ export const maxDuration = 300;
 /** The two buttons on the Settings page: send what is waiting, or send everything again. */
 export const POST = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("owner");
     const { everything } = await read(request, z.object({ everything: z.boolean() }));
     if (everything) await queueEverything();
     const { sent, problem } = await syncSheet();

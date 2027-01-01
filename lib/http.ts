@@ -3,10 +3,13 @@ import { cookies } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
 import { DatabaseDown } from "./db.ts";
-import { ADMIN_COOKIE, isAdminToken, readStudentToken, STUDENT_COOKIE } from "./session.ts";
+import { currentAdmin, mayOpen } from "./admin.ts";
+import { isPhoneEmail } from "./phone.ts";
+import { SECTIONS, type Admin, type Section } from "./sections.ts";
+import { readStudentToken, STUDENT_COOKIE } from "./session.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
 
-export const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address."));
+export const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address.")).refine((v) => !isPhoneEmail(v), "Enter a valid email address.");
 
 /** An error whose message is safe to show the visitor. */
 export class Problem extends Error {
@@ -50,8 +53,11 @@ export async function read<T>(request: Request, shape: z.ZodType<T>): Promise<T>
   throw new Problem(400, issue.message, { field: issue.path.join(".") });
 }
 
-export async function requireAdmin() {
-  if (!(await isAdminToken((await cookies()).get(ADMIN_COOKIE)?.value))) throw new Problem(401, "Sign in to the admin panel again.");
+export async function requireAdmin(section: Section | "any" | "owner" = "owner"): Promise<Admin> {
+  const admin = await currentAdmin();
+  if (!admin) throw new Problem(401, "Sign in to the admin panel again.");
+  if (!mayOpen(admin, section)) throw new Problem(403, section === "owner" ? "Only the owner can do this." : `Your admin account can't open "${SECTIONS[section as Section]}". Ask the owner.`);
+  return admin;
 }
 
 export const getViewer = async () => readStudentToken((await cookies()).get(STUDENT_COOKIE)?.value);

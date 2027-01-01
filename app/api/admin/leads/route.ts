@@ -6,7 +6,7 @@ const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : 
 
 export const GET = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin();
+    await requireAdmin("people");
     const community = new URL(request.url).searchParams.get("list") === "community";
     const rows = community ? (await listMembers()).map((m) => [m.name, m.email, m.phone, m.profession, m.category, new Date(m.created_at).toISOString()]) : (await listLeads()).map((l) => [l.email, l.interest, new Date(l.created_at).toISOString()]);
     return new Response([community ? "name,email,phone,profession,field,joined" : "email,interest,signed_up", ...rows.map((r) => r.map(cell).join(","))].join("\r\n"), {

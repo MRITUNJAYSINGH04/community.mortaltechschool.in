@@ -80,3 +80,25 @@ export function CertificateButton({ id, email, name, title }: { id: string; emai
     </form>
   );
 }
+
+/** For someone who wrote in because they can't get in, or whose email nobody has checked. */
+export function AccountButtons({ id, who, unconfirmed }: { id: string; who: string; unconfirmed: boolean }) {
+  const router = useRouter();
+  const [note, setNote] = useState("");
+  return (
+    <>
+      {unconfirmed && <button type="button" className="btn btn-small text-ink" onClick={async () => {
+        if (!confirm(`Confirm that ${who} is really this person? They will see everything bought with that email.`)) return;
+        const reply = await send("/api/admin/users", { id, confirm: true }, "PATCH");
+        setNote(reply.ok ? "Confirmed." : reply.message);
+        router.refresh();
+      }}>Confirm account<span className="sr-only"> of {who}</span></button>}
+      <button type="button" className="btn btn-small text-ink" onClick={async () => {
+        if (!confirm(`Give ${who} a new password? Their old one stops working. Only do this once you know it's them.`)) return;
+        const reply = await send<{ password: string }>("/api/admin/users", { id });
+        setNote(reply.ok ? `New password: ${reply.data.password} (shown only now)` : reply.message);
+      }}>New password<span className="sr-only"> for {who}</span></button>
+      {note && <span role="status" className="w-full break-all font-mono text-ink">{note}</span>}
+    </>
+  );
+}

@@ -25,6 +25,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const createOrder = (order: { amount: number; currency: string; receipt: string; notes: Record<string, string> }) => call<RazorpayOrder>("orders", order);
 export const getPayment = (id: string) => call<RazorpayPayment>(`payments/${encodeURIComponent(id)}`);
 
+export type Settlement = { id: string; amount: number; status: string; fees: number; tax: number; utr: string | null; created_at: number };
+/** Money Razorpay has sent to the bank account, newest first. */
+export const listSettlements = async (count = 50) => (await call<{ items: Settlement[] }>(`settlements?count=${count}`)).items;
+
 /** Takes money the bank has approved but not yet moved. If Razorpay did it first, this fails, so look again. */
 export const capture = (p: RazorpayPayment) =>
   call<RazorpayPayment>(`payments/${encodeURIComponent(p.id)}/capture`, { amount: p.amount, currency: p.currency }).catch(() => getPayment(p.id));

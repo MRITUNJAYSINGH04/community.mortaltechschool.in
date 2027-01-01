@@ -1,0 +1,71 @@
+"use client";
+
+import { useState } from "react";
+import { FALLBACK_RATES, format, priceIn, regionFor, ZONES, type ZoneId, type Zones } from "@/lib/pricing";
+import type { EditorProduct } from "@/lib/store";
+import { Money } from "./fields";
+
+const place = new Intl.DisplayNames("en", { type: "region" });
+type Priced = Pick<EditorProduct, "priceInr" | "priceUsd" | "pricePpp" | "saleInr" | "saleUsd" | "autoPrice" | "fixed">;
+export const baseOf = (p: Priced) => ({ INR: p.priceInr, USD: p.priceUsd, ppp: p.pricePpp, saleINR: p.saleInr, saleUSD: p.saleUsd, auto: p.autoPrice, fixed: p.fixed });
+
+/** What people in each part of the world would see. Uses saved exchange rates, so the live price can differ a little. */
+export function PricePreview({ product, zones }: { product: Priced; zones: Zones }) {
+  if (!(product.priceInr >= 1)) return null;
+  const shown = ["IN", ...(Object.keys(ZONES) as ZoneId[]).map((id) => ZONES[id].sample), "GB", "VN"];
+  return (
+    <div className="panel p-5">
+      <p className="text-sm text-muted">About what people will see:</p>
+      <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-4">{shown.map((code) => { const region = regionFor(code, zones); return <li key={code}><span suppressHydrationWarning className="block text-sm text-low">{place.of(code)}</span><span suppressHydrationWarning className="font-mono">{format(priceIn(baseOf(product), region, region.currency, FALLBACK_RATES), region.currency)}</span></li>; })}</ul>
+    </div>
+  );
+}
+
+export function PriceFields({ product: p, change, zones }: { product: EditorProduct; change: (edit: (draft: EditorProduct) => void) => void; zones: Zones }) {
+  const [country, setCountry] = useState("US");
+  const off = p.saleInr && p.priceInr ? Math.round((1 - p.saleInr / p.priceInr) * 100) : 0;
+  const discount = (d: EditorProduct, percent: number) => {
+    const cut = (price: number, step: number) => Math.max(1, Math.round((price * (100 - percent)) / 100 / step) * step);
+    d.saleInr = percent > 0 ? cut(d.priceInr, 1) : null;
+    d.saleUsd = percent > 0 && !d.autoPrice ? cut(d.priceUsd, 0.5) : null;
+  };
+  return (
+    <div className="grid gap-6">
+      <div className="grid items-start gap-5 sm:grid-cols-3">
+        <Money label="Price in India (₹)" value={p.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; if (off) discount(d, off); })} />
+        <label className="block"><span className="label">Discount (%)</span><input className="field font-mono" type="number" min={0} max={95} step={1} value={off || ""} placeholder="0" onChange={(e) => change((d) => discount(d, Math.min(95, Math.max(0, Math.round(Number(e.target.value))))))} /></label>
+        <Money label="Price after discount (₹)" value={p.saleInr} onChange={(v) => change((d) => { d.saleInr = v; })} />
+      </div>
+      <p className="-mt-3 text-sm text-muted">While there is a discount, the full price is shown crossed out. Only use a full price you have really charged.</p>
+
+      <fieldset className="grid gap-3">
+        <legend className="label">Prices outside India</legend>
+        <label className="flex cursor-pointer gap-3"><input type="radio" name="abroad" className="mt-1 size-4 shrink-0 accent-signal" checked={p.autoPrice} onChange={() => change((d) => { d.autoPrice = true; d.saleUsd = null; })} /><span>Work them out for me<span className="block text-sm text-muted">The Indian price times the number you set for each part of the world under Prices and coupons, in that country&apos;s money.</span></span></label>
+        <label className="flex cursor-pointer gap-3"><input type="radio" name="abroad" className="mt-1 size-4 shrink-0 accent-signal" checked={!p.autoPrice} onChange={() => change((d) => { d.autoPrice = false; if (off) discount(d, off); })} /><span>I&apos;ll set a price in dollars<span className="block text-sm text-muted">Everyone outside India pays this, shown in their own money.</span></span></label>
+      </fieldset>
+      {!p.autoPrice && (
+        <div className="grid items-start gap-5 sm:grid-cols-3">
+          <Money label="Everywhere else ($)" value={p.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; if (off) discount(d, off); })} />
+          <Money label="Lower-income countries ($, optional)" value={p.pricePpp} onChange={(v) => change((d) => { d.pricePpp = v; })} />
+          <Money label="After discount ($)" value={p.saleUsd} onChange={(v) => change((d) => { d.saleUsd = v; })} />
+        </div>
+      )}
+
+      <div>
+        <p className="label">An exact price for one country (optional)</p>
+        <ul className="grid max-w-md gap-2">{Object.entries(p.fixed).map(([code, amount]) => (
+          <li key={code} className="flex items-center gap-3"><span className="min-w-0 flex-1">{place.of(code)}</span>
+            <input aria-label={`Price in ${place.of(code)}`} type="number" min={1} step="0.01" className="field w-32 font-mono" value={amount || ""} onChange={(e) => change((d) => { d.fixed[code] = Number(e.target.value); })} /><span className="w-10 font-mono text-sm text-low">{regionFor(code).currency}</span>
+            <button type="button" className="btn btn-small" onClick={() => change((d) => { delete d.fixed[code]; })}>Remove<span className="sr-only"> {place.of(code)}</span></button></li>
+        ))}</ul>
+        <div className="mt-3 flex max-w-md gap-3">
+          <select aria-label="Country" className="field" value={country} onChange={(e) => setCountry(e.target.value)}>{COUNTRIES.map((code) => <option key={code} value={code}>{place.of(code)}</option>)}</select>
+          <button type="button" className="btn whitespace-nowrap" disabled={country in p.fixed} onClick={() => change((d) => { const region = regionFor(country, zones); d.fixed[country] = priceIn({ ...baseOf(d), fixed: {} }, region, region.currency, FALLBACK_RATES, true); })}>Add country</button>
+        </div>
+      </div>
+      <PricePreview product={p} zones={zones} />
+    </div>
+  );
+}
+
+const COUNTRIES = [...new Set([...Object.values(ZONES).flatMap((z) => z.countries), ..."BR MX ZA KE NG EG ID MY TH PH VN TR AR CL CO GH TZ UG MA UA KZ".split(" ")])].filter((c) => c !== "IN").sort((a, b) => place.of(a)!.localeCompare(place.of(b)!));

@@ -2,8 +2,9 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { isFree, type Product } from "@/lib/catalog";
-import { format } from "@/lib/pricing";
+import { isFree, isPreorder, type Product } from "@/lib/catalog";
+import { format, lessPercent } from "@/lib/pricing";
+import { trafficSource } from "@/lib/source";
 import { send } from "@/lib/send";
 import { Dialog } from "./dialog";
 import { LeadForm } from "./lead-form";
@@ -13,7 +14,7 @@ const SUPPORT = "mortaltechschool@gmail.com";
 
 type Receipt = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 type Offer = { currency: string; price: number };
-type Order = Offer & { orderId: string; amount: number; key: string; title: string; switched: boolean };
+type Order = Offer & { orderId: string; amount: number; key: string; title: string; switched: boolean; prefill: { email?: string; contact?: string } };
 type View =
   | { step: "form"; message?: string; offer?: Offer }
   | { step: "busy"; message: string }
@@ -44,8 +45,10 @@ const pending = {
   clear: (slug: string) => { try { localStorage.removeItem(`mts_pending_${slug}`); } catch { /* storage is blocked */ } },
 };
 
-export function EnrolButton({ product, className = "" }: { product: Product; className?: string }) {
-  const { currency, price, region, onSale } = usePricing();
+export function EnrolButton({ product, className = "", label }: { product: Product; className?: string; label?: string }) {
+  const { currency, price, region, onSale, me } = usePricing();
+  const [coupon, setCoupon] = useState<{ code: string; percent: number } | null>(null);
+  const preorder = isPreorder(product);
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<View>({ step: "form" });
@@ -56,7 +59,8 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
   const path = usePathname();
   const selling = onSale.includes(product.slug);
   const free = isFree(product);
-  const offer: Offer = (view.step === "form" && view.offer) || { currency, price: price(product) };
+  const cost = (code: string) => (coupon ? lessPercent(price(product, code), coupon.percent, code) : price(product, code));
+  const offer: Offer = (view.step === "form" && view.offer) || { currency, price: cost(currency) };
 
   function open() {
     const receipt = pending.read(product.slug);
@@ -90,7 +94,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
   async function pay(event: FormEvent) {
     event.preventDefault();
     setView({ step: "busy", message: "Opening secure payment" });
-    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/razorpay/create-order", { product: product.slug, email, currency: offer.currency, price: offer.price }), loadRazorpay()]);
+    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/razorpay/create-order", { product: product.slug, ...(!me && { email }), currency: offer.currency, price: offer.price, coupon: coupon?.code, source: trafficSource() }), loadRazorpay()]);
     if (!reply.ok) return setView({ step: "form", message: reply.message, offer: reply.data.offer as Offer | undefined });
     if (!loaded) return setView({ step: "form", message: "The payment window was blocked. Check your connection or ad blocker, then try again. You have not been charged." });
     if (reply.data.switched) return setView({ step: "switched", order: reply.data, from: offer.currency });
@@ -101,7 +105,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
     let failure = "";
     const checkout = new window.Razorpay!({
       key: order.key, order_id: order.orderId, amount: order.amount, currency: order.currency,
-      name: "Mortal Tech School", description: order.title, prefill: { email }, theme: { color: "#050507" },
+      name: "Mortal Tech School", description: order.title, prefill: order.prefill, theme: { color: "#050507" },
       handler: (receipt: Receipt) => {
         pending.save(product.slug, receipt);
         dialog.current?.showModal();
@@ -110,7 +114,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
       modal: {
         ondismiss: () => {
           // A bank can refuse one currency and accept another. Offer dollars, but never switch without asking.
-          const retry = failure && !["USD", "INR"].includes(order.currency) ? { currency: "USD", price: price(product, "USD") } : undefined;
+          const retry = failure && !["USD", "INR"].includes(order.currency) ? { currency: "USD", price: cost("USD") } : undefined;
           setView({ step: "form", message: failure ? `The payment didn't go through: ${failure}` : "Payment cancelled. You have not been charged.", offer: retry });
           dialog.current?.showModal();
         },
@@ -124,7 +128,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
   return (
     <>
       <button type="button" disabled={claiming} onClick={selling && free ? claim : open} className={`btn btn-main ${className}`}>
-        {claiming ? "Opening…" : product.waitlist ? "Join the waitlist" : !selling ? "Notify me" : free ? (product.kind === "course" ? "Enrol for free" : "Get it free") : product.kind === "course" ? "Enrol now" : "Buy now"}<span className="sr-only">: {product.title}</span>
+        {claiming ? "Opening…" : product.waitlist ? "Join the waitlist" : !selling ? "Notify me" : preorder ? "Pre-order" : label ? label : free ? (product.kind === "course" ? "Enrol for free" : "Get it free") : product.kind === "course" ? "Enrol now" : "Buy now"}<span className="sr-only">: {product.title}</span>
       </button>
       {problem && <p role="alert" className="mb-3 text-sm text-warn">{problem}</p>}
       <Dialog ref={dialog} title={product.title}>
@@ -137,13 +141,15 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
           <form onSubmit={pay}>
             {view.message && <p role="alert" className="mb-5 border-l-2 border-warn pl-3 text-sm">{view.message}{view.offer && ` The price is now ${format(view.offer.price, view.offer.currency)}.`}</p>}
             <p className="font-mono text-3xl font-semibold tracking-[-0.03em]">{format(offer.price, offer.currency)}</p>
-            <p className="mt-1 text-sm text-muted">{offer.currency === "INR" ? "One payment. Nothing is added at checkout." : "One payment, with no Indian GST added. Your bank may charge a conversion fee."}</p>
-            {product.lessonsReady < product.lessons && product.kind === "course" && <p className="mt-4 border-l-2 border-warn pl-3 text-sm">{product.lessonsReady} of {product.lessons} lessons are available today. We&apos;re still adding the rest.</p>}
+            <p className="mt-1 text-sm text-muted">{coupon && <span className="block text-ok">{coupon.code}: {coupon.percent}% off. <button type="button" className="link" onClick={() => setCoupon(null)}>Take it off</button></span>}{offer.currency === "INR" ? "One payment. Nothing is added at checkout." : "One payment, with no Indian GST added. Your bank may charge a conversion fee."}</p>
+            {preorder ? <p className="mt-4 border-l-2 border-warn pl-3 text-sm"><strong>This is a pre-order.</strong> It isn&apos;t ready yet. You pay now, and {product.kind === "course" ? "each lesson" : "every file"} opens in your account as soon as we add it.</p> : product.lessonsReady < product.lessons && product.kind === "course" && <p className="mt-4 border-l-2 border-warn pl-3 text-sm">{product.lessonsReady} of {product.lessons} lessons are available today. We&apos;re still adding the rest.</p>}
+            {me ? <p className="mt-5 text-sm text-muted">It will be added to your account, <strong className="break-all text-ink">{me}</strong>.</p> : <>
             <label className="label mt-5" htmlFor={`${id}-email`}>Email</label>
             <input id={`${id}-email`} type="email" required maxLength={200} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field" placeholder="you@example.com" />
-            <p className="mt-1.5 text-sm text-muted">You&apos;ll sign in with this, so check it&apos;s right.</p>
+            <p className="mt-1.5 text-sm text-muted">Your purchase goes to this email, so check it&apos;s right. Have an account? <a className="link" href={`/login?next=${encodeURIComponent(path)}`}>Sign in first</a>.</p></>}
+            {!coupon && <CouponField product={product.slug} onFound={setCoupon} />}
             <button className="btn btn-main mt-4 w-full">Pay {format(offer.price, offer.currency)}</button>
-            <p className="mt-3 text-sm text-muted">{offer.currency === "INR" && region.tier === "india" ? "UPI, cards, NetBanking or wallets" : "International cards"}, through Razorpay. Sales are final once you have access: <a className="link" href="/policies#refunds">refund policy</a>.</p>
+            <p className="mt-3 text-sm text-muted">{offer.currency === "INR" && region.tier === "india" ? "UPI, cards, NetBanking or wallets" : "International cards"}, through Razorpay. {preorder ? "You can ask for a refund until the first part opens" : "Sales are final once you have access"}: <a className="link" href="/policies#refunds">refund policy</a>.</p>
           </form>
         ) : view.step === "switched" ? (
           <div role="alert">
@@ -157,7 +163,8 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
           <div role="status">
             <p className="text-lg font-medium">Payment received. You&apos;re in.</p>
             <a className="btn btn-main mt-4 w-full" href={view.url}>{product.kind === "course" ? "Start learning" : "Open it"}</a>
-            <p className="mt-4 text-sm text-muted">On another device, sign in with the same email and we&apos;ll send you a code. Payment ID <span className="break-all font-mono text-ink">{view.paymentId}</span>.</p>
+            {!me && <a className="btn mt-3 w-full" href="/login?new=1">Create an account</a>}
+            <p className="mt-4 text-sm text-muted">{me ? "It's in your account on every device." : "To open it on other devices, create an account with the same email in this browser."} Payment ID <span className="break-all font-mono text-ink">{view.paymentId}</span>.</p>
           </div>
         ) : (
           <div role="alert">
@@ -168,5 +175,25 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
         )}
       </Dialog>
     </>
+  );
+}
+
+/** Stays one quiet link until someone says they have a code. It isn't its own form, because it sits inside the payment form. */
+function CouponField({ product, onFound }: { product: string; onFound: (coupon: { code: string; percent: number }) => void }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  async function check() {
+    if (!code.trim()) return;
+    setNote("Checking…");
+    const reply = await send<{ code: string; percent: number }>("/api/coupons", { code, product });
+    if (reply.ok) onFound(reply.data); else setNote(reply.message);
+  }
+  if (!open) return <button type="button" className="link mt-3 text-sm text-muted" onClick={() => setOpen(true)}>Have a discount code?</button>;
+  return (
+    <div className="mt-4">
+      <div className="flex gap-2"><input aria-label="Discount code" className="field font-mono uppercase" maxLength={40} value={code} autoFocus onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void check(); } }} /><button type="button" className="btn" onClick={check}>Apply</button></div>
+      <p role="status" className="mt-1.5 text-sm text-muted">{note}</p>
+    </div>
   );
 }

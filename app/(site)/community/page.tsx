@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 import { CommunityForm } from "@/components/community-form";
 import { CheckItem, Icon } from "@/components/ui";
+import Link from "next/link";
+import { listGroups } from "@/lib/groups";
 import { getContent } from "@/lib/content";
 import { socials } from "@/lib/site-content";
 
 export const metadata: Metadata = { title: "Join the community", description: "Visual Virtuoso is Mortal Tech School's free community on WhatsApp and Telegram, for students, developers, creators and founders.", alternates: { canonical: "/community" } };
 
 export default async function Page() {
-  const content = await getContent(), { communityPage: words, links } = content;
+  const [content, groups] = await Promise.all([getContent(), listGroups(true).catch(() => [])]), { communityPage: words, links } = content;
   return (
     <main className="wrap grid items-start gap-x-16 gap-y-12 overflow-x-clip pb-20 pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:pt-16">
       <div>
         <h1 className="h1">{words.title}</h1>
         <p className="mt-5 max-w-xl text-lg text-muted">{words.text}</p>
         <ul className="mt-8 grid gap-3">{words.points.map((point) => <CheckItem key={point}>{point}</CheckItem>)}</ul>
+        {groups.length > 0 && <><h2 className="mb-4 mt-12 text-[1.3rem]">Chat here on the site</h2><ul className="grid max-w-xl gap-3">{groups.map((g) => <li key={g.id}><Link href={`/groups/${g.slug}`} className="panel block p-4 transition-colors hover:border-edge hover:bg-raised"><span className="font-semibold">{g.title}</span><span className="mt-0.5 block text-sm text-muted">{g.about || `${g.channels.length} channels`}{g.access === "buyers" && " For buyers."}</span></Link></li>)}</ul></>}
         <h2 className="mb-4 mt-12 text-[1.3rem]">Find us anywhere</h2>
         <ul className="grid max-w-xl gap-3 sm:grid-cols-2">
           {[...socials(content).filter((c) => c.icon !== "telegram"), { icon: "mail" as const, name: "Email", handle: links.email, href: `mailto:${links.email}` }].map((c) => (

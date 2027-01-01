@@ -1,0 +1,43 @@
+import { cookies } from "next/headers";
+import { appKeys, isApp } from "@/lib/apps";
+import { backTo, CONNECT_COOKIE, isConnect, originOf } from "@/lib/connect";
+import { finishOutlook, MailProblem } from "@/lib/mailbox";
+import { finishConnect, SocialError, subscribe } from "@/lib/social-api";
+import { saveAccount } from "@/lib/social";
+import { log } from "@/lib/store";
+
+export const maxDuration = 60;
+
+/** Where a service sends the admin back to, with a code we swap for a key. */
+export async function GET(request: Request, { params }: { params: Promise<{ app: string }> }) {
+  const { app } = await params, asked = new URL(request.url).searchParams, jar = await cookies();
+  const home = app === "outlook" ? "/admin/inbox" : "/admin/social/accounts";
+  /* A page of our own in between, because the admin's cookie isn't sent on a visit that began on another site. */
+  const next = (query: Record<string, string>) => {
+    const to = `${home}?${new URLSearchParams(query)}`.replaceAll("&", "&amp;");
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=${to}"><title>One moment</title><body style="background:#050507;color:#f4f6f5;font-family:system-ui;padding:3rem"><p>Taking you back. <a style="color:#00ff85" href="${to}">Continue</a></p>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  };
+  const allowed = isApp(app) && isConnect(app, jar.get(CONNECT_COOKIE)?.value, asked.get("state") ?? "");
+  jar.delete(CONNECT_COOKIE);
+  if (!allowed) return next({ problem: "expired" });
+  const code = asked.get("code");
+  if (!code) return next({ problem: "declined" });
+  try {
+    const back = backTo(app, originOf(request));
+    if (app === "outlook") {
+      const address = await finishOutlook(code, back);
+      await log(`Connected the mailbox ${address}`, "", undefined, "");
+      return next({ connected: address });
+    }
+    const keys = await appKeys(app);
+    if (!keys) return next({ problem: "keys" });
+    const accounts = await finishConnect(app, keys, back, code);
+    for (const a of accounts) { await saveAccount(a); if (a.platform === "instagram") await subscribe(a.externalId, a.token); }
+    const names = accounts.map((a) => a.name).join(", ").slice(0, 200);
+    await log(`Connected ${names}`, app, undefined, "");
+    return next({ connected: names });
+  } catch (error) {
+    if (!(error instanceof SocialError) && !(error instanceof MailProblem)) console.error("Connecting failed:", error);
+    return next({ problem: error instanceof SocialError || error instanceof MailProblem ? error.message : "failed" });
+  }
+}

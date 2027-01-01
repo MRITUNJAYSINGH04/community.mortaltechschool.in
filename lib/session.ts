@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, pbkdf2, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { jwtVerify, SignJWT } from "jose";
 import { appSecret } from "./app-secret.ts";
@@ -11,10 +11,17 @@ const ADMIN_HOURS = 8;
 const STUDENT_DAYS = 30;
 
 /**
- * Someone signed in with an emailed code sees everything bought with that email.
- * Someone who has just paid has not proved the email is theirs, so `orderId` limits them to that order.
+ * Someone who has proved an email is theirs (Google, GitHub or an emailed code) sees everything under it, and `orderId` is null.
+ * Anyone else is limited by it: to one order, if they have just paid, or to what this account itself got, if they made one by typing an email and a password.
+ * Without that limit, anyone could type a buyer's email and open what that buyer paid for.
  */
 export type Viewer = { email: string; orderId: string | null };
+const ACCOUNT = "acct_";
+export const accountScope = (userId: string) => ACCOUNT + userId;
+/** The account's ID, for someone signed in to an account whose email isn't confirmed. */
+export const accountOf = (viewer: Viewer | null) => (viewer?.orderId?.startsWith(ACCOUNT) ? viewer.orderId.slice(ACCOUNT.length) : null);
+/** Signed in to an account of their own, confirmed or not. False for someone who only came from a payment. */
+export const hasAccount = (viewer: Viewer | null): viewer is Viewer => Boolean(viewer && (!viewer.orderId || accountOf(viewer)));
 
 function secret(): Uint8Array {
   const value = appSecret();
@@ -34,36 +41,49 @@ export function same(a: string, b: string): boolean {
 export const isSigned = (message: string, signature: unknown, key: string | undefined) =>
   Boolean(key) && typeof signature === "string" && same(hmac(message, key!), signature);
 
-/** ADMIN_PASSWORD_HASH looks like pbkdf2:600000:<salt>:<hash>. The /admin/login page can make one for you. */
-export async function isAdminPassword(password: string): Promise<boolean> {
-  const [scheme, rounds, salt, hash] = (process.env.ADMIN_PASSWORD_HASH ?? "").split(":");
+const ROUNDS = 600_000;
+/** Looks like pbkdf2:600000:<salt>:<hash>, the same as ADMIN_PASSWORD_HASH. */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  return `pbkdf2:${ROUNDS}:${salt.toString("base64url")}:${(await promisify(pbkdf2)(password, salt, ROUNDS, 32, "sha256")).toString("base64url")}`;
+}
+
+/** Checks the owner's password, or a team member's when their saved hash is given. The /admin/login page can make the owner's. */
+export async function isAdminPassword(password: string, saved = process.env.ADMIN_PASSWORD_HASH ?? ""): Promise<boolean> {
+  const [scheme, rounds, salt, hash] = saved.split(":");
   if (scheme !== "pbkdf2" || !salt || !hash || !(Number(rounds) >= 100_000)) return false;
   const made = await promisify(pbkdf2)(password, Buffer.from(salt, "base64url"), Number(rounds), 32, "sha256");
   return same(made.toString("base64url"), hash);
 }
 
-/** The only people who can open the admin panel. Set in the environment, and checked again on every page and request. */
+/** The owner's emails. Only they can change settings and the team. Set in the environment, and checked again on every page and request. */
 const adminEmails = () => `${process.env.ADMIN_EMAIL ?? ""},${process.env.ADMIN_EMAILS ?? ""}`.toLowerCase().split(",").map((e) => e.trim()).filter(Boolean);
 export const isAdminEmail = (email: string) => adminEmails().includes(email.trim().toLowerCase());
 
 /** Changes when the admin password changes, which signs out every existing admin session. */
-const adminStamp = () => createHash("sha256").update(`${process.env.ADMIN_PASSWORD_HASH}`).digest("base64url").slice(0, 16);
+export const stampOf = (hash: string) => createHash("sha256").update(hash).digest("base64url").slice(0, 16);
+const adminStamp = () => stampOf(`${process.env.ADMIN_PASSWORD_HASH}`);
 
 /** Whether the separate admin password works. Admins can also sign in like anyone else, with an email in ADMIN_EMAILS. */
 export const adminReady = () => Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD_HASH && appSecret());
 
-export const makeAdminToken = (email: string) =>
-  new SignJWT({ email, stamp: adminStamp() }).setProtectedHeader({ alg: "HS256" }).setAudience("admin").setExpirationTime(`${ADMIN_HOURS}h`).sign(secret());
+/** `team` is the stamp of a team member's password. Without it, this is the owner. */
+export const makeAdminToken = (email: string, team?: string) =>
+  new SignJWT(team ? { email, team } : { email, stamp: adminStamp() }).setProtectedHeader({ alg: "HS256" }).setAudience("admin").setExpirationTime(`${ADMIN_HOURS}h`).sign(secret());
 
-export async function isAdminToken(token: string | undefined): Promise<boolean> {
-  if (!token) return false;
+/** Who an admin cookie belongs to. A team member still has to be looked up, because the owner can remove them at any time: lib/admin.ts does that. */
+export async function readAdminToken(token: string | undefined): Promise<{ email: string; team: string | null } | null> {
+  if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { audience: "admin", algorithms: ["HS256"] });
-    return payload.stamp === adminStamp() && isAdminEmail(String(payload.email));
+    const email = String(payload.email);
+    if (typeof payload.team === "string") return { email, team: payload.team };
+    return payload.stamp === adminStamp() && isAdminEmail(email) ? { email, team: null } : null;
   } catch {
-    return false;
+    return null;
   }
 }
+export const isAdminToken = async (token: string | undefined) => Boolean(await readAdminToken(token));
 
 export const makeStudentToken = (viewer: Viewer) =>
   new SignJWT({ ...viewer }).setProtectedHeader({ alg: "HS256" }).setAudience("student").setExpirationTime(`${STUDENT_DAYS}d`).sign(secret());
