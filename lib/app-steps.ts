@@ -31,7 +31,7 @@ const STEPS: Record<AppId, () => Pick<AppRow, "idName" | "secretName" | "steps">
     idName: "Client ID", secretName: "Client secret", paste: "Google shows both right after you press “Create”.",
     steps: [
       { title: "Turn on YouTube in Google Cloud", text: "Sign in with the Google account that owns the project, and press “Enable”. If you have no project yet, Google asks you to make one. It's free.", open: { label: "Open YouTube Data API v3", url: "https://console.cloud.google.com/apis/library/youtube.googleapis.com" } },
-      { title: "Name the app and publish it", text: "Under “Audience”, choose “External” and press “Publish app”. If it stays in testing, Google ends the connection every 7 days.", open: { label: "Open Google's app page", url: "https://console.cloud.google.com/auth/audience" }, copy: [name] },
+      { title: "Name the app and publish it", text: "Under “Audience”, choose “External” and press “Publish app”. If it stays in testing, Google ends the connection every 7 days. Google may warn that it hasn't checked the app. It is your own, so press “Advanced” and go on.", open: { label: "Open Google's app page", url: "https://console.cloud.google.com/auth/audience" }, copy: [name] },
       { title: "Make the login", text: "Choose the type “Web application”. Paste this address under “Authorised redirect URIs” and press “Create”.", open: { label: "Open “Create client”", url: "https://console.cloud.google.com/auth/clients/create" }, copy: [back("youtube")] },
     ],
   }),

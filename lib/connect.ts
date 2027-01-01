@@ -10,13 +10,14 @@ import { SITE } from "./site-url.ts";
 export const CONNECT_COOKIE = "__Host-mts_connect";
 export const connectCookie = { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 600 } as const;
 /** The pages a connection can start from, and go back to. */
-const HOMES: Record<string, string> = { accounts: "/admin/social/accounts", "auto-dm": "/admin/social/auto-dm", inbox: "/admin/inbox" };
-export const homeOf = (app: string, from: string | null | undefined) => HOMES[app === "outlook" ? "inbox" : from === "auto-dm" ? from : "accounts"]!;
+const STARTS = ["auto-dm", "youtube"];
+const HOMES: Record<string, string> = { accounts: "/admin/social/accounts", "auto-dm": "/admin/social/auto-dm", youtube: "/admin/social/youtube", inbox: "/admin/inbox" };
+export const homeOf = (app: string, from: string | null | undefined) => HOMES[app === "outlook" ? "inbox" : from && STARTS.includes(from) ? from : "accounts"]!;
 /** Only picks between our own pages, so it doesn't need to be secret. */
 export const fromOf = (cookie: string | undefined) => cookie?.split(".")[3];
 export function startConnect(app: string, from = "") {
   const state = randomBytes(18).toString("base64url"), until = Math.floor(Date.now() / 1000) + 600;
-  return { state, cookie: `${state}.${until}.${keyedHash(`connect:${app}:${state}:${until}`)}.${from === "auto-dm" ? from : ""}` };
+  return { state, cookie: `${state}.${until}.${keyedHash(`connect:${app}:${state}:${until}`)}.${STARTS.includes(from) ? from : ""}` };
 }
 export function isConnect(app: string, cookie: string | undefined, state: string): boolean {
   const [saved = "", until = "", mark = ""] = (cookie ?? "").split(".");

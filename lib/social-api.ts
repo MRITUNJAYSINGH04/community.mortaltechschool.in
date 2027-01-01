@@ -15,7 +15,7 @@ export class SocialError extends Error {
 }
 
 type Json = Record<string, unknown>;
-async function ask<T = Json>(url: string, options: { method?: string; token?: string; json?: unknown; form?: Record<string, string>; headers?: Record<string, string> } = {}): Promise<{ data: T; headers: Headers }> {
+export async function ask<T = Json>(url: string, options: { method?: string; token?: string; json?: unknown; form?: Record<string, string>; headers?: Record<string, string> } = {}): Promise<{ data: T; headers: Headers }> {
   let reply: Response;
   try {
     reply = await fetch(url, {
@@ -30,7 +30,10 @@ async function ask<T = Json>(url: string, options: { method?: string; token?: st
   let data: Json = {};
   try { data = text ? (JSON.parse(text) as Json) : {}; } catch { /* an empty or broken reply is handled by its status */ }
   if (reply.ok) return { data: data as T, headers: reply.headers };
-  const error = (typeof data.error === "object" && data.error ? data.error : data) as { message?: string; error_user_msg?: string; error_description?: string; code?: number };
+  const error = (typeof data.error === "object" && data.error ? data.error : data) as { message?: string; error_user_msg?: string; error_description?: string; code?: number; errors?: { reason?: string }[] };
+  // Google says "forbidden" for this, but it only means today's free share is used up.
+  const reason = Array.isArray(error.errors) ? error.errors[0]?.reason ?? "" : "", spent = /quota|rateLimit/i.test(reason);
+  if (spent) throw new SocialError("Google's free limit for today is used up. It starts again around 1 in the afternoon, India time.", true);
   const message = (error.error_user_msg || error.message || error.error_description || (typeof data.error_message === "string" ? data.error_message : "") || `It replied with error ${reply.status}.`).slice(0, 280);
   const signedOut = reply.status === 401 || error.code === 190 || data.error === "invalid_grant";
   throw new SocialError(message, !signedOut && (reply.status >= 500 || reply.status === 429 || [1, 2, 4, 17, 32, 613].includes(error.code ?? 0)), signedOut);
@@ -41,7 +44,8 @@ async function ask<T = Json>(url: string, options: { method?: string; token?: st
 /** Instagram isn't here: what it asks for is part of the configuration made in Meta's dashboard. */
 const SCOPES = {
   facebook: "pages_show_list,pages_read_engagement,pages_manage_posts",
-  youtube: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+  /** This one covers videos and comments. Google has no smaller one for answering comments. */
+  youtube: "https://www.googleapis.com/auth/youtube.force-ssl",
   linkedin: "openid profile w_member_social",
 };
 export type SocialApp = keyof typeof SCOPES | "instagram";
@@ -78,7 +82,8 @@ export async function finishConnect(app: SocialApp, keys: AppKeys, back: string,
     return pages.data.map((p) => ({ platform: "facebook", externalId: p.id, name: p.name, handle: "", avatar: p.picture?.data?.url ?? "", followers: p.followers_count ?? null, token: p.access_token, expiresAt: null }));
   }
   if (app === "youtube") {
-    const { data } = await ask<{ access_token: string; refresh_token?: string; expires_in: number }>("https://oauth2.googleapis.com/token", { form: swap });
+    const { data } = await ask<{ access_token: string; refresh_token?: string; expires_in: number; scope?: string }>("https://oauth2.googleapis.com/token", { form: swap });
+    if (data.scope && !data.scope.includes("youtube")) throw new SocialError("The box for YouTube wasn't ticked on Google's page. Connect again and tick it.");
     if (!data.refresh_token) throw new SocialError("Google didn't send a lasting key. Remove this site at myaccount.google.com/connections, then connect again.");
     return [{ ...(await youtubeProfile(data.access_token)), platform: "youtube", token: data.access_token, refresh: data.refresh_token, expiresAt: inSeconds(data.expires_in) }];
   }

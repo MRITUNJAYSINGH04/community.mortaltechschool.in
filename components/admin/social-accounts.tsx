@@ -9,7 +9,7 @@ import { useAct } from "./use-act";
 
 type Row = Omit<Account, "expires_at"> & { expires_at: string | null; today: number; gained: number | null };
 const NAMES: Record<Platform, string> = { instagram: "Instagram", facebook: "Facebook Page", youtube: "YouTube", linkedin: "LinkedIn" };
-const ABOUT: Record<Platform, string> = { instagram: "Posts, reels and auto DMs. Needs a Business or Creator account.", facebook: "Posts to the Pages you manage.", youtube: "Uploads videos and shorts to your channel.", linkedin: "Posts to your own profile." };
+const ABOUT: Record<Platform, string> = { instagram: "Posts, reels and auto DMs. Needs a Business or Creator account.", facebook: "Posts to the Pages you manage.", youtube: "Uploads and schedules videos, and answers comments.", linkedin: "Posts to your own profile." };
 
 export function SocialAccounts({ accounts, doors }: { accounts: Row[]; doors: Door[] }) {
   const { act, busy, note } = useAct();

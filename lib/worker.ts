@@ -7,6 +7,7 @@ import { SITE } from "./site-url.ts";
 import { freshToken, publish, readFollowers, SocialError, type Step } from "./social-api.ts";
 import { openAccounts, saveFollowers, setProblem } from "./social.ts";
 import { removeMedia, type Media } from "./storage.ts";
+import { findComments, sendReplies, tidyReplies } from "./youtube.ts";
 
 type Due = { id: string; account_id: string; step: Step; tries: number; title: string; caption: string; link: string; privacy: string; media: Media[] };
 
@@ -52,10 +53,10 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 export async function runDue(seconds = 240) {
   const end = Date.now() + seconds * 1000;
   try {
-    await findPeople();
+    await Promise.all([findPeople(), findComments()]);
     for (;;) {
       const jobs = await take();
-      await Promise.all([...jobs.map(work), sendMessages()]);
+      await Promise.all([...jobs.map(work), sendMessages(), sendReplies()]);
       if (jobs.length) continue;
       const [next] = await query<{ wait: number | null }>("select extract(epoch from min(t.next_at) - now())::float8 as wait from social_targets t join social_posts p on p.id = t.post_id where p.status = 'queued' and t.status = 'waiting'");
       if (next?.wait == null || next.wait > 45 || Date.now() + next.wait * 1000 > end - 30_000) return;
@@ -77,6 +78,7 @@ export async function daily() {
     catch (error) { if (error instanceof SocialError && error.account) await setProblem(a.id, "Connect this account again."); }
   }
   await tidyDms().catch((error: Error) => console.error("The auto DMs couldn't be tidied:", error.message));
+  await tidyReplies();
   const old = await query<Media>(
     `select m.* from media m where m.purpose = 'social' and m.ready and not m.gone and m.created_at < now() - interval '2 days'
        and not exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '2 days')))) limit 50`);
@@ -105,7 +107,8 @@ export async function startClock(): Promise<boolean> {
       where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
-         or (extract(minute from now())::int % 2 = 0 and exists (select 1 from public.dm_rules where active))`;
+         or exists (select 1 from public.yt_jobs where status = 'waiting' and next_at <= now())
+         or (extract(minute from now())::int % 2 = 0 and (exists (select 1 from public.dm_rules where active) or exists (select 1 from public.yt_rules where active)))`;
     await query("select cron.schedule($1, '* * * * *', $2)", [JOB, job]);
     await query("select cron.schedule($1, '30 20 * * *', $2)", [DAILY, call("/api/cron/clock?daily=1")]); // 2 at night in India
     return true;
