@@ -7,7 +7,7 @@ import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
  * The official API of each platform, and nothing else: no passwords, no browser pretending to be a phone, no proxies. That is what keeps accounts safe.
  * Checked against each platform's own documentation on 1 January 2027.
  */
-const META = "v27.0", LINKEDIN = "202611";
+const META = "v27.0", GRAPH = `https://graph.facebook.com/${META}`, LINKEDIN = "202611";
 
 /** `again` means trying later may work. `account` means the account has to be connected again. */
 export class SocialError extends Error {
@@ -38,19 +38,20 @@ async function ask<T = Json>(url: string, options: { method?: string; token?: st
 
 /* ---------- Signing in to each platform ---------- */
 
+/** Instagram isn't here: what it asks for is part of the configuration made in Meta's dashboard. */
 const SCOPES = {
-  instagram: "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages",
   facebook: "pages_show_list,pages_read_engagement,pages_manage_posts",
   youtube: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
   linkedin: "openid profile w_member_social",
 };
-export type SocialApp = keyof typeof SCOPES;
+export type SocialApp = keyof typeof SCOPES | "instagram";
 
 /** The platform's own sign-in page. It always asks which account, so several can be added one after another. */
 export function authorizeUrl(app: SocialApp, keys: AppKeys, back: string, state: string): string {
+  // Meta's "Unified login", the only one new apps get. It shows both ways in, with Instagram or with Facebook, and needs no Facebook Page.
+  if (app === "instagram") return `https://www.facebook.com/dialog/oauth?${new URLSearchParams({ client_id: keys.id, config_id: keys.config ?? "", redirect_uri: back, response_type: "code", prompt: "login", state })}`;
   const base = { client_id: keys.id, redirect_uri: back, response_type: "code", scope: SCOPES[app], state };
   const go = (url: string, extra: Record<string, string> = {}) => `${url}?${new URLSearchParams({ ...base, ...extra })}`;
-  if (app === "instagram") return go("https://www.instagram.com/oauth/authorize", { force_reauth: "true" });
   if (app === "facebook") return go(`https://www.facebook.com/${META}/dialog/oauth`, { auth_type: "rerequest" });
   if (app === "youtube") return go("https://accounts.google.com/o/oauth2/v2/auth", { access_type: "offline", prompt: "consent select_account" });
   return go("https://www.linkedin.com/oauth/v2/authorization");
@@ -62,17 +63,17 @@ const inSeconds = (n: unknown) => (Number(n) > 0 ? new Date(Date.now() + Number(
 export async function finishConnect(app: SocialApp, keys: AppKeys, back: string, code: string): Promise<NewAccount[]> {
   const swap = { client_id: keys.id, client_secret: keys.secret, redirect_uri: back, code, grant_type: "authorization_code" };
   if (app === "instagram") {
-    const { data } = await ask<{ access_token?: string; data?: { access_token: string }[] }>("https://api.instagram.com/oauth/access_token", { form: { ...swap, code: code.replace(/#_$/, "") } });
-    const short = data.access_token ?? data.data?.[0]?.access_token;
-    if (!short) throw new SocialError("Instagram didn't send a key.");
-    const { data: long } = await ask<{ access_token: string; expires_in: number }>(`https://graph.instagram.com/access_token?${new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: keys.secret, access_token: short })}`);
-    return [await instagramAccount(long.access_token, long.expires_in)];
+    const trade = (extra: Record<string, string>) => ask<{ access_token?: string; expires_in?: number }>(`${GRAPH}/oauth/access_token?${new URLSearchParams({ client_id: keys.id, client_secret: keys.secret, code: code.replace(/#_$/, ""), ...extra })}`);
+    // Meta's page for this login leaves the address out, and its general page says it has to be there. So the second way is tried if the first is refused.
+    const { data } = await trade({}).catch((error: SocialError) => { if (error.again) throw error; return trade({ redirect_uri: back }); });
+    if (!data.access_token) throw new SocialError("Instagram didn't send a key.");
+    return instagramAccounts(data.access_token, data.expires_in);
   }
   if (app === "facebook") {
-    const token = `https://graph.facebook.com/${META}/oauth/access_token`;
+    const token = `${GRAPH}/oauth/access_token`;
     const { data: short } = await ask<{ access_token: string }>(`${token}?${new URLSearchParams({ client_id: keys.id, client_secret: keys.secret, redirect_uri: back, code })}`);
     const { data: long } = await ask<{ access_token: string }>(`${token}?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: keys.id, client_secret: keys.secret, fb_exchange_token: short.access_token })}`);
-    const { data: pages } = await ask<{ data: { id: string; name: string; access_token: string; followers_count?: number; picture?: { data?: { url?: string } } }[] }>(`https://graph.facebook.com/${META}/me/accounts?fields=id,name,access_token,followers_count,picture&limit=100`, { token: long.access_token });
+    const { data: pages } = await ask<{ data: { id: string; name: string; access_token: string; followers_count?: number; picture?: { data?: { url?: string } } }[] }>(`${GRAPH}/me/accounts?fields=id,name,access_token,followers_count,picture&limit=100`, { token: long.access_token });
     if (!pages.data.length) throw new SocialError("That Facebook account doesn't manage any Pages, or none were ticked.");
     return pages.data.map((p) => ({ platform: "facebook", externalId: p.id, name: p.name, handle: "", avatar: p.picture?.data?.url ?? "", followers: p.followers_count ?? null, token: p.access_token, expiresAt: null }));
   }
@@ -86,10 +87,15 @@ export async function finishConnect(app: SocialApp, keys: AppKeys, back: string,
   return [{ platform: "linkedin", externalId: me.sub, name: me.name ?? "LinkedIn", handle: "", avatar: me.picture ?? "", followers: null, token: data.access_token, expiresAt: inSeconds(data.expires_in) }];
 }
 
-/** Also used when the admin pastes a key made in Meta's dashboard, which lasts 60 days. */
-export async function instagramAccount(token: string, expiresIn = 60 * 86_400): Promise<NewAccount> {
-  const { data: me } = await ask<{ user_id?: string; id: string; username: string; name?: string; profile_picture_url?: string; followers_count?: number }>(`https://graph.instagram.com/${META}/me?fields=user_id,username,name,profile_picture_url,followers_count`, { token });
-  return { platform: "instagram", externalId: String(me.user_id ?? me.id), name: me.name || me.username, handle: me.username, avatar: me.profile_picture_url ?? "", followers: me.followers_count ?? null, token, expiresAt: inSeconds(expiresIn) };
+type Profile = { name?: string; profile_picture_url?: string; followers_count?: number };
+/** Every account that was ticked during the login: one key opens them all. Also used when the admin pastes a key made in Meta's dashboard. */
+export async function instagramAccounts(token: string, expiresIn?: number): Promise<NewAccount[]> {
+  const { data } = await ask<{ data?: { id: string; username: string }[] }>(`${GRAPH}/me/assigned_instagram_accounts?fields=id,username&limit=100`, { token });
+  if (!data.data?.length) throw new SocialError("No Instagram account came with that login. Log in again and choose one. It has to be a Business or Creator account.");
+  return Promise.all(data.data.map(async ({ id, username }): Promise<NewAccount> => {
+    const me = await ask<Profile>(`${GRAPH}/${id}?fields=name,profile_picture_url,followers_count`, { token }).then((r) => r.data, (): Profile => ({}));
+    return { platform: "instagram", externalId: String(id), name: me.name || username, handle: username, avatar: me.profile_picture_url ?? "", followers: me.followers_count ?? null, token, expiresAt: inSeconds(expiresIn) };
+  }));
 }
 
 async function youtubeProfile(token: string) {
@@ -102,13 +108,12 @@ async function youtubeProfile(token: string) {
 /** Today's follower count, or null where the platform doesn't give one. */
 export async function readFollowers(a: OpenAccount): Promise<number | null> {
   const token = await freshToken(a);
-  if (a.platform === "instagram") return (await instagramAccount(token)).followers;
   if (a.platform === "youtube") return (await youtubeProfile(token)).followers;
-  if (a.platform === "facebook") return (await ask<{ followers_count?: number }>(`https://graph.facebook.com/${META}/${a.external_id}?fields=followers_count`, { token })).data.followers_count ?? null;
+  if (a.platform === "facebook" || a.platform === "instagram") return (await ask<{ followers_count?: number }>(`${GRAPH}/${a.external_id}?fields=followers_count`, { token })).data.followers_count ?? null;
   return null;
 }
 
-/** A key that works now. YouTube's last an hour and Instagram's 60 days, and both are renewed here. LinkedIn's can't be, so that account has to be connected again. */
+/** A key that works now. YouTube's last an hour and are renewed here. Instagram's don't run out unless the configuration in Meta's dashboard says so. LinkedIn's do, so that account has to be connected again. */
 export async function freshToken(a: OpenAccount): Promise<string> {
   if (!a.token) throw new SocialError("Connect this account again.", false, true);
   const left = a.expires_at ? new Date(a.expires_at).getTime() - Date.now() : Infinity;
@@ -120,11 +125,6 @@ export async function freshToken(a: OpenAccount): Promise<string> {
     return data.access_token;
   }
   if (left <= 0) throw new SocialError("The connection ran out. Connect this account again.", false, true);
-  if (a.platform === "instagram" && left < 20 * 86_400_000) {
-    const { data } = await ask<{ access_token: string; expires_in: number }>(`https://graph.instagram.com/refresh_access_token?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: a.token })}`);
-    await saveToken(a.id, data.access_token, inSeconds(data.expires_in));
-    return data.access_token;
-  }
   return a.token;
 }
 
@@ -141,10 +141,10 @@ const HOURS = 6 * 3600;
 const withLink = (work: Work) => [work.caption, work.link && !work.caption.includes(work.link) ? work.link : ""].filter(Boolean).join("\n\n");
 
 const instagram: Publish = async (a, token, work, step, save) => {
-  const me = `https://graph.instagram.com/${META}/${a.external_id}`;
+  const me = `${GRAPH}/${a.external_id}`;
   const make = async (body: Json) => (await ask<{ id: string }>(`${me}/media`, { token, json: body })).data.id;
   const state = async (id: string) => {
-    const { data } = await ask<{ status_code: string; status?: string }>(`https://graph.instagram.com/${META}/${id}?fields=status_code,status`, { token });
+    const { data } = await ask<{ status_code: string; status?: string }>(`${GRAPH}/${id}?fields=status_code,status`, { token });
     if (data.status_code === "ERROR" || data.status_code === "EXPIRED") throw new SocialError(`Instagram couldn't use the file. ${data.status ?? ""}`.trim());
     return data.status_code;
   };
@@ -165,12 +165,12 @@ const instagram: Publish = async (a, token, work, step, save) => {
   if ((await state(step.container)) !== "FINISHED") return { wait: 20, step };
   await save({ ...step, sending: true });
   const { data } = await ask<{ id: string }>(`${me}/media_publish`, { token, json: { creation_id: step.container } });
-  const link = await ask<{ permalink?: string }>(`https://graph.instagram.com/${META}/${data.id}?fields=permalink`, { token }).then((r) => r.data.permalink, () => undefined);
+  const link = await ask<{ permalink?: string }>(`${GRAPH}/${data.id}?fields=permalink`, { token }).then((r) => r.data.permalink, () => undefined);
   return { id: data.id, link: link ?? `https://www.instagram.com/${a.handle}/` };
 };
 
 const facebook: Publish = async (a, token, work, step, save) => {
-  const page = `https://graph.facebook.com/${META}/${a.external_id}`, out = (id: string) => ({ id, link: `https://www.facebook.com/${id}` });
+  const page = `${GRAPH}/${a.external_id}`, out = (id: string) => ({ id, link: `https://www.facebook.com/${id}` });
   const video = work.media.find(isVideo);
   if (video) {
     await save({ sending: true });
@@ -263,19 +263,19 @@ export type InstagramPost = { id: string; caption: string; kind: string; picture
 
 export async function instagramPosts(a: OpenAccount, limit: number): Promise<InstagramPost[]> {
   const { data } = await ask<{ data: { id: string; caption?: string; media_type: string; media_url?: string; thumbnail_url?: string; permalink: string; timestamp: string; comments_count?: number }[] }>(
-    `https://graph.instagram.com/${META}/${a.external_id}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=${limit}`, { token: await freshToken(a) });
+    `${GRAPH}/${a.external_id}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,comments_count&limit=${limit}`, { token: await freshToken(a) });
   return data.data.map((m) => ({ id: m.id, caption: (m.caption ?? "").slice(0, 160), kind: m.media_type, picture: m.thumbnail_url ?? (m.media_type === "VIDEO" ? "" : m.media_url ?? ""), permalink: m.permalink, at: m.timestamp, comments: m.comments_count ?? 0 }));
 }
 
 export async function instagramComments(a: OpenAccount, media: string): Promise<Comment[]> {
   const { data } = await ask<{ data: { id: string; text?: string; username?: string; from?: { id?: string; username?: string }; timestamp: string }[] }>(
-    `https://graph.instagram.com/${META}/${media}/comments?fields=id,text,username,from,timestamp&limit=50`, { token: await freshToken(a) });
+    `${GRAPH}/${media}/comments?fields=id,text,username,from,timestamp&limit=50`, { token: await freshToken(a) });
   return data.data.map((c) => ({ id: c.id, text: c.text ?? "", username: c.username ?? c.from?.username ?? "", from: c.from?.id ?? "", at: new Date(c.timestamp), media }));
 }
 
 /** A live video that is on right now, if Instagram lets this app see it. */
 export const instagramLive = async (a: OpenAccount): Promise<string[]> =>
-  ask<{ data?: { id: string }[] }>(`https://graph.instagram.com/${META}/${a.external_id}/live_media?fields=id`, { token: await freshToken(a) }).then(({ data }) => (data.data ?? []).map((m) => m.id), () => []);
+  ask<{ data?: { id: string }[] }>(`${GRAPH}/${a.external_id}/live_media?fields=id`, { token: await freshToken(a) }).then(({ data }) => (data.data ?? []).map((m) => m.id), () => []);
 
 /** `kind` is how the message came in: written to us, as a reply to a story, or with a post or reel in it. */
 export type Message = { id: string; from: string; username: string; text: string; at: Date; kind: "dm" | "story" | "share" | "other" };
@@ -283,7 +283,7 @@ type Talk = { data?: { updated_time?: string; messages?: { data?: { id: string; 
 
 /** What people wrote to the account in the last day, oldest first. */
 export async function instagramMessages(a: OpenAccount): Promise<Message[]> {
-  const token = await freshToken(a), read = (extra: string) => ask<Talk>(`https://graph.instagram.com/${META}/me/conversations?platform=instagram&limit=25&fields=${encodeURIComponent(`updated_time,messages.limit(6){id,created_time,from,message${extra}}`)}`, { token });
+  const token = await freshToken(a), read = (extra: string) => ask<Talk>(`${GRAPH}/${a.external_id}/conversations?limit=25&fields=${encodeURIComponent(`updated_time,messages.limit(6){id,created_time,from,message${extra}}`)}`, { token });
   // The story and the shared post aren't in every version of Instagram's answer. Without them, the plain messages still come.
   const { data } = await read(",story,shares").catch((error: SocialError) => { if (error.again || error.account) throw error; return read(""); });
   return (data.data ?? []).flatMap((t) => t.messages?.data ?? []).map((m): Message => ({ id: m.id, from: m.from?.id ?? "", username: m.from?.username ?? "", text: m.message ?? "", at: new Date(m.created_time), kind: m.story ? (m.story.mention ? "other" : "story") : m.shares?.data?.length ? "share" : "dm" }))
@@ -292,13 +292,13 @@ export async function instagramMessages(a: OpenAccount): Promise<Message[]> {
 
 /** Instagram only tells us this about people who have written to the account. */
 export const instagramPerson = async (a: OpenAccount, id: string): Promise<{ username?: string; is_user_follow_business?: boolean }> =>
-  ask<{ username?: string; is_user_follow_business?: boolean }>(`https://graph.instagram.com/${META}/${id}?fields=username,is_user_follow_business`, { token: await freshToken(a) }).then((r) => r.data, () => ({}));
+  ask<{ username?: string; is_user_follow_business?: boolean }>(`${GRAPH}/${id}?fields=username,is_user_follow_business`, { token: await freshToken(a) }).then((r) => r.data, () => ({}));
 
 /** A button opens a link, or answers us when it has none. */
 export type DmButton = { label: string; url?: string };
 /** Sends one private message, and returns who it went to. For a comment, Instagram allows one message within 7 days. After that, only people who wrote back in the last 24 hours. */
 export async function directMessage(a: OpenAccount, to: { comment_id: string } | { id: string }, text: string, buttons: DmButton[]): Promise<string> {
-  const url = `https://graph.instagram.com/${META}/${a.external_id}/messages`, token = await freshToken(a);
+  const url = `${GRAPH}/${a.external_id}/messages`, token = await freshToken(a);
   const go = async (message: Json) => (await ask<{ recipient_id?: string }>(url, { token, json: { recipient: to, message } })).data.recipient_id ?? "";
   if (buttons.length && text.length <= 640) {
     try {
@@ -310,11 +310,11 @@ export async function directMessage(a: OpenAccount, to: { comment_id: string } |
   }
   return go({ text: [text, ...buttons.map((b) => (b.url ? `${b.label}: ${b.url}` : `Reply “${b.label}” to go on.`))].join("\n\n") });
 }
-export const publicReply = async (a: OpenAccount, commentId: string, message: string) => ask(`https://graph.instagram.com/${META}/${commentId}/replies`, { token: await freshToken(a), json: { message } });
+export const publicReply = async (a: OpenAccount, commentId: string, message: string) => ask(`${GRAPH}/${commentId}/replies`, { token: await freshToken(a), json: { message } });
 
 /** Asks Instagram to tell us about messages and comments the moment they come. Comments need Meta's approval of the app, so if all of them together are refused, only messages are asked for. A failure is fine: we also look for ourselves. */
 export const subscribe = async (externalId: string, token: string): Promise<boolean> => {
   for (const fields of ["comments,live_comments,messages,messaging_postbacks", "messages,messaging_postbacks"])
-    if (await ask(`https://graph.instagram.com/${META}/${externalId}/subscribed_apps?subscribed_fields=${fields}`, { method: "POST", token }).then(() => true, () => false)) return true;
+    if (await ask(`${GRAPH}/${externalId}/subscribed_apps?subscribed_fields=${fields}`, { method: "POST", token }).then(() => true, () => false)) return true;
   return false;
 };

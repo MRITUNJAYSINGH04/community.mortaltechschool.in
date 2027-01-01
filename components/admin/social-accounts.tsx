@@ -50,7 +50,7 @@ export function SocialAccounts({ accounts, doors }: { accounts: Row[]; doors: Do
       )}
       <details className="mt-8 border-t border-line pt-4"><summary className="link w-fit text-sm text-muted">Add Instagram with a key from Meta&apos;s dashboard</summary>
         <form onSubmit={paste} className="mt-4 flex max-w-2xl flex-wrap items-end gap-3"><label className="min-w-0 flex-1 basis-72"><span className="label">Key</span><input name="token" type="password" required autoComplete="off" className="field font-mono" /></label><button className="btn" disabled={busy}>Add</button></form>
-        <p className="mt-2 max-w-2xl text-sm text-muted">In your Meta app, open “API setup with Instagram login” and press “Generate token” next to the account. It is renewed here by itself.</p></details>
+        <p className="mt-2 max-w-2xl text-sm text-muted">In your Meta app, open “API setup with Unified login” and press “Generate token” next to the account.</p></details>
       <section className="mt-10 max-w-2xl"><h2 className="text-lg">How your accounts stay safe</h2><ul className="mt-3 grid list-disc gap-2 pl-5 text-muted marker:text-low"><li>Only the platforms&apos; official connections are used. Passwords are never asked for.</li><li>Posts to several accounts go out 20 seconds apart, and no account goes over its daily number.</li><li>Auto DMs only answer people who commented or wrote first, well below Instagram&apos;s hourly limit.</li><li>There is no proxy. Hiding where posts come from looks like a fake account to Instagram and gets real ones blocked.</li></ul></section>
     </>
   );
