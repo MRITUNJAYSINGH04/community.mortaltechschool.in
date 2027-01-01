@@ -1,0 +1,12 @@
+import { countClick } from "@/lib/auto-dm";
+import { SITE } from "@/lib/site-url";
+
+/** Programs that open a link to draw its preview, or to check it. They aren't people. */
+const PROGRAMS = /bot|crawl|spider|facebookexternalhit|facebookcatalog|meta-external|whatsapp|preview|curl|python|headless/i;
+
+/** A button in an auto DM. It counts the tap and goes to the link the admin chose, and nowhere else. */
+export async function GET(request: Request, { params }: { params: Promise<{ code: string; button: string }> }) {
+  const { code, button } = await params;
+  const url = /^[0-9a-f]{12}$/.test(code) && /^[0-2]$/.test(button) ? await countClick(code, Number(button), !PROGRAMS.test(request.headers.get("user-agent") ?? "")) : null;
+  return new Response(null, { status: 302, headers: { Location: url ?? SITE, "Cache-Control": "no-store", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex" } });
+}

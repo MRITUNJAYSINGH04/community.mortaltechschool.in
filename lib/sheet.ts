@@ -1,5 +1,5 @@
 import "server-only";
-import { DatabaseDown, query } from "./db.ts";
+import { DatabaseDown, query, tx } from "./db.ts";
 import { seal } from "./seal.ts";
 import { hmac } from "./session.ts";
 import { SUBUNITS } from "./pricing.ts";
@@ -132,6 +132,9 @@ export async function sheetStatus(): Promise<SheetStatus> {
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const BATCH = 300;
 
+/** Changes many queued rows at once. It first waits until nobody else is changing the queue and keeps others out for that instant, so it and a sale or a sign-up can never block each other. */
+const alone = (sql: string, params: unknown[] = []) => tx(async (run) => { await run("lock table sheet_queue in exclusive mode"); return run(sql, params); });
+
 /** Sends everything in the queue. Safe to call as often as you like: only one runs at a time, and a second one waits its turn. */
 export async function syncSheet(): Promise<{ sent: number; problem: string }> {
   if (!sheetReady()) return { sent: 0, problem: "The Google Sheet isn't connected." };
@@ -151,7 +154,7 @@ export async function syncSheet(): Promise<{ sent: number; problem: string }> {
         if (!queued.length) break;
         await push(queued);
         // Rows that changed again while they were being sent have a new stamp, so they stay queued.
-        await query(
+        await alone(
           "delete from sheet_queue q using jsonb_to_recordset($1::jsonb) as t(tab text, key text, stamp timestamptz) where q.tab = t.tab and q.key = t.key and q.queued_at = t.stamp", [JSON.stringify(queued)]);
         await query("update admin_state set at = now() where key = 'sheet-lease'");
         sent += queued.length;
@@ -185,7 +188,7 @@ async function push(queued: { tab: string; key: string }[]) {
 
 /** Queues every row again, for a Sheet that is new, was edited by hand, or was emptied. */
 export const queueEverything = () =>
-  query(
+  alone(
     `insert into sheet_queue (tab, key)
      select 'Users_Log', id::text from users union all select 'Activity_Telemetry', id::text from events union all select 'Courses_Catalog', id::text from products where kind = 'course'
      union all select 'Digital_Products', id::text from products where kind <> 'course' union all select 'Course_Curriculum', id::text from lessons union all select 'Orders_Revenue', id from orders union all select 'Site_Content', id::text from site_versions

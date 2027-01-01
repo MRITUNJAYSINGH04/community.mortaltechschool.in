@@ -2,11 +2,9 @@
 
 import type { FormEvent } from "react";
 import { Tick } from "../ui";
-import { Copy } from "./copy";
 import { Note } from "./note";
+import { Setup, type AppRow } from "./setup";
 import { useAct } from "./use-act";
-
-export type AppRow = { id: string; name: string; where: string; set: boolean; back: string; idName: string; secretName: string; steps: string[]; also?: { label: string; value: string }[] };
 
 export function Connections({ apps, telegram, clock, local }: { apps: AppRow[]; telegram: string | null; clock: boolean; local: boolean }) {
   return (
@@ -36,23 +34,10 @@ function Clock({ on, local }: { on: boolean; local: boolean }) {
 
 function App({ app }: { app: AppRow }) {
   const { act, busy, note } = useAct();
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget, data = new FormData(form);
-    if ((await act("/api/admin/apps", { app: app.id, id: data.get("id"), secret: data.get("secret") }, "POST", "Saved. Now connect your accounts.")).ok) form.reset();
-  }
   return (
     <li><details><Head on={app.set} name={app.name} note={app.set ? "Ready" : "Not set up"} />
-      <div className="grid gap-5 border-t border-line bg-canvas px-5 py-4">
-        <ol className="grid max-w-3xl list-decimal gap-1.5 pl-5 text-muted marker:text-low">{app.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-        <p><a className="link" href={app.where} target="_blank" rel="noreferrer">Open the page where you make it</a></p>
-        {[{ label: "Redirect address", value: app.back }, ...(app.also ?? [])].map((a) => <div key={a.label}><span className="label">{a.label}</span><div className="flex flex-wrap items-center gap-3"><code className="min-w-0 break-all font-mono text-sm">{a.value}</code><Copy text={a.value} /></div></div>)}
-        <form onSubmit={save} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
-          <label><span className="label">{app.idName}</span><input name="id" required autoComplete="off" spellCheck={false} className="field font-mono" /></label>
-          <label><span className="label">{app.secretName}</span><input name="secret" type="password" required autoComplete="off" className="field font-mono" /></label>
-          <button className="btn btn-main" disabled={busy}>{app.set ? "Replace" : "Save"}</button>
-        </form>
-        <div className="flex flex-wrap items-center gap-4"><Note note={note} />{app.set && <button type="button" className="link text-sm text-muted" disabled={busy} onClick={() => confirm(`Remove the ${app.name} keys? Connected accounts may stop working.`) && act("/api/admin/apps", { app: app.id }, "DELETE")}>Remove the keys</button>}</div>
+      <div className="border-t border-line bg-canvas px-5 py-5"><Setup app={app} />
+        {app.set && <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-line pt-4"><button type="button" className="link text-sm text-muted" disabled={busy} onClick={() => confirm(`Remove the ${app.name} keys? Connected accounts may stop working.`) && act("/api/admin/apps", { app: app.id }, "DELETE")}>Remove the keys</button><Note note={note} /></div>}
       </div>
     </details></li>
   );

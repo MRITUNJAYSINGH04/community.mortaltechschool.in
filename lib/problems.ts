@@ -1,2 +1,2 @@
 /** What went wrong while connecting an account, in words for the admin. */
-export const PROBLEMS: Record<string, string> = { keys: "That service isn't set up yet. The owner adds its ID and secret under Settings, then Connections.", expired: "That took too long, or it was started in another browser. Try again.", declined: "You didn't give permission, so nothing was connected.", failed: "It couldn't be connected. Try again." };
+export const PROBLEMS: Record<string, string> = { keys: "That isn't set up yet. The owner does it once, with the button below.", expired: "That took too long, or it was started in another browser. Try again.", declined: "You didn't give permission, so nothing was connected.", failed: "It couldn't be connected. Try again." };

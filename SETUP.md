@@ -163,7 +163,7 @@ It is the page at `/community`, and the old community address leads there. Peopl
 
 ## 8. Connect social media, mail and groups
 
-All of this is in `/admin`. **Settings**, **Connections** lists the steps and the exact addresses to copy for each service. Secrets are encrypted in the database with `JWT_SECRET`, so if you change `JWT_SECRET`, connect everything again.
+All of this is in `/admin`. Press **Connect** under **Accounts** or **Auto DM**. The first time, it shows the set-up one step at a time, with the exact addresses to copy, and ends at the platform's own login. After that the button goes straight to the login, for as many accounts as you like. The same steps are also under **Settings**, **Connections**. Secrets are encrypted in the database with `JWT_SECRET`, so if you change `JWT_SECRET`, connect everything again.
 
 | What | What you need | Good to know |
 | --- | --- | --- |
@@ -178,7 +178,9 @@ All of this is in `/admin`. **Settings**, **Connections** lists the steps and th
 
 **The minute clock.** Scheduled posts and auto DMs need something that wakes the site every minute. Press **Start** next to **Minute clock** in **Settings**. It uses Supabase's own scheduler, and runs the daily clean-up too. Until then they go out while the panel is open.
 
-**Auto DM.** When someone comments one of your words, they get one message. Instagram allows this within 7 days of the comment. The site looks at new comments every few minutes, and at once if you also set up the webhook shown in **Settings**.
+**Auto DM.** It can start when someone comments on a post or reel, sends a DM, replies to a story, comments on a live, or sends you a post. Live comments need Meta's approval of the app. The others work for your own accounts without it. You can ask people to follow, or for their email, before they get the message. Instagram only lets a site see who follows after the person has written back or tapped a button, so those automations send one short question first.
+
+The site looks for new comments about every two minutes and for new messages about every minute while someone is being answered. To answer within seconds, set up the two values under **Auto DM**, **Speed**. Buttons go through `/go/…` on this site, so taps can be counted.
 
 **Other admins.** Add them in **Settings**, **Team**, and tick what each one may open.
 

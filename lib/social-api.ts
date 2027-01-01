@@ -273,20 +273,48 @@ export async function instagramComments(a: OpenAccount, media: string): Promise<
   return data.data.map((c) => ({ id: c.id, text: c.text ?? "", username: c.username ?? c.from?.username ?? "", from: c.from?.id ?? "", at: new Date(c.timestamp), media }));
 }
 
-/** One private message to someone who commented. Instagram allows one for each comment, within 7 days. */
-export async function privateReply(a: OpenAccount, commentId: string, text: string, buttons: { label: string; url: string }[]) {
-  const url = `https://graph.instagram.com/${META}/${a.external_id}/messages`, token = await freshToken(a), recipient = { comment_id: commentId };
+/** A live video that is on right now, if Instagram lets this app see it. */
+export const instagramLive = async (a: OpenAccount): Promise<string[]> =>
+  ask<{ data?: { id: string }[] }>(`https://graph.instagram.com/${META}/${a.external_id}/live_media?fields=id`, { token: await freshToken(a) }).then(({ data }) => (data.data ?? []).map((m) => m.id), () => []);
+
+/** `kind` is how the message came in: written to us, as a reply to a story, or with a post or reel in it. */
+export type Message = { id: string; from: string; username: string; text: string; at: Date; kind: "dm" | "story" | "share" | "other" };
+type Talk = { data?: { updated_time?: string; messages?: { data?: { id: string; created_time: string; from?: { id?: string; username?: string }; message?: string; story?: { mention?: unknown; reply_to?: unknown }; shares?: { data?: unknown[] } }[] } }[] };
+
+/** What people wrote to the account in the last day, oldest first. */
+export async function instagramMessages(a: OpenAccount): Promise<Message[]> {
+  const token = await freshToken(a), read = (extra: string) => ask<Talk>(`https://graph.instagram.com/${META}/me/conversations?platform=instagram&limit=25&fields=${encodeURIComponent(`updated_time,messages.limit(6){id,created_time,from,message${extra}}`)}`, { token });
+  // The story and the shared post aren't in every version of Instagram's answer. Without them, the plain messages still come.
+  const { data } = await read(",story,shares").catch((error: SocialError) => { if (error.again || error.account) throw error; return read(""); });
+  return (data.data ?? []).flatMap((t) => t.messages?.data ?? []).map((m): Message => ({ id: m.id, from: m.from?.id ?? "", username: m.from?.username ?? "", text: m.message ?? "", at: new Date(m.created_time), kind: m.story ? (m.story.mention ? "other" : "story") : m.shares?.data?.length ? "share" : "dm" }))
+    .filter((m) => m.from && m.from !== a.external_id && m.username !== a.handle && Date.now() - m.at.getTime() < 86_400_000).sort((x, y) => x.at.getTime() - y.at.getTime());
+}
+
+/** Instagram only tells us this about people who have written to the account. */
+export const instagramPerson = async (a: OpenAccount, id: string): Promise<{ username?: string; is_user_follow_business?: boolean }> =>
+  ask<{ username?: string; is_user_follow_business?: boolean }>(`https://graph.instagram.com/${META}/${id}?fields=username,is_user_follow_business`, { token: await freshToken(a) }).then((r) => r.data, () => ({}));
+
+/** A button opens a link, or answers us when it has none. */
+export type DmButton = { label: string; url?: string };
+/** Sends one private message, and returns who it went to. For a comment, Instagram allows one message within 7 days. After that, only people who wrote back in the last 24 hours. */
+export async function directMessage(a: OpenAccount, to: { comment_id: string } | { id: string }, text: string, buttons: DmButton[]): Promise<string> {
+  const url = `https://graph.instagram.com/${META}/${a.external_id}/messages`, token = await freshToken(a);
+  const go = async (message: Json) => (await ask<{ recipient_id?: string }>(url, { token, json: { recipient: to, message } })).data.recipient_id ?? "";
   if (buttons.length && text.length <= 640) {
     try {
-      return await ask(url, { token, json: { recipient, message: { attachment: { type: "template", payload: { template_type: "button", text, buttons: buttons.slice(0, 3).map((b) => ({ type: "web_url", url: b.url, title: b.label })) } } } } });
+      return await go({ attachment: { type: "template", payload: { template_type: "button", text, buttons: buttons.slice(0, 3).map((b) => (b.url ? { type: "web_url", url: b.url, title: b.label } : { type: "postback", title: b.label, payload: "next" })) } } });
     } catch (error) {
-      // Buttons aren't promised for this kind of message. If Instagram says no to them, nothing was sent, so send the links as text.
+      // Buttons aren't promised for every kind of message. If Instagram says no to them, nothing was sent, so send it as text.
       if (!(error instanceof SocialError) || error.again || error.account) throw error;
     }
   }
-  return ask(url, { token, json: { recipient, message: { text: [text, ...buttons.map((b) => `${b.label}: ${b.url}`)].join("\n\n") } } });
+  return go({ text: [text, ...buttons.map((b) => (b.url ? `${b.label}: ${b.url}` : `Reply “${b.label}” to go on.`))].join("\n\n") });
 }
 export const publicReply = async (a: OpenAccount, commentId: string, message: string) => ask(`https://graph.instagram.com/${META}/${commentId}/replies`, { token: await freshToken(a), json: { message } });
 
-/** Asks Instagram to tell us about comments the moment they come. Only works once the Meta app is live with full access, so a failure is fine: we also look for ourselves. */
-export const subscribe = (externalId: string, token: string) => ask(`https://graph.instagram.com/${META}/${externalId}/subscribed_apps?subscribed_fields=comments`, { method: "POST", token }).then(() => true, () => false);
+/** Asks Instagram to tell us about messages and comments the moment they come. Comments need Meta's approval of the app, so if all of them together are refused, only messages are asked for. A failure is fine: we also look for ourselves. */
+export const subscribe = async (externalId: string, token: string): Promise<boolean> => {
+  for (const fields of ["comments,live_comments,messages,messaging_postbacks", "messages,messaging_postbacks"])
+    if (await ask(`https://graph.instagram.com/${META}/${externalId}/subscribed_apps?subscribed_fields=${fields}`, { method: "POST", token }).then(() => true, () => false)) return true;
+  return false;
+};

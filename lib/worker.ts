@@ -1,5 +1,5 @@
 import "server-only";
-import { findComments, sendMessages } from "./auto-dm.ts";
+import { findPeople, sendMessages, tidyDms } from "./auto-dm.ts";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
@@ -48,11 +48,11 @@ async function work(job: Due) {
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** Posts what is due and answers comments. Safe to start many times at once. It keeps going for a few minutes while something is nearly ready. */
+/** Posts what is due and answers people. Safe to start many times at once. It keeps going for a few minutes while something is nearly ready. */
 export async function runDue(seconds = 240) {
   const end = Date.now() + seconds * 1000;
   try {
-    await findComments();
+    await findPeople();
     for (;;) {
       const jobs = await take();
       await Promise.all([...jobs.map(work), sendMessages()]);
@@ -76,10 +76,12 @@ export async function daily() {
     try { await freshToken(a); const n = await readFollowers(a); await query("update social_accounts set followers = coalesce($2, followers), checked_at = now() where id = $1", [a.id, n]); if (n !== null) await saveFollowers(a.id, n); }
     catch (error) { if (error instanceof SocialError && error.account) await setProblem(a.id, "Connect this account again."); }
   }
+  await tidyDms().catch((error: Error) => console.error("The auto DMs couldn't be tidied:", error.message));
   const old = await query<Media>(
     `select m.* from media m where m.purpose = 'social' and m.ready and not m.gone and m.created_at < now() - interval '2 days'
        and not exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '2 days')))) limit 50`);
   for (const m of old) await removeMedia(m).catch((error: Error) => console.error("A file couldn't be deleted:", error.message));
+  if (await clockRuns()) await startClock(); // so a new version of the site also gets its new clock
   await query("delete from visitors where day < (now() at time zone 'Asia/Kolkata')::date - 400");
 }
 
@@ -102,6 +104,7 @@ export async function startClock(): Promise<boolean> {
     const job = `${call("/api/cron/clock")}
       where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
+         or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
          or (extract(minute from now())::int % 2 = 0 and exists (select 1 from public.dm_rules where active))`;
     await query("select cron.schedule($1, '* * * * *', $2)", [JOB, job]);
     await query("select cron.schedule($1, '30 20 * * *', $2)", [DAILY, call("/api/cron/clock?daily=1")]); // 2 at night in India
@@ -111,4 +114,10 @@ export async function startClock(): Promise<boolean> {
     return false;
   }
 }
-export const clockRuns = async (): Promise<boolean> => (await query("select 1 from cron.job where jobname in ($1, $2) and active", [JOB, DAILY]).catch(() => [])).length === 2;
+/** Asks whether the scheduler is there at all first. A missing table would make lib/db.ts set up the whole database again. */
+export async function clockRuns(): Promise<boolean> {
+  try {
+    if (!(await query("select 1 where to_regclass('cron.job') is not null")).length) return false;
+    return (await query("select 1 from cron.job where jobname in ($1, $2) and active", [JOB, DAILY])).length === 2;
+  } catch { return false; }
+}
