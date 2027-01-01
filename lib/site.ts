@@ -6,7 +6,6 @@ export const INSTRUCTOR = {
   bio: "Teaches cybersecurity, OSINT and ethical hacking to more than 380,000 followers on Instagram, and builds Mortal Tech School.",
   photo: "",
   instagram: "https://www.instagram.com/myself_immortal/",
-  youtube: "https://www.youtube.com/@mortaltechschool",
 };
 
 export const EMAIL = "mortaltechschool@gmail.com";
@@ -21,11 +20,11 @@ export const CHANNELS = {
   professionals: { name: "WhatsApp channel for professionals", handle: "Professionals", href: "https://whatsapp.com/channel/0029VbCgXeX3mFXzodw2KM2M" },
 } as const;
 
-/** Read from the public pages on 1 January 2027. Each one links to where a visitor can check it, so update them together. */
+/** The first was read from the public page on 1 January 2027. The others count the masterclass, so change them here or under Appearance when it changes. */
 export const PROOF = [
   { figure: "388K", label: "follow Mritunjay on Instagram", href: CHANNELS.founder.href },
-  { figure: "26K", label: "subscribers on YouTube", href: CHANNELS.youtube.href },
-  { figure: "222", label: "free videos on YouTube", href: `${CHANNELS.youtube.href}/videos` },
+  { figure: "145", label: "video lessons", href: "" },
+  { figure: "15", label: "modules, step by step", href: "" },
 ];
 
 /** The logo from the YouTube channel, measured on a 100 by 100 square: a white ring, a black disc and four stepping blocks. */
