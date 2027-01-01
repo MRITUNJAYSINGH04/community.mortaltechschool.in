@@ -5,6 +5,7 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { FORMAT_NAMES, kindName, LEVELS, TRACK_NAMES, type Format, type Level, type TrackId } from "@/lib/catalog";
 import { driveLink, videoLink } from "@/lib/links";
 import { FALLBACK_RATES, format, priceIn } from "@/lib/pricing";
+import { uploadPicture } from "@/lib/picture";
 import { send } from "@/lib/send";
 import type { EditorProduct } from "@/lib/store";
 import { Cover } from "../ui";
@@ -69,15 +70,15 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
     event.target.value = "";
     if (!picture) return;
     setBusy(true);
-    const reply = await fetch("/api/admin/images", { method: "POST", body: picture }).then(async (r) => ({ ok: r.ok, ...(await r.json()) as { url?: string; message?: string } }), () => ({ ok: false, message: "We couldn't reach the server.", url: undefined }));
+    const result = await uploadPicture(picture);
     setBusy(false);
-    if (reply.ok && reply.url) { const { url } = reply; change((d) => { d.thumbnail = url; }); } else setMessage({ text: reply.message ?? "That picture couldn't be saved.", bad: true });
+    if ("url" in result) change((d) => { d.thumbnail = result.url; }); else setMessage({ text: result.problem, bad: true });
   }
 
   return (
     <>
       <div className="sticky top-0 z-20 -mx-5 -mt-7 bg-canvas px-5 pt-7 max-lg:top-[7.25rem] lg:-mx-9 lg:px-9">
-        <p className="text-sm text-low"><Link href="/admin/products" className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>Course studio</Link> / {kindName(product)}</p>
+        <p className="text-sm text-low"><Link href={product.kind === "course" ? "/admin/courses" : "/admin/products"} className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>{product.kind === "course" ? "Courses" : "Digital products"}</Link> / {product.kind === "course" ? product.title || "Untitled" : kindName(product)}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="min-w-0 flex-1 basis-72 text-[1.5rem] sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
           <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
@@ -120,9 +121,14 @@ export function ProductEditor({ initial, others }: { initial: EditorProduct; oth
               </select></label>
             <label><span className="label">Level</span>
               <select className="field" value={product.level} onChange={(e) => change((d) => { d.level = e.target.value as Level; })}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></label>
+            {product.kind === "course" && (
+              <label><span className="label">Certificate pass mark (%)</span><input className="field font-mono" type="number" min={1} max={100} step={1} value={product.passPercent || ""} onChange={(e) => change((d) => { d.passPercent = Number(e.target.value); })} />
+                <span className="mt-1 block text-sm text-low">The share of lessons a student finishes to get the certificate. People who already have one keep it.</span></label>
+            )}
+            <label className="flex cursor-pointer gap-3 self-center"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.featured} onChange={(e) => change((d) => { d.featured = e.target.checked; })} /><span>Featured<span className="block text-sm text-muted">Shows it on the home page. Up to six show.</span></span></label>
             <Text label="Earlier name (optional)" value={product.formerly} onChange={(v) => change((d) => { d.formerly = v; })} note="Shown small on the course page, so past buyers recognise it." />
             <div>
-              <Text label="Cover picture (optional)" value={product.thumbnail} placeholder="https://…" onChange={(v) => change((d) => { d.thumbnail = v; })} note="Paste a link, or upload a 16:9 picture up to 1 MB. Without one, we draw a cover." />
+              <Text label="Cover picture (optional)" value={product.thumbnail} placeholder="https://…" onChange={(v) => change((d) => { d.thumbnail = v; })} note="Paste a link, or upload a 16:9 picture. Without one, we draw a cover." />
               <label className="btn btn-small mt-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">Upload a picture<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={upload} /></label>
             </div>
             <Cover slug={live.slug} kind={product.kind} track={product.track} thumbnail={/^(https:\/\/.|\/api\/images\/)/.test(product.thumbnail) ? product.thumbnail : ""} className="rounded-lg border border-line" />

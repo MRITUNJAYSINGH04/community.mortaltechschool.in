@@ -48,7 +48,7 @@ export const PRODUCTS: Seed[] = [
   },
   {
     slug: "cybersecurity-ai-defense",
-    track: "hacking",
+    track: "cyber",
     kind: "course",
     title: "Ultimate Cybersecurity & AI Defense Bootcamp",
     summary: "How attacks work and how to stop them: networks, malware, cryptography and risk, then AI threats such as prompt injection, voice cloning and agents with too much power.",
@@ -161,7 +161,7 @@ export const PRODUCTS: Seed[] = [
   },
   {
     slug: "bootcamp",
-    track: "hacking",
+    track: "cyber",
     kind: "course",
     title: "Ethical Hacking & Digital Forensics Bootcamp",
     formerly: "Unethical/Ethical Hacking, Cybersecurity & Digital Forensics Bootcamp",

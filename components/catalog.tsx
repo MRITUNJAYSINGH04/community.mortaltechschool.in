@@ -8,7 +8,7 @@ import { Cover, Icon, LevelBadge, Status } from "./ui";
 
 type Filter = "all" | "cyber" | "ai" | "digital";
 const FILTERS: [Filter, string][] = [["all", "All"], ["cyber", "Cybersecurity"], ["ai", "AI"], ["digital", "Toolkits"]];
-const MARKS: Record<TrackId, string> = { ai: "var(--color-ai)", agents: "var(--color-agents)", hacking: "var(--color-signal)", osint: "var(--color-osint)" };
+const MARKS: Record<TrackId, string> = { ai: "var(--color-ai)", agents: "var(--color-agents)", hacking: "var(--color-signal)", cyber: "var(--color-signal)", osint: "var(--color-osint)" };
 const isAi = (p: Product) => p.track === "ai" || p.track === "agents";
 
 const inFilter = (p: Product, filter: Filter) => filter === "all" || (filter === "digital" ? p.kind !== "course" : p.kind === "course" && isAi(p) === (filter === "ai"));

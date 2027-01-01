@@ -4,5 +4,5 @@ import { listAllProducts } from "@/lib/store";
 
 export default async function Page() {
   await adminPage();
-  return <ProductList products={await listAllProducts()} />;
+  return <ProductList products={(await listAllProducts()).filter((p) => p.kind !== "course")} />;
 }

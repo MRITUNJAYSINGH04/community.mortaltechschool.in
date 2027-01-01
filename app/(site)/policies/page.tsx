@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { getContent } from "@/lib/content";
 
 export const metadata: Metadata = { title: "Refunds, privacy and terms", description: "Our refund policy, what we store about you, and the rules for using our courses." };
 
-const Mail = () => <a className="link" href="mailto:mortaltechschool@gmail.com">mortaltechschool@gmail.com</a>;
+async function Mail() {
+  const { links: { email } } = await getContent();
+  return <a className="link" href={`mailto:${email}`}>{email}</a>;
+}
 
 export default function Page() {
   return (
@@ -26,7 +30,7 @@ export default function Page() {
       <Part id="terms" title="Terms">
         <p>A purchase is for one person. Don&apos;t share your access, or copy, record or resell lessons and files. We can close an account that does.</p>
         <p>Use what you learn only on systems you own or have written permission to test. You are responsible for what you do with it.</p>
-        <p>Certificates show that you completed at least 75% of a course. They are not industry certifications, and we don&apos;t promise a job, income or exam result.</p>
+        <p>Certificates show that you completed the share of a course that its page asks for, usually 75%. They are not industry certifications, and we don&apos;t promise a job, income or exam result.</p>
       </Part>
       <Part id="contact" title="Contact"><p>Mortal Tech School, <Mail /></p></Part>
     </main>

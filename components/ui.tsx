@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { levelName, type Kind, type Level, type TrackId } from "@/lib/catalog";
 import { coverArt } from "@/lib/cover-art";
-import { INSTRUCTOR, LOGO } from "@/lib/site";
+import { LOGO } from "@/lib/site";
+import type { SiteContent } from "@/lib/site-content";
 
 const PATHS = {
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
@@ -62,18 +63,20 @@ export function LevelBadge({ level }: { level: Level }) {
   );
 }
 
-export function Avatar({ large }: { large?: boolean }) {
+type Who = Pick<SiteContent["instructor"], "name" | "role" | "photo">;
+
+export function Avatar({ who, large }: { who: Who; large?: boolean }) {
   const size = large ? "size-20 text-2xl" : "size-10 text-sm";
-  if (INSTRUCTOR.photo)
-    // eslint-disable-next-line @next/next/no-img-element -- a small local file that needs no resizing
-    return <img src={INSTRUCTOR.photo} alt="" className={`shrink-0 rounded-[4px] border border-edge object-cover ${size}`} />;
-  return <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-[4px] border border-edge bg-raised font-display font-semibold ${size}`}>{INSTRUCTOR.name.split(" ").map((w) => w[0]).join("")}</span>;
+  if (who.photo)
+    // eslint-disable-next-line @next/next/no-img-element -- can be on any host
+    return <img src={who.photo} alt="" className={`shrink-0 rounded-[4px] border border-edge object-cover ${size}`} />;
+  return <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-[4px] border border-edge bg-raised font-display font-semibold ${size}`}>{who.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("")}</span>;
 }
 
-export const Instructor = () => (
+export const Instructor = ({ who }: { who: Who }) => (
   <span className="flex items-center gap-3">
-    <Avatar />
-    <span><span className="block font-semibold leading-snug">{INSTRUCTOR.name}</span><span className="block text-[0.8rem] text-low">Instructor &amp; Founder</span></span>
+    <Avatar who={who} />
+    <span><span className="block font-semibold leading-snug">{who.name}</span><span className="block text-[0.8rem] text-low">{who.role.split(",")[0]}</span></span>
   </span>
 );
 

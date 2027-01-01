@@ -13,11 +13,13 @@ import { Notes } from "./notes";
 import { Markdown } from "./markdown";
 import { Player, type PlayerHandle } from "./player";
 import { Avatar, Cover, Icon, Progress, Status, Tick } from "./ui";
-import { INSTRUCTOR } from "@/lib/site";
+import type { SiteContent } from "@/lib/site-content";
 
 const TABS = ["Overview", "Files and links", "Notes"] as const;
 
-export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
+type Who = SiteContent["instructor"] & { youtube: string; instagram: string };
+
+export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; who: Who }) {
   const lessons = useMemo(() => page.modules.flatMap((m, i) => m.lessons.map((l) => ({ ...l, module: `Module ${i + 1}: ${m.title}` }))), [page]);
   const playable = lessons.filter((l) => l.ready);
   const [done, setDone] = useState(() => new Set(lessons.filter((l) => l.done).map((l) => l.id)));
@@ -35,7 +37,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
   const at = current ? playable.indexOf(current) : -1;
   const [previous, next] = [playable[at - 1], playable[at + 1]];
   const percent = percentDone(done.size, lessons.length);
-  const toGo = Math.max(0, lessonsToPass(lessons.length) - done.size);
+  const toGo = Math.max(0, lessonsToPass(lessons.length, page.passPercent) - done.size);
 
   // Remember the lesson they are on, so they can carry on from another device. Losing one of these does no harm.
   useEffect(() => { if (currentId && !page.readOnly) void send("/api/progress", { lessonId: currentId }); }, [currentId, page.readOnly]);
@@ -69,7 +71,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
     if (reply.data.passed) setCelebrate(true);
   }
 
-  const claim = page.kind === "course" && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} certificate={certificate} onIssued={setCertificate} celebrate={celebrate} />;
+  const claim = page.kind === "course" && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} percent={page.passPercent} certificate={certificate} onIssued={setCertificate} celebrate={celebrate} />;
 
   return (
     <>
@@ -119,7 +121,7 @@ export function LearnRoom({ page, name }: { page: LearnPage; name: string }) {
               {claim}
               {!current.video && <Written lesson={current} />}
               <LessonTabs key={current.id} count={current.files.length + page.files.length}
-                overview={<>{current.video && current.link && <OpenLink lesson={current} />}{current.video && current.body ? <>{current.summary && <p className="mb-5 max-w-3xl whitespace-pre-line text-muted">{current.summary}</p>}<Markdown text={current.body} /></> : current.video && current.summary ? <p className="max-w-3xl whitespace-pre-line text-muted">{current.summary}</p> : <p className="text-muted">{next ? <>Up next: <button type="button" className="link text-left text-ink" onClick={() => open(next.id)}>{next.title}</button></> : "This is the last lesson."}</p>}{page.kind === "course" && <LessonTools lesson={current} />}{page.kind === "course" && <Teacher />}</>}
+                overview={<>{current.video && current.link && <OpenLink lesson={current} />}{current.video && current.body ? <>{current.summary && <p className="mb-5 max-w-3xl whitespace-pre-line text-muted">{current.summary}</p>}<Markdown text={current.body} /></> : current.video && current.summary ? <p className="max-w-3xl whitespace-pre-line text-muted">{current.summary}</p> : <p className="text-muted">{next ? <>Up next: <button type="button" className="link text-left text-ink" onClick={() => open(next.id)}>{next.title}</button></> : "This is the last lesson."}</p>}{page.kind === "course" && <LessonTools lesson={current} />}{page.kind === "course" && <Teacher who={who} />}</>}
                 downloads={current.files.length + page.files.length === 0 ? <p className="text-muted">This lesson has no files or links.</p> : <>
                   {current.files.length > 0 && <Files files={current.files} />}
                   {page.files.length > 0 && <Files title="For the whole course" files={page.files} />}
@@ -194,10 +196,10 @@ function LessonTabs({ count, overview, downloads, notes }: { count: number; over
   );
 }
 
-const Teacher = () => (
+const Teacher = ({ who }: { who: Who }) => (
   <aside aria-label="Your instructor" className="mt-10 flex max-w-3xl items-start gap-4 border-t border-line pt-6">
-    <Avatar />
-    <div className="text-sm"><p className="text-base font-semibold leading-snug">{INSTRUCTOR.name}</p><p className="text-low">{INSTRUCTOR.role}</p><p className="mt-2 text-muted">{INSTRUCTOR.bio}</p><p className="mt-2 flex gap-4"><a className="link" href={INSTRUCTOR.youtube} target="_blank" rel="noreferrer">YouTube</a><a className="link" href={INSTRUCTOR.instagram} target="_blank" rel="noreferrer">Instagram</a></p></div>
+    <Avatar who={who} />
+    <div className="text-sm"><p className="text-base font-semibold leading-snug">{who.name}</p><p className="text-low">{who.role}</p><p className="mt-2 text-muted">{who.bio}</p><p className="mt-2 flex gap-4">{who.youtube && <a className="link" href={who.youtube} target="_blank" rel="noreferrer">YouTube</a>}{who.instagram && <a className="link" href={who.instagram} target="_blank" rel="noreferrer">Instagram</a>}</p></div>
   </aside>
 );
 

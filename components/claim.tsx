@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { lessonsToPass, PASS_PERCENT, plural } from "@/lib/catalog";
+import { lessonsToPass, plural } from "@/lib/catalog";
 import { send } from "@/lib/send";
 import { CertificateActions } from "./certificate-actions";
 import { Dialog } from "./dialog";
@@ -10,12 +10,12 @@ import type { IssuedCertificate } from "@/lib/store";
 import { indianMonth } from "@/lib/time";
 
 /** The certificate. It is made by itself when someone passes the mark, and this window opens to show it. If the account has no name yet, the window asks for one first. */
-export function Claim({ productId, title, name, done, total, certificate, onIssued, celebrate }: { productId: string; title: string; name: string; done: number; total: number; certificate: IssuedCertificate | null; onIssued: (certificate: IssuedCertificate) => void; celebrate: boolean }) {
+export function Claim({ productId, title, name, done, total, percent, certificate, onIssued, celebrate }: { productId: string; title: string; name: string; done: number; total: number; percent: number; certificate: IssuedCertificate | null; onIssued: (certificate: IssuedCertificate) => void; celebrate: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [party, setParty] = useState(false);
-  const passed = total > 0 && done >= lessonsToPass(total);
+  const passed = total > 0 && done >= lessonsToPass(total, percent);
 
   useEffect(() => {
     if (!celebrate) return;
@@ -43,7 +43,7 @@ export function Claim({ productId, title, name, done, total, certificate, onIssu
         <Icon name="award" className="size-8 text-gold" />
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="text-lg">{certificate ? "Your certificate is ready" : "You've earned your certificate"}</h2>
-          <p className="mt-0.5 text-sm text-muted">{certificate ? <a className="link break-all" href={`/${certificate.path}`}>{certificate.id}</a> : `You've finished ${done} of ${plural(total, "lesson")}. That's past the ${PASS_PERCENT}% you need.`}</p>
+          <p className="mt-0.5 text-sm text-muted">{certificate ? <a className="link break-all" href={`/${certificate.path}`}>{certificate.id}</a> : `You've finished ${done} of ${plural(total, "lesson")}. That's past the ${percent}% you need.`}</p>
         </div>
         <button type="button" className={`btn ${certificate ? "" : "btn-main"}`} onClick={() => dialog.current?.showModal()}>{certificate ? "Download or share" : "Add your name"}</button>
       </section>
@@ -57,7 +57,7 @@ export function Claim({ productId, title, name, done, total, certificate, onIssu
           </>
         ) : (
           <form onSubmit={claim} className="grid gap-4">
-            <p className="text-muted">You&apos;ve passed {PASS_PERCENT}% of {title}. Tell us your name and your certificate is ready.</p>
+            <p className="text-muted">You&apos;ve passed {percent}% of {title}. Tell us your name and your certificate is ready.</p>
             <label><span className="label">Your full name</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" defaultValue={name} className="field" /></label>
             <label className="flex items-start gap-3 text-sm text-muted"><input type="checkbox" required className="mt-1 size-4 accent-signal" /><span>I&apos;ve checked the spelling. Anyone with the certificate&apos;s link can see this name.</span></label>
             {error && <p role="alert" className="text-warn">{error}</p>}

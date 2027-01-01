@@ -3,15 +3,16 @@ import "server-only";
 export type RazorpayOrder = { id: string; amount: number; currency: string; status: string };
 export type RazorpayPayment = { id: string; order_id: string; amount: number; currency: string; status: string };
 
-export const keyId = () => process.env.RAZORPAY_KEY_ID ?? "";
-export const paymentsReady = () => Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+/** Not a secret: the browser gets it with each order. It can be set under either name. */
+export const keyId = () => process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "";
+export const paymentsReady = () => Boolean(keyId() && process.env.RAZORPAY_KEY_SECRET);
 
 export class RazorpayError extends Error {}
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const reply = await fetch(`https://api.razorpay.com/v1/${path}`, {
     method: body ? "POST" : "GET",
-    headers: { Authorization: `Basic ${btoa(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`)}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Basic ${btoa(`${keyId()}:${process.env.RAZORPAY_KEY_SECRET}`)}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),

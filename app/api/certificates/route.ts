@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { PASS_PERCENT } from "@/lib/catalog";
 import { record } from "@/lib/events";
 import { answer, Problem, read, requireViewer, uuid } from "@/lib/http";
 import { cityOf } from "@/lib/region";
@@ -13,7 +12,7 @@ export const POST = (request: Request) =>
     const viewer = await requireViewer();
     const { productId, name } = await read(request, Body);
     const issued = await issueCertificate(viewer, productId, name);
-    if (!issued) throw new Problem(409, `Finish at least ${PASS_PERCENT}% of the course first, then claim your certificate.`);
+    if (!issued) throw new Problem(409, "Finish more of the course first, then claim your certificate. Its page shows how much is left.");
     const certificate = (await getCertificate(issued.id))!;
     if (issued.isNew) await record("CERTIFICATE_ISSUED", { email: viewer.email, id: issued.id, title: certificate.title, meta: { city: cityOf(request) } });
     return Response.json({ id: certificate.id, path: certificate.path ?? `verify/${certificate.id}`, at: certificate.issued_at });

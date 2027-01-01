@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ProductInput } from "@/lib/admin-input";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { refreshCatalog } from "@/lib/refresh";
-import { deleteProduct, getForEditing, saveProduct, setPublished } from "@/lib/store";
+import { deleteProduct, getForEditing, saveProduct, setFeatured, setPublished } from "@/lib/store";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -27,8 +27,8 @@ export const PUT = (request: Request, context: Context) =>
 export const PATCH = (request: Request, context: Context) =>
   answer(request, async () => {
     await requireAdmin();
-    const { published } = await read(request, z.object({ published: z.boolean() }));
-    if (!(await setPublished(await idFrom(context), published))) throw new Problem(404, "That product was not found.");
+    const body = await read(request, z.union([z.object({ published: z.boolean() }), z.object({ featured: z.boolean() })])), id = await idFrom(context);
+    if (!("published" in body ? await setPublished(id, body.published) : await setFeatured(id, body.featured))) throw new Problem(404, "That product was not found.");
     refreshCatalog();
     return Response.json({ ok: true });
   });

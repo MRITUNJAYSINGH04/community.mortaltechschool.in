@@ -78,7 +78,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
 
   async function confirmPayment(receipt: Receipt) {
     setView({ step: "busy", message: "Confirming your payment" });
-    const reply = await send<{ paymentId: string; url: string }>("/api/razorpay/verify", receipt);
+    const reply = await send<{ paymentId: string; url: string }>("/api/payments/razorpay/verify", receipt);
     if (reply.ok) {
       pending.clear(product.slug);
       return setView({ step: "paid", ...reply.data });
@@ -90,7 +90,7 @@ export function EnrolButton({ product, className = "" }: { product: Product; cla
   async function pay(event: FormEvent) {
     event.preventDefault();
     setView({ step: "busy", message: "Opening secure payment" });
-    const [reply, loaded] = await Promise.all([send<Order>("/api/razorpay/create-order", { product: product.slug, email, currency: offer.currency, price: offer.price }), loadRazorpay()]);
+    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/razorpay/create-order", { product: product.slug, email, currency: offer.currency, price: offer.price }), loadRazorpay()]);
     if (!reply.ok) return setView({ step: "form", message: reply.message, offer: reply.data.offer as Offer | undefined });
     if (!loaded) return setView({ step: "form", message: "The payment window was blocked. Check your connection or ad blocker, then try again. You have not been charged." });
     if (reply.data.switched) return setView({ step: "switched", order: reply.data, from: offer.currency });

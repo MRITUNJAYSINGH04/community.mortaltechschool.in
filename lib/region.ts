@@ -1,7 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { isFree, type Product } from "./catalog.ts";
+import { isFree, PASS_PERCENT, type Product } from "./catalog.ts";
 import { FALLBACK_RATES, regionFor, type Rates, type Region } from "./pricing.ts";
 import { paymentsReady } from "./razorpay.ts";
 import { PRODUCTS } from "./seed.ts";
@@ -39,14 +39,14 @@ export async function getRates(): Promise<Rates> {
 /** The original catalogue, shown only while the database can't be reached. Nothing in it is marked ready, so nothing is on sale. */
 const SAMPLE: Product[] = PRODUCTS.map((p) => ({
   ...p,
-  id: p.slug, format: p.kind === "toolkit" ? "vault" : null, waitlist: p.waitlist ?? false, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, guides: 0, ready: false,
+  id: p.slug, format: p.kind === "toolkit" ? "vault" : null, waitlist: p.waitlist ?? false, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, guides: 0, ready: false, passPercent: PASS_PERCENT, featured: false,
   modules: p.modules.map((m, i) => ({ title: m.title, handsOn: m.handsOn ?? p.handsOn?.includes(i) ?? false, lessons: m.lessons.map((l) => ({ id: "", title: typeof l === "string" ? l : l.title, kind: typeof l === "string" ? "video" : l.kind, part: "", seconds: null, ready: false, preview: false })) })),
   lessons: p.modules.reduce((n, m) => n + m.lessons.length, 0),
 }));
 
 /** The public catalogue. Cached so that visitors do not keep the free database awake; saving in the admin panel clears it. */
 export const CATALOG_TAG = "catalog";
-const cached = unstable_cache(listProducts, ["catalog-v5"], { tags: [CATALOG_TAG], revalidate: 3600 });
+const cached = unstable_cache(listProducts, ["catalog-v6"], { tags: [CATALOG_TAG], revalidate: 3600 });
 
 export async function getCatalog(): Promise<Product[]> {
   try {

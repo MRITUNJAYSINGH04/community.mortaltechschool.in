@@ -3,10 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { FIELDS, PROFESSIONS, type Profession } from "@/lib/community";
 import { send } from "@/lib/send";
-import { CHANNELS } from "@/lib/site";
+import type { SiteContent } from "@/lib/site-content";
 import { Icon } from "./ui";
 
-export function CommunityForm() {
+export function CommunityForm({ links }: { links: SiteContent["links"] }) {
   const [profession, setProfession] = useState<Profession | "">("");
   const [joined, setJoined] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,13 +23,13 @@ export function CommunityForm() {
   }
 
   if (joined) {
-    const whatsapp = profession === "student" ? CHANNELS.students : CHANNELS.professionals;
+    const whatsapp = profession === "student" ? links.students : links.professionals;
     return (
       <div role="status" className="build">
         <h2 className="text-[1.5rem]">Welcome, {joined}</h2>
         <p className="mb-6 mt-2 text-muted">You&apos;re on the list. Now join both, so you don&apos;t miss anything.</p>
-        <a className="btn btn-main mb-3 flex w-full" href={whatsapp.href} target="_blank" rel="noopener"><Icon name="whatsapp" />Follow the WhatsApp channel</a>
-        <a className="btn flex w-full" href={CHANNELS.telegram.href} target="_blank" rel="noopener"><Icon name="telegram" />Join us on Telegram</a>
+        {whatsapp && <a className="btn btn-main mb-3 flex w-full" href={whatsapp} target="_blank" rel="noopener"><Icon name="whatsapp" />Follow the WhatsApp channel</a>}
+        {links.telegram && <a className="btn flex w-full" href={links.telegram} target="_blank" rel="noopener"><Icon name="telegram" />Join us on Telegram</a>}
       </div>
     );
   }

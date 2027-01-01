@@ -16,11 +16,13 @@ const EASE = "cubic-bezier(0.3, 0.7, 0.2, 1)";
 const at = (x: number, y: number) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 const rise = (piece: Element, delay: number) => piece.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay, easing: EASE, fill: "backwards" });
 
+/** Set by the admin under Appearance. `speed` 2 is twice as fast. */
+type Motion = { cursors: boolean; speed: number; count: number };
 type Hand = { el: Element; x: number; y: number; free: number; here: boolean };
 
 /** Small cursors that fetch each piece of the page, drop it in place, then leave. They live on the page, not the window, so scrolling doesn't pull them away from their work. */
-function makeCrew(layer: HTMLElement) {
-  const hands: Hand[] = [...layer.querySelectorAll("[data-hand]")].slice(0, innerWidth < 768 ? 4 : COLOURS.length).map((el) => ({ el, x: 0, y: 0, free: 0, here: false }));
+function makeCrew(layer: HTMLElement, { count, speed }: Motion) {
+  const hands: Hand[] = [...layer.querySelectorAll("[data-hand]")].slice(0, innerWidth < 768 ? Math.min(4, count) : count).map((el) => ({ el, x: 0, y: 0, free: 0, here: false }));
   let leaving: ReturnType<typeof setTimeout> | undefined;
 
   function leave() {
@@ -33,7 +35,8 @@ function makeCrew(layer: HTMLElement) {
   }
 
   return {
-    build(pieces: { piece: Element; box: DOMRect }[], { job, step, latest, fetch }: typeof OPENING) {
+    build(pieces: { piece: Element; box: DOMRect }[], pace: typeof OPENING) {
+      const { fetch } = pace, job = pace.job / speed, step = pace.step / speed, latest = pace.latest / speed;
       const now = performance.now();
       clearTimeout(leaving);
       let last = now;
@@ -72,7 +75,7 @@ function makeCrew(layer: HTMLElement) {
         Object.assign(hand, { ...corner, free: start + job, here: true });
         last = Math.max(last, hand.free);
       });
-      leaving = setTimeout(leave, last - now + REST);
+      leaving = setTimeout(leave, last - now + REST / speed);
     },
     stop() { clearTimeout(leaving); for (const h of hands) { h.el.getAnimations().forEach((a) => a.cancel()); } layer.querySelectorAll(".build-frame").forEach((f) => f.remove()); },
   };
@@ -84,7 +87,7 @@ function makeCrew(layer: HTMLElement) {
  * On the first load the page is held back by CSS for at most a second (see `hold` in globals.css), so it doesn't flash before the cursors arrive. If this script is late or fails, the page is simply there.
  * Nothing further down is ever hidden while it waits: a piece starts moving at the moment it comes into view.
  */
-export function BuildEngine() {
+export function BuildEngine({ cursors, speed, count }: Motion) {
   const path = usePathname();
   const layer = useRef<HTMLDivElement>(null);
   const built = useRef(new Set<string>());
@@ -95,7 +98,7 @@ export function BuildEngine() {
     root.dataset.built = "";
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
 
-    const crew = SHOWN_ON.test(path) && !built.current.has(path) ? makeCrew(layer.current!) : null;
+    const crew = cursors && SHOWN_ON.test(path) && !built.current.has(path) ? makeCrew(layer.current!, { cursors, speed, count }) : null;
     const seen = new WeakSet<Element>();
     function assemble(pieces: Element[], pace = SCROLLING) {
       const placed = pieces.map((piece) => ({ piece, box: piece.getBoundingClientRect() })).filter(({ box }) => box.width > 0)
@@ -125,7 +128,7 @@ export function BuildEngine() {
     });
     changes.observe(document.body, { childList: true, subtree: true });
     return () => { clearTimeout(noted); watcher.disconnect(); changes.disconnect(); crew?.stop(); };
-  }, [path]);
+  }, [path, cursors, speed, count]);
 
   return (
     <div ref={layer} aria-hidden="true" data-still className="build-layer no-print">

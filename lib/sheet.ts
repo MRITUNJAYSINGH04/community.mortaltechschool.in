@@ -45,8 +45,8 @@ export const TABS: Tab[] = [
     name: "Courses_Catalog",
     columns: {
       Course_ID: "p.id", Slug: "p.slug", Title: "p.title", Subtitle: "p.summary",
-      Category: "case p.track when 'ai' then 'AI' when 'agents' then 'Agents' when 'hacking' then 'Cybersecurity' when 'osint' then 'OSINT' end", Level: "p.level", Thumbnail_URL: "p.thumbnail",
-      Price_INR: "p.price_inr", Price_USD: "p.price_usd", Discount_Price_INR: "p.sale_inr", Discount_Price_USD: "p.sale_usd", Published: "p.published", Created_At: at("p.created_at"), Updated_At: at("p.updated_at"),
+      Category: "case p.track when 'ai' then 'AI' when 'agents' then 'Agents' when 'hacking' then 'Hacking' when 'cyber' then 'Cybersecurity' when 'osint' then 'OSINT' end", Level: "p.level", Thumbnail_URL: "p.thumbnail",
+      Price_INR: "p.price_inr", Price_USD: "p.price_usd", Discount_Price_INR: "p.sale_inr", Discount_Price_USD: "p.sale_usd", Published: "p.published", Created_At: at("p.created_at"), Updated_At: at("p.updated_at"), Certificate_Percent: "p.pass_percent", Featured: "p.featured",
     },
     from: `products p where p.kind = 'course' and p.id::text in ${IDS} order by p.position`,
   },
@@ -79,6 +79,14 @@ export const TABS: Tab[] = [
       Amount: `round(o.amount::numeric / ${SUBUNITS}, 3)`, Currency: "o.currency", Payment_Gateway: "case when o.id like 'free\\_%' then 'Free_Enroll' else 'Razorpay' end", Payment_Status: "o.status", Transaction_Ref: "o.payment_id",
     },
     from: `orders o join products p on p.id = o.product_id where o.id in ${IDS} order by o.created_at`,
+  },
+  {
+    name: "Site_Content",
+    columns: {
+      Version_ID: "s.id", Published_At: at("s.at"), Headline: "s.content -> 'hero' ->> 'title'", Announcement: "case when (s.content -> 'bar' ->> 'on')::boolean then s.content -> 'bar' ->> 'text' else '' end",
+      Main_Colour: "s.content -> 'look' ->> 'signal'", Content_JSON: "left(s.content::text, 49000)", // a cell holds 50,000 characters
+    },
+    from: `site_versions s where s.id::text in ${IDS} order by s.at`,
   },
 ];
 
@@ -180,7 +188,7 @@ export const queueEverything = () =>
   query(
     `insert into sheet_queue (tab, key)
      select 'Users_Log', id::text from users union all select 'Activity_Telemetry', id::text from events union all select 'Courses_Catalog', id::text from products where kind = 'course'
-     union all select 'Digital_Products', id::text from products where kind <> 'course' union all select 'Course_Curriculum', id::text from lessons union all select 'Orders_Revenue', id from orders
+     union all select 'Digital_Products', id::text from products where kind <> 'course' union all select 'Course_Curriculum', id::text from lessons union all select 'Orders_Revenue', id from orders union all select 'Site_Content', id::text from site_versions
      on conflict (tab, key) do update set queued_at = clock_timestamp()`);
 
 /** Writes one row straight to the Sheet, for when the database is down. */
