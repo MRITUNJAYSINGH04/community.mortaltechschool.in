@@ -169,7 +169,7 @@ All of this is in `/admin`. Press **Connect** under **Accounts** or **Auto DM**.
 | --- | --- | --- |
 | Instagram | A free Meta app that belongs to a business portfolio, with your accounts added to it. Each account must be Business or Creator. It uses Meta's “Unified login”, the only one new apps get. | Any number of accounts. Instagram allows a limited number of posts a day for each. Your own accounts don't need Meta's app review. |
 | Facebook Pages | The same Meta app, or another one. | Pages only. Facebook doesn't let any tool post to a personal profile. |
-| YouTube | A Google Cloud project with YouTube Data API v3. | While the Google app is in testing, the connection ends every 7 days. Google may keep uploads from an app it hasn't checked private. |
+| YouTube | A Google Cloud project with YouTube Data API v3. | Publish the Google app under **Audience**. While it is in testing, the connection ends every 7 days. Google's free limit allows 100 uploads and about 200 replies a day. |
 | LinkedIn | A LinkedIn app. | Connect again every 60 days. |
 | Gmail and other mail | An app password, under **Inbox**. | Your mail stays with the provider. Nothing is copied to the site. |
 | Outlook | A Microsoft app. | Microsoft no longer accepts passwords here. |
@@ -180,7 +180,9 @@ All of this is in `/admin`. Press **Connect** under **Accounts** or **Auto DM**.
 
 **Auto DM.** It can start when someone comments on a post or reel, sends a DM, replies to a story, comments on a live, or sends you a post. Live comments need Meta's approval of the app. The others work for your own accounts without it. You can ask people to follow, or for their email, before they get the message. Instagram only lets a site see who follows after the person has written back or tapped a button, so those automations send one short question first.
 
-The site looks for new comments about every two minutes and for new messages about every minute while someone is being answered. To answer within seconds, set up the two values under **Auto DM**, **Speed**. Buttons go through `/go/…` on this site, so taps can be counted.
+**YouTube.** Under **YouTube** you can upload a video of any size, give it a time to go public, and answer comments. An auto reply answers comments that have your word in them. It is a public reply, because YouTube has no private messages a site could send. To post one short video to Instagram and YouTube together, use **Social posts**, which takes files up to 50 MB.
+
+On Instagram, the site looks for new comments about every two minutes and for new messages about every minute while someone is being answered. To answer within seconds, set up the two values under **Auto DM**, **Speed**. Buttons go through `/go/…` on this site, so taps can be counted.
 
 **Other admins.** Add them in **Settings**, **Team**, and tick what each one may open.
 

@@ -14,7 +14,7 @@ function policy(nonce: string, admin: boolean) {
     "img-src 'self' data: blob: https:", // course covers can be on any host
     "font-src 'self'",
     "media-src 'self' https:", // an admin previewing an MP4 link; students get it through our own address
-    `connect-src 'self' https://ipapi.co https://ipwho.is https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://vimeo.com${admin ? " https://*.supabase.co" : ""}`,
+    `connect-src 'self' https://ipapi.co https://ipwho.is https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://vimeo.com${admin ? " https://*.supabase.co https://www.googleapis.com" : ""}`,
     `frame-src ${admin ? "'self' " : ""}https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://api.razorpay.com https://checkout.razorpay.com`,
     "form-action 'self' https://api.razorpay.com",
     "base-uri 'self'",
