@@ -84,6 +84,7 @@ export async function guidePdf(guide: Guide): Promise<Uint8Array> {
       else if (b.type === "text") { text(words(b.spans, 10), x, width, 15.4, mark); y -= 7; }
       else if (b.type === "list") { b.items.forEach((item, n) => { text(words(item, 10), x + 17, width - 17, 15.2, (first) => { mark(); if (first) page.drawText(b.ordered ? `${n + 1}.` : "•", { x: x + 2, y: y + 4.3, size: 10, font: b.ordered ? bold : regular, color: GREEN }); }); y -= 2.5; }); y -= 5; }
       else if (b.type === "rule") { room(16); y -= 10; page.drawRectangle({ x, y, width, height: 0.7, color: LINE }); y -= 8; }
+      else if (b.type === "picture") { text(words([{ text: b.alt ? `Picture: ${b.alt}. ` : "", }, { text: b.src, href: b.src }], 9), x, width, 14); y -= 7; }
       else if (b.type === "quote") { draw(b.blocks, x + 14, width - 14, true); }
       else if (b.type === "code") {
         const lines = b.lines.flatMap((l) => { const fit = Math.floor((width - 20) / mono.widthOfTextAtSize("0", 8.6)); const safe = clean(l, mono); return safe.length <= fit ? [safe] : safe.match(new RegExp(`.{1,${fit}}`, "g"))!; });

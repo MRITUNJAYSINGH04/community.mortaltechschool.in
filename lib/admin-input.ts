@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { LEVELS } from "./catalog.ts";
+import { LEVELS, PAGE_PARTS, type PagePart } from "./catalog.ts";
+import { ZONES } from "./pricing.ts";
 import { parseDrive, parseVideo, parseWeb } from "./links.ts";
 
 const title = z.string().trim().min(1, "Every module, lesson and file needs a title.").max(200, "That title is too long.");
@@ -44,7 +45,20 @@ export const ProductInput = z.object({
   passPercent: z.number("Enter how much of the course earns the certificate.").int("Use a whole percent for the certificate.").min(1, "The certificate needs at least 1% of the course.").max(100, "The certificate can't need more than 100% of the course."),
   featured: z.boolean(), presell: z.boolean(), hidden: z.boolean(), autoPrice: z.boolean(),
   fixed: z.record(z.string().regex(/^[A-Z]{2}$/, "Countries are two letters, such as US."), z.number().min(1, "A country's own price starts at 1.").max(10_000_000)).refine((v) => Object.keys(v).length <= 60, "That's too many countries."),
-  page: z.object({ body: z.string().trim().max(20_000, "Keep the description under 20,000 characters.").optional(), button: z.string().trim().max(40, "Keep the button under 40 characters.").optional(), header: picture.optional(),
+  zonePrices: z.partialRecord(z.enum(Object.keys(ZONES) as [string, ...string[]]), z.number().min(1, "A price for one part of the world starts at 1.").max(10_000_000)),
+  extra: z.object({
+    live: z.array(z.object({ title: z.string().trim().min(1, "Every live class needs a title.").max(150), at: z.iso.datetime({ offset: true, error: "Every live class needs a date and time." }), link: web })).max(50).optional(),
+    thanks: z.object({ text: z.string().trim().max(1000), link: web }).optional(),
+    email: z.object({ subject: z.string().trim().max(150), text: z.string().trim().max(3000) }).optional(),
+  }),
+  page: z.object({
+    video: video.optional(), gallery: z.array(picture).max(10, "Up to 10 pictures fit.").optional(), skills: lines.optional(), colour: z.string().regex(/^#[0-9a-f]{6}$/i).or(z.literal("")).optional(),
+    hide: z.array(z.enum(Object.keys(PAGE_PARTS) as [PagePart, ...PagePart[]])).optional(), count: z.boolean().optional(), more: z.array(z.uuid()).max(6, "Up to 6 other products fit.").optional(),
+    questions: z.array(z.object({ label: z.string().trim().min(1, "Every checkout question needs its words.").max(150), kind: z.enum(["text", "phone"]), required: z.boolean() })).max(8).optional(),
+    terms: z.string().trim().max(10_000).optional(), refund: z.string().trim().max(10_000).optional(),
+    bump: z.object({ id: z.uuid("Choose the add-on product."), percent: z.number().int("Use a whole percent.").min(0).max(95), text: z.string().trim().max(200) }).optional(),
+    anyPrice: z.boolean().optional(), days: z.number().int("Use whole days.").min(1, "Access lasts at least 1 day.").max(3650).optional(), noCertificate: z.boolean().optional(),
+    body: z.string().trim().max(20_000, "Keep the description under 20,000 characters.").optional(), button: z.string().trim().max(40, "Keep the button under 40 characters.").optional(), header: picture.optional(),
     faq: z.array(z.object({ q: z.string().trim().min(1, "Every question needs its words.").max(200), a: z.string().trim().min(1, "Every question needs an answer.").max(2000) })).max(30).optional() }),
   outcomes: lines, tools: lines, needs: lines,
   published: z.boolean(),

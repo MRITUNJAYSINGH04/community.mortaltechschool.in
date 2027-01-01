@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { isFree, type Product } from "@/lib/catalog";
-import { DEFAULT_ZONES, format, priceIn, regionFor, type Rates, type Region, type Zones } from "@/lib/pricing";
+import { DEFAULT_ZONES, format, offerPrice, priceIn, regionFor, type Offer, type Rates, type Region, type Zones } from "@/lib/pricing";
 
-type Pricing = { region: Region; currency: string; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[]; me: string | null };
+type Pricing = { region: Region; currency: string; price: (product: Product, currency?: string, usual?: boolean) => number; onSale: string[]; me: string | null; offers: Record<string, Offer> };
 
 const Context = createContext<Pricing | null>(null);
 export const usePricing = () => useContext(Context)!;
@@ -26,7 +26,7 @@ async function lookUpCountry(): Promise<string | null> {
   return null;
 }
 
-export function PricingProvider(props: { region: Region; rates: Rates; zones?: Zones; onSale: string[]; me?: string | null; children: ReactNode }) {
+export function PricingProvider(props: { region: Region; rates: Rates; zones?: Zones; onSale: string[]; me?: string | null; offers?: Record<string, Offer>; children: ReactNode }) {
   const [region, setRegion] = useState(props.region);
   const { currency } = region, zones = props.zones ?? DEFAULT_ZONES;
 
@@ -39,21 +39,25 @@ export function PricingProvider(props: { region: Region; rates: Rates; zones?: Z
     }, () => { /* storage is blocked: prices still work in dollars */ });
   }, [props.region.country, zones]);
 
+  const offers = props.offers ?? {};
   const value: Pricing = {
+    offers,
     region, currency, onSale: props.onSale, me: props.me ?? null,
-    price: (product, code = currency, usual = false) => priceIn(product.price, region, code, props.rates, usual),
+    price: (product, code = currency, usual = false) => { const amount = priceIn(product.price, region, code, props.rates, usual), offer = offers[product.id]; return offer && !usual ? offerPrice(offer, amount, code, props.rates) : amount; },
   };
   return <Context value={value}>{props.children}</Context>;
 }
 
 /** Always the exact price. A new key replays the short fade if the country is found after the page has loaded. */
 export function Price({ product, className = "" }: { product: Product; className?: string }) {
-  const { price, currency } = usePricing();
+  const { price, currency, offers } = usePricing();
   const now = price(product), usual = price(product, currency, true);
   if (isFree(product)) return <span className={`font-display ${className}`}>Free</span>;
   return (
     <span key={currency} className={`fade inline-flex flex-wrap items-baseline gap-x-2.5 font-mono tabular-nums tracking-[-0.03em] ${className}`}>
+      {product.page.anyPrice && <span className="font-sans text-[0.62em] font-normal tracking-normal text-muted">From</span>}
       {usual > now ? <><span className="text-ai"><span className="sr-only">Sale price </span>{format(now, currency)}</span><s className="text-[0.62em] font-normal text-low"><span className="sr-only">Usual price </span>{format(usual, currency)}</s></> : format(now, currency)}
+      {offers[product.id] && usual > now && <span className="w-full font-sans text-sm font-normal tracking-normal text-ok">A price made for you</span>}
     </span>
   );
 }

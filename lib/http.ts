@@ -27,7 +27,7 @@ function checkOrigin(request: Request) {
 
 /** Sends any change this request made to the Google Sheet, once the visitor has their answer. */
 export function sendToSheet() {
-  if (sheetReady()) after(syncSheet);
+  after(async () => { if (await sheetReady()) await syncSheet(); });
 }
 
 /** Runs a handler and turns any failure into a clean JSON reply. Unexpected errors are logged, never shown. */

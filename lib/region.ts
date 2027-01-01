@@ -29,11 +29,12 @@ export const cityOf = (request: Request) => {
 /** Live rates, kept for 12 hours. A rate that is missing or far from what we expect is replaced by our own. */
 export async function getRates(): Promise<Rates> {
   try {
-    const reply = await fetch("https://open.er-api.com/v6/latest/USD", { next: { revalidate: 43_200 }, signal: AbortSignal.timeout(2500) });
-    const live = ((await reply.json()) as { rates?: Record<string, unknown> }).rates ?? {};
+    // Public domain data, so the site doesn't have to name its source.
+    const reply = await fetch("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json", { next: { revalidate: 43_200 }, signal: AbortSignal.timeout(2500) });
+    const live = ((await reply.json()) as { usd?: Record<string, unknown> }).usd ?? {};
     return Object.fromEntries(
       Object.entries(FALLBACK_RATES).map(([code, usual]) => {
-        const rate = live[code];
+        const rate = live[code.toLowerCase()];
         return [code, typeof rate === "number" && rate > usual / 2 && rate < usual * 2 ? rate : usual];
       }),
     );
@@ -52,7 +53,7 @@ const SAMPLE: Product[] = PRODUCTS.filter((p) => p.slug === "ethical-hacking-mas
 
 /** The public catalogue. Cached so that visitors do not keep the free database awake; saving in the admin panel clears it. */
 export const CATALOG_TAG = "catalog";
-const cached = unstable_cache(listProducts, ["catalog-v8"], { tags: [CATALOG_TAG], revalidate: 3600 });
+const cached = unstable_cache(listProducts, ["catalog-v9"], { tags: [CATALOG_TAG], revalidate: 3600 });
 
 export async function getCatalog(): Promise<Product[]> {
   try {
@@ -67,6 +68,14 @@ export async function getCatalog(): Promise<Product[]> {
 /** The address a product moved to, when someone opens one it had before. */
 export const movedTo = async (slug: string): Promise<string | null> => (await cached().catch(() => [])).find((p) => p.oldSlugs.includes(slug))?.slug ?? null;
 export const getSellable = async (slug: string): Promise<Product | null> => (await cached().catch(() => [])).find((p) => p.slug === slug) ?? null;
+
+/** The same by ID, for the add-on a product offers at checkout. */
+export const getById = async (id: string): Promise<Product | null> => (await cached().catch(() => [])).find((p) => p.id === id) ?? null;
+/** What is offered next to a product at checkout, if it can really be sold on its own. */
+export async function bumpOf(product: Product): Promise<Product | null> {
+  const found = product.page.bump ? await getById(product.page.bump.id) : null;
+  return found && found.id !== product.id && !isFree(found) && canSell(found) ? found : null;
+}
 
 export type Counters = { learners: number; lessonsDone: number; certificates: number };
 const counted = unstable_cache(countPeople, ["counters"], { revalidate: 300 });

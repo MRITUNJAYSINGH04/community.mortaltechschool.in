@@ -11,7 +11,7 @@ export const GET = (request: Request) =>
   answer(request, async () => {
     const secret = process.env.CRON_SECRET;
     if (!secret || !same(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) throw new Problem(401, "Not allowed.");
-    const reply = Response.json(sheetReady() ? await syncSheet() : { sent: 0 });
+    const reply = Response.json((await sheetReady()) ? await syncSheet() : { sent: 0 });
     after(async () => { await daily(); await runDue(120); });
     return reply;
   });

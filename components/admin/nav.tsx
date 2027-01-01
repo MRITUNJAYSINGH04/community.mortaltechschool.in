@@ -8,9 +8,9 @@ import { allows, type Admin, type Section } from "@/lib/sections";
 type Item = [href: string, name: string, section: Section | "any" | "owner"];
 const GROUPS: [string, Item[]][] = [
   ["", [["/admin", "Dashboard", "any"]]],
-  ["Sell", [["/admin/courses", "Courses", "courses"], ["/admin/products", "Digital products", "courses"], ["/admin/pricing", "Prices and coupons", "sales"], ["/admin/orders", "Orders", "sales"], ["/admin/reports", "Reports", "sales"]]],
+  ["Sell", [["/admin/courses", "Courses", "courses"], ["/admin/products", "Digital products", "courses"], ["/admin/payments", "Payment links", "sales"], ["/admin/pricing", "Prices and coupons", "sales"], ["/admin/orders", "Orders", "sales"], ["/admin/reports", "Reports", "sales"]]],
   ["People", [["/admin/users", "Learners", "people"], ["/admin/certificates", "Certificates", "people"], ["/admin/sheets", "Sheets", "people"], ["/admin/communities", "Communities", "people"], ["/admin/reviews", "Reviews", "people"], ["/admin/inbox", "Inbox", "inbox"]]],
-  ["Grow", [["/admin/social", "Social posts", "social"], ["/admin/social/auto-dm", "Auto DM", "social"], ["/admin/social/youtube", "YouTube", "social"], ["/admin/social/accounts", "Accounts", "social"]]],
+  ["Grow", [["/admin/social", "Social posts", "social"], ["/admin/social/auto-dm", "Auto DM", "social"], ["/admin/social/youtube", "YouTube", "social"], ["/admin/links", "Link page", "social"], ["/admin/social/accounts", "Accounts", "social"]]],
   ["Site", [["/admin/appearance", "Appearance", "site"], ["/admin/settings", "Settings", "owner"]]],
 ];
 const ALL = GROUPS.flatMap(([, items]) => items);

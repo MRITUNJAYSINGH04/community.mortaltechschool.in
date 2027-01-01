@@ -19,7 +19,7 @@ export async function mayEnter(viewer: Viewer | null, group: Pick<Group, "access
   if (!hasAccount(viewer)) return false;
   const [row] = await query<{ blocked: boolean; buyer: boolean }>(
     `select exists (select 1 from users where email = $1 and status = 'blocked') as blocked,
-       exists (select 1 from enrolments e where e.revoked_at is null and ((e.email = $1 and $3::boolean) or e.account = $4::uuid) and ($2::uuid is null or e.product_id = $2::uuid)) as buyer`,
+       exists (select 1 from enrolments e where e.revoked_at is null and (e.expires_at is null or e.expires_at > now()) and ((e.email = $1 and $3::boolean) or e.account = $4::uuid) and ($2::uuid is null or e.product_id = $2::uuid)) as buyer`,
     [viewer.email, group.productId, !viewer.orderId, viewer.orderId ? viewer.orderId.replace(/^acct_/, "") : null]);
   return !row!.blocked && (group.access === "open" || row!.buyer);
 }

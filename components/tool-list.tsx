@@ -1,16 +1,13 @@
 import { Icon } from "./ui";
 
-/** Tools with a line about each and a link to its official site. */
-export const ToolList = ({ tools }: { tools: { name: string; about?: string; href?: string }[] }) => (
+/** Tools with a line about each, a link to the official site, and where to read more. */
+export const ToolList = ({ tools }: { tools: { name: string; about?: string; href?: string; learn?: readonly { name: string; href: string }[] }[] }) => (
   <ul className="grid gap-px border border-line bg-line sm:grid-cols-2">
     {tools.map((t) => (
-      <li key={t.name} className="flex bg-surface sm:last:odd:col-span-2">
-        {t.href ? (
-          <a href={t.href} target="_blank" rel="noopener noreferrer" className="group flex w-full items-start gap-3 px-4 py-3.5 transition-colors hover:bg-raised">
-            <span className="min-w-0 flex-1"><span className="block font-semibold group-hover:text-mint">{t.name}</span><span className="mt-0.5 block text-sm text-muted">{t.about}</span></span>
-            <Icon name="link" className="mt-1 size-4 shrink-0 text-low group-hover:text-mint" /><span className="sr-only">, official site, opens in a new tab</span>
-          </a>
-        ) : <span className="px-4 py-3.5 font-semibold">{t.name}</span>}
+      <li key={t.name} className="bg-surface px-4 py-3.5 sm:last:odd:col-span-2">
+        {t.href ? <a href={t.href} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-2 font-semibold hover:text-mint">{t.name}<Icon name="link" className="size-3.5 text-low group-hover:text-mint" /><span className="sr-only">, official site, opens in a new tab</span></a> : <span className="font-semibold">{t.name}</span>}
+        {t.about && <p className="mt-0.5 text-sm text-muted">{t.about}</p>}
+        {t.learn && t.learn.length > 0 && <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">{t.learn.map((l) => <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="link text-low hover:text-ink">{l.name}<span className="sr-only"> about {t.name}</span></a>)}</p>}
       </li>
     ))}
   </ul>

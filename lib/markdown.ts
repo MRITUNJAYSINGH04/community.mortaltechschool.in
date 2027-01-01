@@ -7,6 +7,7 @@ export type Block =
   | { type: "code"; lines: string[] }
   | { type: "quote"; blocks: Block[] }
   | { type: "table"; head: Span[][]; rows: Span[][][] }
+  | { type: "picture"; alt: string; src: string }
   | { type: "rule" };
 
 export const parseMarkdown = (text: string) => blocks(text.replace(/\r/g, "").split("\n"));
@@ -17,8 +18,10 @@ function blocks(lines: string[]): Block[] {
   const take = (test: (line: string) => boolean) => { const from = i; while (i < lines.length && test(lines[i]!)) i++; return lines.slice(from, i); };
   while (i < lines.length) {
     const line = lines[i]!;
+    const picture = line.match(/^\s*!\[([^\]]*)\]\(((?:https:\/\/|\/api\/images\/)[^\s)]+)\)\s*$/);
     const heading = line.match(/^(#{1,4})\s+(.+)/);
     if (!line.trim()) i++;
+    else if (picture) { i++; out.push({ type: "picture", alt: picture[1]!, src: picture[2]! }); }
     else if (line.startsWith("```")) {
       i++;
       out.push({ type: "code", lines: take((l) => !l.startsWith("```")) });

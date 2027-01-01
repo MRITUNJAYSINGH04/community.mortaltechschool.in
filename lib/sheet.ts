@@ -1,5 +1,6 @@
 import "server-only";
 import { DatabaseDown, query, tx } from "./db.ts";
+import { GoogleProblem, pushToGoogle, sheetPlace } from "./google.ts";
 import { seal } from "./seal.ts";
 import { hmac } from "./session.ts";
 import { SUBUNITS } from "./pricing.ts";
@@ -75,10 +76,10 @@ export const TABS: Tab[] = [
   {
     name: "Orders_Revenue",
     columns: {
-      Order_ID: "o.id", Timestamp: at("coalesce(o.paid_at, o.created_at)"), User_Email: "o.email", Item_Type: "case when p.kind = 'course' then 'Course' else 'Product' end", Item_ID: "o.product_id", Item_Title: "o.title",
+      Order_ID: "o.id", Timestamp: at("coalesce(o.paid_at, o.created_at)"), User_Email: "o.email", Item_Type: "case when p.kind = 'course' then 'Course' when p.id is null then 'Payment_Link' else 'Product' end", Item_ID: "coalesce(o.product_id, o.link_id)", Item_Title: "o.title",
       Amount: `round(o.amount::numeric / ${SUBUNITS}, 3)`, Currency: "o.currency", Payment_Gateway: "case when o.id like 'free\\_%' then 'Free_Enroll' else 'Razorpay' end", Payment_Status: "o.status", Transaction_Ref: "o.payment_id",
     },
-    from: `orders o join products p on p.id = o.product_id where o.id in ${IDS} order by o.created_at`,
+    from: `orders o left join products p on p.id = o.product_id where o.id in ${IDS} order by o.created_at`,
   },
   {
     name: "Site_Content",
@@ -90,13 +91,16 @@ export const TABS: Tab[] = [
   },
 ];
 
-export const sheetReady = () => Boolean(process.env.SHEET_BRIDGE_URL && process.env.SHEET_BRIDGE_SECRET);
+/** The older way in, a script inside the Sheet. It is also a backup to read from when the database is down. */
+export const bridgeReady = () => Boolean(process.env.SHEET_BRIDGE_URL && process.env.SHEET_BRIDGE_SECRET);
+/** Either the script, or a Google account connected under Settings. */
+export const sheetReady = async () => bridgeReady() || Boolean((await sheetPlace().catch(() => null))?.id);
 
 /** The script's own words when it refuses, such as "the Sheet is shared with anyone who has the link". */
 export class SheetError extends Error {}
 
 export async function callSheet<T = unknown>(body: Record<string, unknown>, wait = 25_000): Promise<T> {
-  if (!sheetReady()) throw new SheetError("The Google Sheet isn't connected.");
+  if (!bridgeReady()) throw new SheetError("The Google Sheet isn't connected.");
   const payload = JSON.stringify(body);
   const ts = Date.now();
   let reply: { ok: boolean; error?: string; result?: T };
@@ -137,7 +141,7 @@ const alone = (sql: string, params: unknown[] = []) => tx(async (run) => { await
 
 /** Sends everything in the queue. Safe to call as often as you like: only one runs at a time, and a second one waits its turn. */
 export async function syncSheet(): Promise<{ sent: number; problem: string }> {
-  if (!sheetReady()) return { sent: 0, problem: "The Google Sheet isn't connected." };
+  if (!(await sheetReady())) return { sent: 0, problem: "The Google Sheet isn't connected." };
   let sent = 0;
   try {
     for (let turn = 0; ; turn++) {
@@ -165,7 +169,7 @@ export async function syncSheet(): Promise<{ sent: number; problem: string }> {
     await note("");
     return { sent, problem: "" };
   } catch (error) {
-    const problem = error instanceof SheetError ? error.message : "The last attempt failed on our side. The server log has the details.";
+    const problem = error instanceof SheetError || error instanceof GoogleProblem ? error.message : "The last attempt failed on our side. The server log has the details.";
     console.error("Google Sheet sync:", (error as Error).message);
     if (!(error instanceof DatabaseDown)) await note(problem).catch(() => {});
     return { sent, problem };
@@ -183,7 +187,7 @@ async function push(queued: { tab: string; key: string }[]) {
     const found = new Set(rows.map((row) => row[0]));
     tabs.push({ name: tab.name, headers, rows, remove: keys.filter((key) => !found.has(key)) });
   }
-  if (tabs.length) await callSheet({ action: "push", tabs });
+  if (tabs.length) await (bridgeReady() ? callSheet({ action: "push", tabs }) : pushToGoogle(tabs));
 }
 
 /** Queues every row again, for a Sheet that is new, was edited by hand, or was emptied. */

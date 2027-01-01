@@ -9,15 +9,40 @@ export const LEVELS: Level[] = ["Beginner", "Intermediate", "Offensive/Red Team"
  * Set in the admin panel. With `auto`, every price abroad comes from the rupee price and the country's multiplier, and USD and ppp are ignored.
  * Without it, USD is the price everywhere outside India, and `ppp` an optional lower one for lower-income countries.
  * `fixed` is an exact price for one country, in the money that country pays in. A sale price replaces the usual one while it is set.
+ * `zones` is the final price for one part of the world, in rupees. It wins over the country's multiplier.
  */
-export type BasePrice = { INR: number; USD: number; ppp: number | null; saleINR?: number | null; saleUSD?: number | null; auto?: boolean; fixed?: Record<string, number> };
+export type BasePrice = { INR: number; USD: number; ppp: number | null; saleINR?: number | null; saleUSD?: number | null; auto?: boolean; fixed?: Record<string, number>; zones?: Record<string, number> };
 
 /** `seconds` is null until the video's length is known. `preview` means anyone may open it. `part` is the sub-section it sits in, if any. */
 export type Lesson = { id: string; title: string; kind: LessonKind; part: string; seconds: number | null; ready: boolean; preview: boolean };
 
-/** The long description, as Markdown, and the words on the button. */
-/** `header` is a wide picture across the top of the page. */
-export type PageWords = { body?: string; button?: string; header?: string; faq?: { q: string; a: string }[] };
+/** Parts of the page the admin can switch off. Everything shows unless it is listed here. */
+export const PAGE_PARTS = { highlights: "Course highlights", benefits: "What you'll learn", skills: "Skills", tools: "Tools", gallery: "Gallery", about: "About the instructor", reviews: "Reviews", faq: "Questions and answers", more: "Other things you sell" } as const;
+export type PagePart = keyof typeof PAGE_PARTS;
+export type Question = { label: string; kind: "text" | "phone"; required: boolean };
+/** What its page says and how it sells. Everyone can see all of this. What only buyers get is in Extra. */
+export type PageWords = {
+  /** The long description, as Markdown. */
+  body?: string; button?: string; faq?: { q: string; a: string }[];
+  /** A wide picture across the top of the page, a video shown instead of the thumbnail, and pictures of what's inside. */
+  header?: string; video?: string; gallery?: string[];
+  skills?: string[]; colour?: string; hide?: PagePart[];
+  /** Shows how many people have it. Always the real number. */
+  count?: boolean;
+  /** IDs of other products to show at the end. */
+  more?: string[];
+  questions?: Question[]; terms?: string; refund?: string;
+  /** Another product offered with this one at checkout, for less. */
+  bump?: { id: string; percent: number; text: string };
+  /** Buyers choose what to pay. The price is then the least we take. */
+  anyPrice?: boolean;
+  /** How many days access lasts. Without it, there is no end. */
+  days?: number;
+  noCertificate?: boolean;
+};
+export const shows = (p: { page: PageWords }, part: PagePart) => !p.page.hide?.includes(part);
+/** For buyers only: live classes, what they see after paying, and their email. Never part of Product. */
+export type Extra = { live?: { title: string; at: string; link: string }[]; thanks?: { text: string; link: string }; email?: { subject: string; text: string } };
 
 /** What the public may see. Video IDs, lesson text, links and Drive IDs are deliberately not part of this type. */
 export type Product = {
@@ -47,6 +72,8 @@ export type Product = {
   passPercent: number;
   /** Shown first on the home page. */
   featured: boolean;
+  /** How many people have it, if its page shows that. */
+  students?: number | null;
 };
 
 /** About 20 minutes of your own practice for each hands-on lesson. An estimate, and labelled as one on the site. */

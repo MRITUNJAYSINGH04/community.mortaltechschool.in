@@ -295,7 +295,6 @@ function ContactTab({ content: c, change }: Props) {
       <Group title="Menu" note={c.menu.map((l) => l.label).join(", ")}>{links(c.menu, (edit) => change((d) => edit(d.menu)), "menu link", 4)}</Group>
       <Group title="Footer">
         <Area label="Text under the logo" value={c.footer.text} onChange={(v) => change((d) => { d.footer.text = v; })} />
-        <Text label="Small print, after the year" value={c.footer.small} onChange={(v) => change((d) => { d.footer.small = v; })} />
         {c.footer.columns.map((column, i) => (
           <div key={i} className="grid gap-4 border-t border-line pt-4"><Text label={`Column ${i + 1} title`} value={column.title} onChange={(v) => change((d) => { d.footer.columns[i]!.title = v; })} />{links(column.links, (edit) => change((d) => edit(d.footer.columns[i]!.links)), "footer link", 8)}</div>
         ))}
