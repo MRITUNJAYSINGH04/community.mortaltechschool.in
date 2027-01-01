@@ -96,7 +96,7 @@ Vercel's free plan has rules about commercial use. Read its current fair use ter
 
 The webhook gives buyers access even if they close the tab right after paying.
 
-1. In Razorpay, go to **Account & Settings**, then **Webhooks**, and add `https://YOUR-SITE/api/razorpay/webhook`.
+1. In Razorpay, go to **Account & Settings**, then **Webhooks**, and add `https://YOUR-SITE/api/payments/razorpay/webhook`.
 2. Make up a long random secret. Enter it there and in Vercel as `RAZORPAY_WEBHOOK_SECRET`.
 3. Tick the events `order.paid`, `payment.captured`, `refund.processed` and `payment.dispute.lost`.
 4. Redeploy.
@@ -111,14 +111,14 @@ Test and live mode have separate keys and separate webhooks in Razorpay.
 
 *Complete Ethical Hacking & Black Hat Offensive Security Masterclass* and *Ultimate Cybersecurity & AI Defense Bootcamp* open as soon as the database exists. They use public videos from the Mortal Tech School channel, with written notes for every lesson and a PDF study guide for every module. The site makes each PDF from the notes, so editing a lesson updates its guide.
 
-- **Make sure you own every video, or have permission to teach with it.** Remove any you're unsure about in **Course studio**. Its written notes can stay as an article.
+- **Make sure you own every video, or have permission to teach with it.** Remove any you're unsure about in **Courses**. Its written notes can stay as an article.
 - They start free, because YouTube doesn't allow charging people to watch videos hosted there. To sell a course, change its videos to files you host somewhere that allows it, then set a price under **Pricing**.
 - The channel has no AI videos yet, so the AI defence module is written lessons and a lab. Paste a video link into any of them when you record one.
 
 **Videos**
 
 1. Upload the video to YouTube and set its visibility to **Unlisted**. Leave **Allow embedding** on. Vimeo, Google Drive and direct `.mp4` links work too. Drive and `.mp4` videos go through your own server, which hides the link but uses up Vercel's free data allowance quickly.
-2. In `/admin`, open **Course studio**, open the course, choose a lesson and paste the link. The video appears next to it.
+2. In `/admin`, open **Courses**, open the course, choose a lesson and paste the link. The video appears next to it.
 3. For many lessons, use **Paste many YouTube links** at the end of a module. Links fill the lessons without a video, in order.
 4. A lesson can also be an article, a lab or a resource. Write its text in Markdown and add the link to open. Group lessons with **Add sub-section**.
 5. Tick **Free preview** on one or two lessons per course. Anyone can open those without paying, so their video IDs become public.
@@ -211,7 +211,7 @@ Without `DATABASE_URL`, it uses a practice database in the `.data` folder. Witho
 
 | What you see | What to do |
 | --- | --- |
-| Every course says **Notify me** | Open **Settings** in `/admin` for missing settings, and **Course studio** for products with no content. |
+| Every course says **Notify me** | Open **Settings** in `/admin` for missing settings, and **Courses** for products with no content. |
 | Courses show, but **My learning** gives an error | Check `DATABASE_URL`, and whether Supabase has paused the project. |
 | The Sheet isn't updating | Open **Settings** in `/admin`. It shows what is waiting and why. |
 | Google sign-in returns to the login page | Check the redirect URLs in Supabase, and that your email is verified with Google or GitHub. |

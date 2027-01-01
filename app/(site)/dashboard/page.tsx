@@ -6,9 +6,11 @@ import { CertificateActions } from "@/components/certificate-actions";
 import { SignOut } from "@/components/sign-out";
 import { Cover, Icon, Instructor, Progress } from "@/components/ui";
 import { kindName, lessonsToPass, percentDone, plural } from "@/lib/catalog";
+import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import { decimals, format } from "@/lib/pricing";
 import type { Viewer } from "@/lib/session";
+import type { SiteContent } from "@/lib/site-content";
 import { SITE } from "@/lib/site-url";
 import { getStudy, listOwned, type OwnedCourse, type Study } from "@/lib/store";
 import { streak } from "@/lib/streak";
@@ -30,7 +32,7 @@ export default async function Page() {
 async function Vault({ viewer }: { viewer: Viewer }) {
   // A session that came from a purchase hasn't proved the email is theirs, so it never sees that person's name, history or totals.
   const signedIn = !viewer.orderId;
-  const [courses, user, study] = await Promise.all([listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer.email).catch(() => undefined) : undefined]);
+  const [{ instructor }, courses, user, study] = await Promise.all([getContent(), listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer.email).catch(() => undefined) : undefined]);
   const learning = courses.filter((c) => c.kind === "course"), vault = courses.filter((c) => c.kind !== "course");
   const guides = learning.filter((c) => c.guides.length > 0);
   const first = user?.name.split(" ")[0];
@@ -50,7 +52,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
         </div>
       ) : (
         <div className="grid gap-14">
-          {learning.length > 0 && <section><h2 className="mb-5 text-2xl">Courses</h2><ul className="build grid gap-6 lg:grid-cols-2">{learning.map((c) => <li key={c.id} className="flex"><Learning course={c} /></li>)}</ul></section>}
+          {learning.length > 0 && <section><h2 className="mb-5 text-2xl">Courses</h2><ul className="build grid gap-6 lg:grid-cols-2">{learning.map((c) => <li key={c.id} className="flex"><Learning course={c} who={instructor} /></li>)}</ul></section>}
           {learning.length > 0 && <section id="certificates"><h2 className="mb-5 text-2xl">Certificates</h2><ul className="build grid gap-px border border-line bg-line">{learning.map((c) => <CertificateRow key={c.id} course={c} />)}</ul></section>}
           {(vault.length > 0 || guides.length > 0) && (
             <section>
@@ -86,14 +88,14 @@ function Stats({ study }: { study: Study }) {
   return <dl className="build mb-12 grid grid-cols-2 gap-px border border-line bg-line lg:grid-cols-4">{items.map(([figure, label]) => <div key={label} className="flex flex-col-reverse justify-end bg-canvas px-5 py-4"><dt className="text-sm text-low">{label}</dt><dd className="font-display text-2xl font-semibold tracking-[-0.02em]">{figure}</dd></div>)}</dl>;
 }
 
-function Learning({ course: c }: { course: OwnedCourse }) {
+function Learning({ course: c, who }: { course: OwnedCourse; who: SiteContent["instructor"] }) {
   const complete = c.lessons > 0 && c.done >= c.lessons, percent = percentDone(c.done, c.lessons), at = c.last ?? c.next;
   return (
     <article className="card flex w-full flex-col">
       <Cover slug={c.slug} kind={c.kind} track={c.track} thumbnail={c.thumbnail} className="h-44 w-full !aspect-auto border-b border-line object-cover" />
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-5">
         <h3 className="text-[1.2rem] leading-snug">{c.title}</h3>
-        <div className="max-sm:hidden"><Instructor /></div>
+        <div className="max-sm:hidden"><Instructor who={who} /></div>
         {c.lessons > 0 && <div><p className="mb-2 flex justify-between text-sm text-muted"><span>{c.done} of {plural(c.lessons, "lesson")}</span><span className="font-mono">{percent}%</span></p><Progress done={c.done} total={c.lessons} label={`Progress in ${c.title}`} /></div>}
         {!complete && at && <p className="text-sm text-muted">{c.last ? "You were on" : "First up"}: <span className="text-ink">{at}</span></p>}
         <Link href={`/learn/${c.slug}`} className={`btn mt-auto self-start ${complete ? "" : "btn-main"}`}>{complete ? "Review the course" : c.last || c.done ? "Resume learning" : "Start learning"}<span className="sr-only">: {c.title}</span></Link>
@@ -103,7 +105,7 @@ function Learning({ course: c }: { course: OwnedCourse }) {
 }
 
 function CertificateRow({ course: c }: { course: OwnedCourse }) {
-  const toGo = Math.max(0, lessonsToPass(c.lessons) - c.done), issued = c.certificate && new Date(c.certificate.at);
+  const toGo = Math.max(0, lessonsToPass(c.lessons, c.passPercent) - c.done), issued = c.certificate && new Date(c.certificate.at);
   return (
     <li className="flex flex-wrap items-center gap-x-5 gap-y-4 bg-surface p-5">
       <Icon name={c.certificate || !toGo ? "award" : "lock"} className={`size-7 ${c.certificate || !toGo ? "text-gold" : "text-low"}`} />

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const LINKS = [["/admin", "Overview"], ["/admin/products", "Course studio"], ["/admin/people", "People"], ["/admin/orders", "Orders"], ["/admin/signups", "Waitlists"], ["/admin/settings", "Settings"]] as const;
+const LINKS = [["/admin", "Overview"], ["/admin/appearance", "Appearance"], ["/admin/courses", "Courses"], ["/admin/products", "Products"], ["/admin/users", "Users"], ["/admin/orders", "Orders"], ["/admin/analytics", "Analytics"], ["/admin/signups", "Waitlists"], ["/admin/settings", "Settings"]] as const;
 
 export function AdminNav() {
   const path = usePathname();

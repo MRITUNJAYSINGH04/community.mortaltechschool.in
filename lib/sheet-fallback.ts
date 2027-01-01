@@ -1,5 +1,6 @@
 import "server-only";
 import type { Format, Kind, LessonKind, Level, Product, TrackId } from "./catalog.ts";
+import { PASS_PERCENT } from "./catalog.ts";
 import { unseal } from "./seal.ts";
 import { PRODUCTS } from "./seed.ts";
 import { readTab, type Cell } from "./sheet.ts";
@@ -15,7 +16,7 @@ type Copy = { products: (Product & { published: boolean })[]; lessons: Map<strin
 
 const text = (cell: Cell | undefined) => String(cell ?? "");
 const price = (cell: Cell | undefined) => (typeof cell === "number" ? cell : null);
-const TRACKS: Record<string, TrackId> = { AI: "ai", Agents: "agents", Cybersecurity: "hacking", OSINT: "osint" };
+const TRACKS: Record<string, TrackId> = { AI: "ai", Agents: "agents", Hacking: "hacking", Cybersecurity: "cyber", OSINT: "osint" };
 const FORMATS: Record<string, Format> = { PDF_Guide: "pdf", Tool_Vault: "vault", External_Web_App: "app", Prompt_Pack: "prompts", Source_Code: "code" };
 
 let copy: { until: number; value: Promise<Copy> } | undefined;
@@ -36,7 +37,7 @@ function build(courses: Row[], products: Row[], lessons: Row[]): Copy {
     return {
       id, slug: text(row.Slug), kind, format, title: text(row.Title), formerly: "", outcomes: known?.outcomes ?? [], tools: known?.tools ?? [], needs: known?.needs ?? [],
       price: { INR: price(row.Price_INR) ?? 0, USD: price(row.Price_USD) ?? 0, ppp: null, saleINR: price(row.Discount_Price_INR), saleUSD: price(row.Discount_Price_USD) },
-      includes: [], files: 0, guides: 0, waitlist: false, ready: false, published: row.Published === true,
+      includes: [], files: 0, guides: 0, waitlist: false, ready: false, published: row.Published === true, passPercent: price(row.Certificate_Percent) ?? PASS_PERCENT, featured: row.Featured === true,
     };
   };
   return {
@@ -82,14 +83,14 @@ async function owned(viewer: Viewer) {
 }
 
 export const ownedFromSheet = async (viewer: Viewer): Promise<OwnedCourse[]> =>
-  (await owned(viewer)).map((p) => ({ id: p.id, slug: p.slug, kind: p.kind, format: p.format, track: p.track, title: p.title, thumbnail: p.thumbnail, lessons: p.lessons, done: 0, next: null, files: 0, certificate: null, guides: [], last: null, lastAt: null }));
+  (await owned(viewer)).map((p) => ({ id: p.id, slug: p.slug, kind: p.kind, format: p.format, track: p.track, title: p.title, thumbnail: p.thumbnail, lessons: p.lessons, done: 0, passPercent: p.passPercent, next: null, files: 0, certificate: null, guides: [], last: null, lastAt: null }));
 
 export async function pageFromSheet(viewer: Viewer, slug: string): Promise<LearnPage[]> {
   const product = (await owned(viewer)).find((p) => p.slug === slug);
   if (!product) return [];
   const { lessons } = await load();
   return [{
-    id: product.id, slug, kind: product.kind, format: product.format, track: product.track, title: product.title, thumbnail: product.thumbnail, certificate: null, last: null, files: [], readOnly: true,
+    id: product.id, slug, kind: product.kind, format: product.format, track: product.track, title: product.title, thumbnail: product.thumbnail, passPercent: product.passPercent, certificate: null, last: null, files: [], readOnly: true,
     modules: product.modules.map((m) => ({
       id: "", title: m.title, guide: false,
       lessons: m.lessons.map((l) => ({

@@ -14,10 +14,11 @@ const PROPERTIES = PropertiesService.getScriptProperties();
 const TABS = {
   Users_Log: 'User_ID Timestamp_Joined Last_Login Login_Count Full_Name Email Auth_Provider Avatar_URL Country Currency Enrolled_Courses Purchased_Products Status Course_Progress Certificates',
   Activity_Telemetry: 'Event_ID Timestamp User_Email Event_Type Target_ID Target_Title Metadata_JSON',
-  Courses_Catalog: 'Course_ID Slug Title Subtitle Category Level Thumbnail_URL Price_INR Price_USD Discount_Price_INR Discount_Price_USD Published Created_At Updated_At',
+  Courses_Catalog: 'Course_ID Slug Title Subtitle Category Level Thumbnail_URL Price_INR Price_USD Discount_Price_INR Discount_Price_USD Published Created_At Updated_At Certificate_Percent Featured',
   Course_Curriculum: 'Item_ID Course_ID Section_Order Section_Title SubSection_Title Lesson_Order Lesson_Title Content_Type Video_Source_Encoded Duration Is_Free_Preview Notes_Or_Links',
   Digital_Products: 'Product_ID Slug Title Product_Type Description Cover_Image_URL Delivery_URL_Encoded Price_INR Price_USD Published Created_At',
   Orders_Revenue: 'Order_ID Timestamp User_Email Item_Type Item_ID Item_Title Amount Currency Payment_Gateway Payment_Status Transaction_Ref',
+  Site_Content: 'Version_ID Published_At Headline Announcement Main_Colour Content_JSON',
 };
 
 /** Run this once by hand. Running it again changes nothing that is already there. */

@@ -57,3 +57,26 @@ export function BlockButton({ id, email, blocked }: { id: string; email: string;
     </>
   );
 }
+
+/** Issues a certificate before the pass mark, for someone the admin knows has finished. */
+export function CertificateButton({ id, email, name, title }: { id: string; email: string; name: string; title: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const reply = await send("/api/admin/certificates", { id, name: new FormData(event.currentTarget).get("name") });
+    if (!reply.ok) return setError(reply.message);
+    setOpen(false);
+    router.refresh();
+  }
+  if (!open) return <button type="button" className="btn btn-small" onClick={() => setOpen(true)}>Issue certificate<span className="sr-only"> to {email} for {title}</span></button>;
+  return (
+    <form onSubmit={submit} className="order-last flex w-full flex-wrap items-end gap-3 border border-gold/45 p-4">
+      <label className="min-w-0 flex-1 basis-56"><span className="label">Name on the certificate</span><input name="name" required minLength={2} maxLength={80} defaultValue={name} className="field" autoFocus /></label>
+      <button className="btn btn-main">Issue it</button><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
+      <p className="w-full text-muted">Only do this for someone who has met the course&apos;s requirements. The certificate has a public page that says so, and the name can be corrected once.</p>
+      {error && <p role="alert" className="w-full text-warn">{error}</p>}
+    </form>
+  );
+}

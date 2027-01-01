@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LearnRoom } from "@/components/learn-room";
+import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import type { Viewer } from "@/lib/session";
 import { getLearnPage } from "@/lib/store";
@@ -18,8 +19,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 }
 
 async function Room({ viewer, slug }: { viewer: Viewer; slug: string }) {
-  const [page, user] = await Promise.all([getLearnPage(viewer, slug), viewer.orderId ? undefined : getUser(viewer.email).catch(() => undefined)]);
-  if (page) return <LearnRoom page={page} name={user?.name ?? ""} />;
+  const [page, user, { instructor, links }] = await Promise.all([getLearnPage(viewer, slug), viewer.orderId ? undefined : getUser(viewer.email).catch(() => undefined), getContent()]);
+  if (page) return <LearnRoom page={page} name={user?.name ?? ""} who={{ ...instructor, youtube: links.youtube, instagram: links.founder }} />;
   if (viewer.orderId)
     return (
       <main className="wrap max-w-2xl py-20">

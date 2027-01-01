@@ -1,6 +1,6 @@
 export type Kind = "course" | "toolkit" | "bundle";
 export type Level = "Beginner" | "Intermediate" | "Offensive/Red Team";
-export type TrackId = "ai" | "agents" | "hacking" | "osint";
+export type TrackId = "ai" | "agents" | "hacking" | "cyber" | "osint";
 export type Format = "pdf" | "vault" | "app" | "prompts" | "code";
 export type LessonKind = "video" | "article" | "lab" | "resource";
 export const LEVELS: Level[] = ["Beginner", "Intermediate", "Offensive/Red Team"];
@@ -27,6 +27,10 @@ export type Product = {
   waitlist: boolean;
   /** True once there is something to deliver, so it can be sold. */
   ready: boolean;
+  /** The share of the lessons, in percent, that earns the certificate. */
+  passPercent: number;
+  /** Shown first on the home page. */
+  featured: boolean;
 };
 
 /** About 20 minutes of your own practice for each hands-on lesson. An estimate, and labelled as one on the site. */
@@ -57,9 +61,10 @@ export function parts<L extends { part: string }>(lessons: L[]): { name: string;
   return groups;
 }
 
-/** How much of a course earns the certificate. The server checks the same numbers before it issues one. */
+/** How much of a course earns the certificate, unless the admin sets another share for that course. */
 export const PASS_PERCENT = 75;
-export const lessonsToPass = (total: number) => Math.ceil((total * PASS_PERCENT) / 100);
+/** The server checks the same numbers before it issues one. */
+export const lessonsToPass = (total: number, percent: number) => Math.ceil((total * percent) / 100);
 export const percentDone = (done: number, total: number) => (total ? Math.floor((done / total) * 100) : 0);
 
 /** Everything in it is ready, so someone can start today. */
@@ -68,7 +73,7 @@ export const isOpen = (p: Pick<Product, "waitlist" | "ready" | "lessons" | "less
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const levelName = (level: Level) => (level === "Offensive/Red Team" ? "Advanced" : level);
 export const isFree = (p: Pick<Product, "price">) => p.price.INR === 0 && p.price.USD === 0;
-export const TRACK_NAMES: Record<TrackId, string> = { ai: "AI & LLMs", agents: "Agentic Automation", hacking: "Cybersecurity", osint: "OSINT" };
+export const TRACK_NAMES: Record<TrackId, string> = { ai: "AI & LLMs", agents: "Agentic Automation", hacking: "Ethical Hacking & Black Hat", cyber: "Cybersecurity", osint: "OSINT" };
 export const FORMAT_NAMES: Record<Format, string> = { pdf: "PDF guide", vault: "Tool vault", app: "Web app", prompts: "Prompt pack", code: "Source code" };
 export const LESSON_NAMES: Record<LessonKind, string> = { video: "Video", article: "Article", lab: "Lab", resource: "Resource" };
 export const kindName = (p: Pick<Product, "kind" | "format">) => p.kind === "course" ? "Course" : p.kind === "bundle" ? "Bundle" : p.format ? FORMAT_NAMES[p.format] : "Toolkit";

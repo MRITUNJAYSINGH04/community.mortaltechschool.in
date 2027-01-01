@@ -15,7 +15,8 @@ test("a streak lasts while the last day was today or yesterday", () => {
 });
 
 test("three quarters is rounded up to a whole lesson", () => {
-  assert.deepEqual([1, 4, 5, 68, 55].map(lessonsToPass), [1, 3, 4, 51, 42]);
+  assert.deepEqual([1, 4, 5, 68, 55].map((n) => lessonsToPass(n, 75)), [1, 3, 4, 51, 42]);
+  assert.deepEqual([50, 100, 1].map((percent) => lessonsToPass(7, percent)), [4, 7, 1]);
 });
 
 test("notices never carry an email or a name, and fall back to true facts", () => {

@@ -17,13 +17,14 @@ const QUEUE = [
   watch("products", "sheet_products", "queue_row('Digital_Products')"),
   watch("lessons", "sheet_lessons", "queue_row('Course_Curriculum')"),
   watch("orders", "sheet_orders", "queue_row('Orders_Revenue')"),
+  watch("site_versions", "sheet_site", "queue_row('Site_Content')"),
 ].join("\n");
 
 /**
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -142,7 +143,7 @@ alter table products add column if not exists sale_usd numeric(10,2) check (sale
 alter table products add column if not exists waitlist boolean not null default false;
 alter table products add column if not exists created_at timestamptz not null default now();
 alter table products drop constraint if exists products_track_check;
-alter table products add constraint products_track_check check (track in ('ai','agents','hacking','osint'));
+alter table products add constraint products_track_check check (track in ('ai','agents','hacking','cyber','osint'));
 alter table products drop constraint if exists products_price_inr_check;
 alter table products add constraint products_price_inr_check check (price_inr >= 0);
 alter table products drop constraint if exists products_price_usd_check;
@@ -189,6 +190,11 @@ create unique index if not exists certificates_path on certificates (path);
 create table if not exists visits (email text not null, product_id uuid not null references products on delete cascade, lesson_id uuid not null references lessons on delete cascade, at timestamptz not null default now(), primary key (email, product_id));
 create table if not exists study_days (email text not null, day date not null, primary key (email, day));
 create table if not exists admin_state (key text primary key, value text not null default '', at timestamptz not null default now());
+alter table products add column if not exists pass_percent int not null default 75 check (pass_percent between 1 and 100);
+alter table products add column if not exists featured boolean not null default false;
+with once as (insert into admin_state (key) values ('cyber_category') on conflict do nothing returning key) update products set track = 'cyber' where track = 'hacking' and slug in ('cybersecurity-ai-defense', 'bootcamp') and exists (select 1 from once);
+alter table certificates add column if not exists percent int not null default 75;
+create table if not exists site_versions (id uuid primary key default gen_random_uuid(), at timestamptz not null default clock_timestamp(), content jsonb not null);
 ${QUEUE}
 ${POLICIES}
 `;

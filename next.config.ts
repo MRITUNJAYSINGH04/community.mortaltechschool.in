@@ -8,6 +8,7 @@ const config: NextConfig = {
   // Certificates and study guides are drawn with these.
   outputFileTracingIncludes: { "/verify/**": ["assets/fonts/*"], "/api/guides/**": ["assets/fonts/*"] },
   redirects: async () => [
+    { source: "/admin/people", destination: "/admin/users", permanent: false },
     { source: "/my-courses", destination: "/dashboard", permanent: true },
     { source: "/community.html", destination: "/community", permanent: true },
   ],
@@ -17,7 +18,7 @@ const config: NextConfig = {
       headers: [
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-        { key: "X-Frame-Options", value: "DENY" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" }, // for browsers too old for the stricter rule in proxy.ts
         { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), usb=()" },
         { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }, // Razorpay opens bank pages in a pop-up

@@ -12,9 +12,9 @@ import { Syllabus } from "@/components/syllabus";
 import { TrackView } from "@/components/track-view";
 import { Avatar, CheckItem, Cover, Instructor, Status } from "@/components/ui";
 import { isFree, kindName, levelName, plural, practiceHours, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
+import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import { getCatalog } from "@/lib/region";
-import { INSTRUCTOR } from "@/lib/site";
 import { SITE } from "@/lib/site-url";
 import { listOwned } from "@/lib/store";
 import { duration } from "@/lib/time";
@@ -38,7 +38,7 @@ async function isOwned(slug: string): Promise<boolean> {
 }
 
 export default async function Page(props: Props) {
-  const p = await find(props);
+  const [p, { instructor, links, certificate }] = await Promise.all([find(props), getContent()]);
   if (!p) notFound();
   const owned = await isOwned(p.slug);
   const isCourse = p.kind === "course";
@@ -61,7 +61,7 @@ export default async function Page(props: Props) {
         ["Instant", isFree(p) ? "opens in one click" : "opens when you pay"],
         isFree(p) ? ["Free", "nothing to pay"] : ["One payment", "no subscription"],
       ];
-  const about = { "@context": "https://schema.org", "@type": "Course", name: p.title, description: p.summary, url: `${SITE}/courses/${p.slug}`, provider: { "@type": "Organization", name: "Mortal Tech School", sameAs: SITE }, instructor: { "@type": "Person", name: INSTRUCTOR.name } };
+  const about = { "@context": "https://schema.org", "@type": "Course", name: p.title, description: p.summary, url: `${SITE}/courses/${p.slug}`, provider: { "@type": "Organization", name: "Mortal Tech School", sameAs: SITE }, instructor: { "@type": "Person", name: instructor.name } };
   const action = (className: string) => owned ? <Link href={`/learn/${p.slug}`} className={`btn btn-main ${className}`}>{isCourse ? "Continue learning" : "Open"}</Link> : <EnrolButton product={p} className={className} />;
 
   return (
@@ -75,7 +75,7 @@ export default async function Page(props: Props) {
             <p className="mb-5 text-sm text-low"><Link href="/courses" className="hover:text-ink">Courses</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
             <h1 className="h1">{p.title}</h1>
             <p className="mb-7 mt-4 max-w-2xl text-lg text-muted">{p.summary}</p>
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor /><Readiness product={p} /></div>
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor who={instructor} /><Readiness product={p} /></div>
             {p.formerly && p.formerly !== p.title && <p className="mt-4 text-sm text-low">Previously sold as “{p.formerly}”.</p>}
             <dl className="mt-7 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
               {stats.map(([figure, label]) => <div key={figure} className="flex flex-col-reverse justify-end bg-canvas px-4 py-4 sm:px-5"><dt className="text-sm text-low">{label}</dt><dd className="font-display text-[1.05rem] font-semibold">{figure}</dd></div>)}
@@ -110,11 +110,11 @@ export default async function Page(props: Props) {
             <>
               <Part id="instructor" title="Your instructor">
                 <div className="panel flex flex-col gap-5 p-6 sm:flex-row">
-                  <Avatar large />
-                  <div><h3 className="text-xl">{INSTRUCTOR.name}</h3><p className="text-sm text-low">{INSTRUCTOR.role}</p><p className="mt-3 text-muted">{INSTRUCTOR.bio}</p><a className="link mt-3 inline-block text-sm" href={INSTRUCTOR.instagram}>Instagram</a></div>
+                  <Avatar who={instructor} large />
+                  <div><h3 className="text-xl">{instructor.name}</h3><p className="text-sm text-low">{instructor.role}</p><p className="mt-3 text-muted">{instructor.bio}</p>{links.founder && <a className="link mt-3 inline-block text-sm" href={links.founder}>Instagram</a>}</div>
                 </div>
               </Part>
-              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} heading="text-[1.6rem]" /></section>
+              <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} percent={p.passPercent} words={certificate} heading="text-[1.6rem]" /></section>
             </>
           )}
         </div>

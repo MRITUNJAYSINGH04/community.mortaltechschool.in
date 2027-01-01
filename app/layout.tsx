@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { Funnel_Display, Inter, JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";
 import type { ReactNode } from "react";
 import { BuildEngine } from "@/components/build-engine";
+import { getContent } from "@/lib/content";
+import { themeCss } from "@/lib/site-content";
 import { SITE } from "@/lib/site-url";
 import "./globals.css";
 
@@ -11,19 +13,23 @@ const sans = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", adjustFontFallback: false });
 const signature = Mrs_Saint_Delafield({ subsets: ["latin"], weight: "400", variable: "--font-signature", preload: false });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE),
-  title: { default: "Mortal Tech School: learn ethical hacking and AI, step by step", template: "%s | Mortal Tech School" },
-  description: "Video courses in ethical hacking, cybersecurity and AI by Mritunjay Singh, with written notes, PDF guides and a certificate anyone can check.",
-  openGraph: { type: "website", siteName: "Mortal Tech School", url: SITE },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getContent();
+  return {
+    metadataBase: new URL(SITE),
+    title: { default: seo.title, template: "%s | Mortal Tech School" },
+    description: seo.text,
+    openGraph: { type: "website", siteName: "Mortal Tech School", url: SITE },
+  };
+}
 export const viewport: Viewport = { themeColor: "#050507" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection(); // the security policy needs a fresh code on every page, so none can be built ahead of time
+  const { look, motion } = await getContent(), theme = themeCss(look);
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable} ${signature.variable}`}>
-      <body>{children}<BuildEngine /></body>
+      <body>{theme && <style dangerouslySetInnerHTML={{ __html: theme }} />}{children}<BuildEngine cursors={motion.cursors} speed={motion.speed} count={motion.count} /></body>
     </html>
   );
 }

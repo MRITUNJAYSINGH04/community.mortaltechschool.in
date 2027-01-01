@@ -3,7 +3,7 @@ import type { Kind, TrackId } from "./catalog.ts";
 /** Each cover draws the thing students actually work with in that course: a scan, a map, Wi-Fi channels, an unpacked app. */
 type Art = "tokens" | "agents" | "flow" | "network" | "map" | "wifi" | "apk" | "index" | "tools" | "board" | "hex" | "prompt";
 const KNOWN: Record<string, Art> = { "ethical-hacking-masterclass": "network", "cybersecurity-ai-defense": "prompt", "llm-foundations": "tokens", "ai-agents": "agents", "ai-automation": "flow", "ai-security": "prompt", bootcamp: "hex", osint: "map", blackhat: "wifi", android: "apk", osint900: "index", cyber400: "tools", detective: "board", malware: "hex" };
-const COLOURS = { hacking: "#00ff85", osint: "#b8ffdd", ai: "#cdf80a", agents: "#a78bfa" };
+const COLOURS = { hacking: "#00ff85", cyber: "#00ff85", osint: "#b8ffdd", ai: "#cdf80a", agents: "#a78bfa" };
 
 function pick(slug: string, kind: Kind, track: TrackId | null): Art {
   if (KNOWN[slug]) return KNOWN[slug];

@@ -54,7 +54,7 @@
     box-shadow: 0 2px 0 rgb(255 255 255 / 0.1); transition: border-color 0.14s, background-color 0.14s, box-shadow 0.14s, transform 0.14s; }
   .btn:hover:not(:disabled) { border-color: rgb(255 255 255 / 0.36); background: var(--color-raised); }
   .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 transparent; }
-  .btn-main { background: var(--color-signal); border-color: var(--color-signal); color: #000; box-shadow: 0 2px 0 #009e53; }
+  .btn-main { background: var(--color-signal); border-color: var(--color-signal); color: #000; box-shadow: 0 2px 0 var(--signal-edge, #009e53); }
   .btn-main:hover:not(:disabled) { background: var(--color-mint); border-color: var(--color-mint); }
   .btn-small { min-height: 2.25rem; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
   .btn:disabled { opacity: 0.45; box-shadow: none; }

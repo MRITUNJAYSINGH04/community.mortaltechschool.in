@@ -25,7 +25,7 @@ export default async function Page() {
         <div><h1 className="text-[1.9rem]">MortalByte Command Center</h1>
           <p className="mt-2">{!sheetReady() ? <Status tone="warn">The Google Sheet isn&apos;t connected</Status> : sheet.problem ? <Status tone="warn">The Google Sheet refused the last update</Status>
             : sheet.waiting ? <Status>{`${sheet.waiting} changes are waiting to go to the Google Sheet`}</Status> : <Status tone="ok">The Google Sheet is up to date</Status>}</p></div>
-        <div className="flex flex-wrap gap-3">{process.env.SHEET_URL && <a className="btn" href={process.env.SHEET_URL} target="_blank" rel="noreferrer">Open the Google Sheet</a>}<Link className="btn btn-main" href="/admin/products">Course studio</Link></div>
+        <div className="flex flex-wrap gap-3">{process.env.SHEET_URL && <a className="btn" href={process.env.SHEET_URL} target="_blank" rel="noreferrer">Open the Google Sheet</a>}<Link className="btn" href="/admin/courses">Courses</Link><Link className="btn btn-main" href="/admin/appearance">Edit the site</Link></div>
       </div>
       {(missing > 0 || sheet.problem) && (
         <div className="panel mb-6 flex flex-wrap items-center justify-between gap-3 border-warn/40 px-5 py-4">
@@ -41,7 +41,7 @@ export default async function Page() {
           <h2 className="text-lg">Most viewed</h2>
           <p className="mb-5 mt-1 text-sm text-low">Course page views, last 30 days</p>
           {n.viewed.length === 0 ? <p className="text-muted">No views yet.</p> : (
-            <ol className="grid gap-4">{n.viewed.map((v) => (
+            <ol className="grid grid-cols-1 gap-4">{n.viewed.map((v) => (
               <li key={v.title}><p className="mb-1.5 flex justify-between gap-4 text-[0.93rem]"><span className="min-w-0 truncate">{v.title}</span><span className="font-mono text-muted">{v.views}</span></p><div className="h-1 bg-white/10" aria-hidden="true"><div className="h-full bg-ink" style={{ width: `${(v.views / most) * 100}%` }} /></div></li>
             ))}</ol>
           )}
