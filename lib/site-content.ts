@@ -67,7 +67,7 @@ export const DEFAULTS: SiteContent = {
       { title: "Will this get me a job?", text: "We can't promise that, and you should be wary of anyone who does. You'll finish with skills you can show: a lab you built, reports you wrote and findings you can explain." },
       { title: "When do I get my certificate?", text: "When you finish 75% of the course, not before. Enter your name once, and it's ready to download and share." },
       { title: "How can an employer check my certificate?", text: "They scan the code on it, or type its number at the bottom of any page here. They'll see your name and the course you completed." },
-      { title: "Is the masterclass really free?", text: "Yes. Every lesson, note and link in it is free, and so is the certificate." },
+      { title: "What do I get with the masterclass?", text: "Every lesson with its notes and links, and a certificate anyone can check when you finish 75% of it." },
       { title: "How long does it take?", text: "The masterclass has about 18 hours of video, and practice takes longer. There's no deadline, so go at your own speed." },
       { title: "Do I have to buy any tools?", text: "No. Every tool you need has a free version, and the lessons link to the official pages." },
       { title: "Will my progress be saved?", text: "Yes. Sign in with the same account on any device and carry on where you stopped." },
