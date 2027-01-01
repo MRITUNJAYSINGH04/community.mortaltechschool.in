@@ -88,10 +88,10 @@ export function AppearanceEditor({ initial, hasDraft, versions: first }: { initi
   const props = { content, change };
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-5 -mt-7 bg-canvas px-5 pt-7 max-lg:top-[7.25rem] lg:-mx-9 lg:px-9">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <h1 className="min-w-0 flex-1 basis-56 text-[1.7rem]">Appearance</h1>
-          <span className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{dirty ? "Changes not saved yet" : draft ? "Draft saved, not published" : "Same as the live site"}</span>
+      <div className="sticky top-0 z-20 -mx-4 -mt-6 bg-canvas px-4 pt-3 sm:pt-6 max-lg:top-[4.25rem] sm:-mx-5 sm:px-5 short:relative short:top-0 lg:-mx-9 lg:-mt-7 lg:px-9 lg:pt-7">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:gap-x-4 sm:gap-y-3">
+          <h1 className="min-w-0 flex-1 basis-full text-[1.4rem] sm:basis-56 sm:text-[1.7rem]">Appearance</h1>
+          <span className={`text-sm max-sm:basis-full ${dirty ? "text-warn" : "text-low"}`}>{dirty ? "Changes not saved yet" : draft ? "Draft saved, not published" : "Same as the live site"}</span>
           {(dirty || draft) && <button type="button" className="btn btn-small" disabled={Boolean(busy)} onClick={discard}>Discard</button>}
           <button type="button" className="btn btn-small" disabled={Boolean(busy)} onClick={preview}>{busy === "preview" ? "Saving…" : "Preview changes"}</button>
           <button type="button" className="btn btn-small btn-main px-5" disabled={Boolean(busy) || (!dirty && !draft)} onClick={publish}>{busy === "publish" ? "Publishing…" : "Publish to live site"}</button>

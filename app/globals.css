@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `short:` is for a phone held sideways, where a bar that stays on screen would cover too much of it. */
+@custom-variant short (@media (max-height: 30rem));
+
 @theme {
   --color-canvas: #050507;
   --color-surface: #0a0b0d;
@@ -44,7 +47,7 @@
 @layer components {
   .wrap { width: 100%; max-width: 77.5rem; margin-inline: auto; padding-inline: 1.25rem; }
   @media (min-width: 640px) { .wrap { padding-inline: 1.5rem; } }
-  .section { padding-block: clamp(3.75rem, 7vw, 5.5rem); border-top: 1px solid var(--color-line); }
+  .section { padding-block: clamp(3rem, 7vw, 5.5rem); border-top: 1px solid var(--color-line); }
   .h1 { font-size: clamp(2.1rem, 1.3rem + 3vw, 3.6rem); letter-spacing: -0.03em; line-height: 1.04; }
   .h2 { font-size: clamp(1.8rem, 1.3rem + 2vw, 2.75rem); letter-spacing: -0.026em; }
   .panel { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 6px; }
@@ -58,6 +61,13 @@
   .btn-main:hover:not(:disabled) { background: var(--color-mint); border-color: var(--color-mint); }
   .btn-small { min-height: 2.25rem; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
   .btn:disabled { opacity: 0.45; box-shadow: none; }
+  /* A finger needs about 44 pixels. On phones and tablets small buttons grow to that, and `.tap` gives a text link the same room. */
+  @media (max-width: 1023px), (pointer: coarse) {
+    .btn-small { min-height: 2.75rem; padding-inline: 0.85rem; }
+    .tap { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  }
+  /* A row of buttons that shares the full width of a phone. */
+  @media (max-width: 639px) { .btn-row > .btn { flex-grow: 1; } }
   .field { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; background: var(--color-canvas); border: 1px solid var(--color-edge); border-radius: 5px; font-size: 1rem; transition: border-color 0.14s; }
   .field:hover { border-color: rgb(255 255 255 / 0.3); }
   .field::placeholder { color: var(--color-low); }
@@ -94,6 +104,8 @@
   .status { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 500; white-space: nowrap; }
   .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .tabs { display: flex; gap: 1.75rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--color-line); }
+  /* When there are more tabs than fit, the edge they hide behind fades out. Browsers without scroll timelines simply don't fade it. */
+  @supports (animation-timeline: scroll()) { .tabs { --right: 0px; mask-image: linear-gradient(to left, transparent, #000 var(--right)); animation: more linear; animation-timeline: scroll(self inline); } }
   .tab { min-height: 3.25rem; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; font-weight: 600; font-size: 0.95rem; color: var(--color-muted); white-space: nowrap; }
   .tab:hover { color: var(--color-ink); }
   .tab[aria-selected="true"], .tab[aria-current="true"], .tab[aria-current="page"] { color: var(--color-ink); border-color: var(--color-signal); }
@@ -132,6 +144,8 @@ html:not([data-built]) .site main { animation: hold 1s; }
 .build > :nth-child(8), details[open] > * > :nth-child(8) { --i: 7; }
 .build > :nth-child(n + 9), details[open] > * > :nth-child(n + 9) { --i: 8; }
 
+@property --right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more { 0%, 75% { --right: 3rem; } 100% { --right: 0px; } }
 @keyframes assemble { from { opacity: 0; transform: translateY(10px); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
 @keyframes hold { 0%, 99% { opacity: 0; } 100% { opacity: 1; } }
@@ -153,6 +167,9 @@ html:not([data-built]) .site main { animation: hold 1s; }
   .no-print { display: none !important; }
   :root { --color-canvas: #fff; --color-surface: #fff; --color-ink: #000; --color-muted: #333; --color-low: #555; --color-line: #bbb; }
 }
+
+/* iPhones zoom the whole page when a field with smaller text is opened, so no field is smaller than 16 pixels there. */
+@media (max-width: 1023px) { :is(input, select, textarea):is(.text-sm, .text-xs), .field.text-sm > input { font-size: 1rem; } }
 
 /* The real file input is hidden inside its button. Kept there, so choosing a picture doesn't make the page jump. */
 label:has(> input[type="file"].sr-only) { position: relative; }

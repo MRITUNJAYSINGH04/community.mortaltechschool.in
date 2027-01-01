@@ -6,7 +6,8 @@ import { Table } from "./table";
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const date = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const top = (n: number) => { const size = 10 ** Math.floor(Math.log10(Math.max(n, 1))); return [1, 2, 4, 5, 8, 10].map((m) => m * size).find((m) => m >= Math.max(n, 100))!; };
+/** The top line of the graph: the next round figure, and never under ₹100, so a period with nothing in it still has one. */
+const top = (n: number) => { const least = Math.max(n, 100), size = 10 ** Math.floor(Math.log10(least)); return [1, 2, 4, 5, 8, 10].map((m) => m * size).find((m) => m >= least)!; };
 const hour = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
 
 type Bar = { name: string; n: number; orders: number };
@@ -41,7 +42,7 @@ export function Takings({ days, hours, all, converted }: Data) {
         {PERIODS.map((p) => {
           const now = total(span(p.days)), before = total(span(p.days, 1)), change = before.n ? Math.round(((now.n - before.n) / before.n) * 100) : null;
           return (
-            <button key={p.id} type="button" aria-pressed={p.id === pick.id} onClick={() => { setPick(p); setAt(null); }} className="min-w-0 border-t-2 border-transparent bg-surface p-5 max-lg:last:col-span-2 text-left hover:bg-raised aria-pressed:border-signal aria-pressed:bg-raised">
+            <button key={p.id} type="button" aria-pressed={p.id === pick.id} onClick={() => { setPick(p); setAt(null); }} className="min-w-0 border-t-2 border-transparent bg-surface p-4 sm:p-5 max-lg:last:col-span-2 text-left hover:bg-raised aria-pressed:border-signal aria-pressed:bg-raised">
               <span className="block text-sm text-muted">{p.name}</span>
               <span className="mt-1.5 block truncate font-display text-[1.7rem] font-semibold leading-none tracking-[-0.03em]">{rupees(now.n)}</span>
               <span className="mt-2 block text-[0.8rem] text-low">{sales(now.orders)}{change !== null && <>, <span className={change < 0 ? "text-warn" : change > 0 ? "text-ok" : ""}>{change > 0 ? "▲" : change < 0 ? "▼" : ""} {Math.abs(change)}%</span></>}</span>
@@ -52,7 +53,7 @@ export function Takings({ days, hours, all, converted }: Data) {
 
       <figure className="panel mb-6 p-5">
         <figcaption className="flex flex-wrap items-start justify-between gap-4">
-          <span><span className="block text-lg font-semibold">{pick.name}, {pick.cut}</span><span className="block text-sm text-low">{one ? `${one.name}, ${sales(one.orders)}` : `${sales(sum.orders)}. Point at a bar to read it.`}</span></span>
+          <span><span className="block text-lg font-semibold">{pick.name}, {pick.cut}</span><span className="block text-sm text-low">{one ? `${one.name}, ${sales(one.orders)}` : `${sales(sum.orders)}. Choose a bar to read it.`}</span></span>
           <span className="font-display text-[2rem] font-semibold leading-none tabular-nums">{rupees(one ? one.n : sum.n)}</span>
         </figcaption>
         <div className="relative mt-6 h-56" onPointerLeave={() => setAt(null)}>

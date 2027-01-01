@@ -55,7 +55,7 @@ export function PulseNotices() {
       className="notice no-print fixed bottom-24 left-4 z-30 flex w-[min(22rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-edge bg-surface/95 p-3.5 pr-2 shadow-[0_18px_50px_rgb(0_0_0/0.55)] backdrop-blur-md lg:bottom-5 lg:left-5">
       <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-[4px] border border-line bg-canvas ${notice.kind === "award" ? "text-gold" : notice.kind === "fact" ? "text-agents" : "text-ok"}`}><Icon name={ICONS[notice.kind]} className="size-4" /></span>
       <span className="min-w-0 flex-1 text-sm leading-snug"><span className="line-clamp-3">{notice.text}</span><span className="mt-1 block text-xs text-low">{notice.when ?? "From the catalogue"}</span></span>
-      <button type="button" aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-md text-low hover:bg-raised hover:text-ink" onClick={() => { closed.current++; next.current(); }}><Icon name="close" className="size-4" /></button>
+      <button type="button" aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-md text-low hover:bg-raised hover:text-ink" onClick={() => { closed.current++; next.current(); }}><Icon name="close" className="size-4" /></button>
     </aside>
   );
 }

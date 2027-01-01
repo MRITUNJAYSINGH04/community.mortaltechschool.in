@@ -72,22 +72,22 @@ export function ProductEditor({ initial, others, zones, channels, host, coupons,
 
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-5 -mt-7 bg-canvas px-5 pt-7 max-lg:top-[7.25rem] lg:-mx-9 lg:px-9">
-        <p className="text-sm text-low"><Link href={product.kind === "course" ? "/admin/courses" : "/admin/products"} className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>{product.kind === "course" ? "Courses" : "Digital products"}</Link> / {product.kind === "course" ? product.title || "Untitled" : kindName(product)}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
-          <h1 className="min-w-0 flex-1 basis-72 text-[1.5rem] sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
-          <span role="status" className={`text-sm ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Changes not saved yet" : live.published ? "Live on your site" : "Draft: only you can see it"}</span>
+      <div className="sticky top-0 z-20 -mx-4 -mt-6 bg-canvas px-4 pt-3 sm:pt-6 max-lg:top-[4.25rem] sm:-mx-5 sm:px-5 short:relative short:top-0 lg:-mx-9 lg:-mt-7 lg:px-9 lg:pt-7">
+        <p className="truncate text-sm text-low"><Link href={product.kind === "course" ? "/admin/courses" : "/admin/products"} className="hover:text-ink" onClick={(e) => dirty && !confirm("Leave without saving your changes?") && e.preventDefault()}>{product.kind === "course" ? "Courses" : "Digital products"}</Link> / {product.kind === "course" ? product.title || "Untitled" : kindName(product)}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:mt-2 sm:gap-x-4 sm:gap-y-3">
+          <h1 className="min-w-0 flex-1 basis-full text-[1.25rem] max-sm:truncate max-sm:pb-0.5 sm:basis-72 sm:text-[1.7rem]">{product.title || "Untitled"}</h1>
+          <span role="status" className={`text-sm max-sm:basis-full ${dirty ? "text-warn" : "text-low"}`}>{busy ? "Saving…" : dirty ? "Changes not saved yet" : live.published ? "Live on your site" : "Draft: only you can see it"}</span>
           {live.published && <a href={`/${product.hidden ? "p" : "courses"}/${live.slug}`} target="_blank" rel="noreferrer" className="btn btn-small">See as a visitor</a>}
           {live.published ? <>
-            <button type="button" className="link text-sm text-muted" disabled={busy} onClick={() => confirm("Take this off your site? People who have it keep it. Nothing is deleted.") && void save(false)}>Unpublish</button>
-            <button type="button" className="btn btn-small btn-main px-5" disabled={busy || !dirty} onClick={() => void save()}>Save changes</button>
+            <button type="button" className="link tap text-sm text-muted" disabled={busy} onClick={() => confirm("Take this off your site? People who have it keep it. Nothing is deleted.") && void save(false)}>Unpublish</button>
+            <button type="button" className="btn btn-small btn-main px-5 max-sm:ml-auto" disabled={busy || !dirty} onClick={() => void save()}>Save changes</button>
           </> : <>
             <button type="button" className="btn btn-small" disabled={busy || !dirty} onClick={() => void save(false)}>Save draft</button>
             <button type="button" className="btn btn-small btn-main px-5" disabled={busy} onClick={() => void save(true)}>Publish</button>
           </>}
         </div>
         {message && <p role="alert" className="mt-3 border-l-2 border-warn pl-3 text-sm">{message.text}</p>}
-        <div role="tablist" aria-label="Product" className="tabs mt-3">
+        <div role="tablist" aria-label="Product" className="tabs mt-1.5 sm:mt-3">
           {tabs.map(([id, name], i) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="editor" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}><span className="mr-2 font-mono text-xs text-low">{i + 1}</span>{name}</button>)}
         </div>
       </div>

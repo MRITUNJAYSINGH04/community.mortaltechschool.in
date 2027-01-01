@@ -102,7 +102,7 @@ export function LoginForm({ next, providers, codes, isNew, onDone }: Ways & { ne
         )}
         {error && <p role="alert" className="text-sm text-warn">{error}</p>}
         <button className="btn btn-main" disabled={busy}>{busy ? "One moment…" : button}</button>
-        {way === "password" && <div className="flex flex-wrap justify-between gap-x-5 gap-y-2 text-sm">{codes ? <><button type="button" className="link" onClick={() => go("forgot")}>Forgot your password?</button><button type="button" className="link text-low" onClick={() => go("code")}>Sign in with a code</button></> : <p className="text-low">Forgot your password? Write to <a className="link" href="mailto:mortaltechschool@gmail.com">mortaltechschool@gmail.com</a> and we&apos;ll reset it.</p>}</div>}
+        {way === "password" && <div className="flex flex-wrap justify-between gap-x-5 gap-y-2 text-sm">{codes ? <><button type="button" className="link tap" onClick={() => go("forgot")}>Forgot your password?</button><button type="button" className="link tap text-low" onClick={() => go("code")}>Sign in with a code</button></> : <p className="text-low">Forgot your password? Write to <a className="link" href="mailto:mortaltechschool@gmail.com">mortaltechschool@gmail.com</a> and we&apos;ll reset it.</p>}</div>}
         {byEmail && <button type="button" className="link justify-self-start text-sm" onClick={() => go("password")}>{way === "forgot" ? "Back to sign in" : "Use your password instead"}</button>}
         {byCode && <button type="button" className="link justify-self-start text-sm" onClick={() => go(way === "reset" ? "forgot" : "code")}>Use another email or send a new code</button>}
       </form>

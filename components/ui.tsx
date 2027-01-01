@@ -19,6 +19,7 @@ const PATHS = {
   lab: <><rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="m7 9 3 3-3 3M13 15h4" /></>,
   link: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v6H4V6h6" /></>,
   award: <><circle cx="12" cy="9" r="6" /><path d="m8.5 14-1.5 7 5-2.6 5 2.6-1.5-7M9.6 9l1.7 1.7 3.1-3.2" /></>,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   up: <path d="m6 15 6-6 6 6" />,
   volume: <><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></>,
@@ -41,7 +42,7 @@ export const LogoMark = ({ className = "size-9" }: { className?: string }) => (
 );
 
 export const Logo = ({ short }: { short?: boolean }) => (
-  <span className="flex items-center gap-2.5 whitespace-nowrap font-display text-[1.1rem] font-semibold tracking-[-0.015em]"><LogoMark /><span className={short ? "max-sm:sr-only" : ""}>Mortal Tech School</span></span>
+  <span className="flex min-h-11 items-center gap-2.5 whitespace-nowrap font-display text-[1.1rem] font-semibold tracking-[-0.015em]"><LogoMark /><span className={short ? "max-sm:text-[1rem] max-[379px]:sr-only" : ""}>Mortal Tech School</span></span>
 );
 
 /** Your own thumbnail if there is one, otherwise a drawing made for the course. */

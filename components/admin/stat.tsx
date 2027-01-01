@@ -13,9 +13,9 @@ export function Stat({ label, now, before, days, money = false, note }: { label:
   const line = days.map((d, i) => `${x(i)},${y(d.n)}`).join(" "), pick = at === null ? null : days[at]!;
   const change = before ? Math.round(((now - before) / before) * 100) : null;
   return (
-    <div className="flex min-w-0 flex-col bg-surface p-5">
+    <div className="flex min-w-0 flex-col bg-surface p-4 sm:p-5">
       <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1.5 truncate font-display text-[1.9rem] font-semibold leading-none tracking-[-0.03em]">{show(pick ? pick.n : now, money)}</p>
+      <p className="mt-1.5 truncate font-display text-[1.55rem] sm:text-[1.9rem] font-semibold leading-none tracking-[-0.03em]">{show(pick ? pick.n : now, money)}</p>
       <p className="mt-2 text-[0.8rem] text-low">{pick ? long(pick.day) : change === null ? (now ? "Nothing in the period before" : "Nothing yet") : <><span className={change < 0 ? "text-warn" : change > 0 ? "text-ok" : ""}>{change > 0 ? "▲" : change < 0 ? "▼" : ""} {Math.abs(change)}%</span> from {show(before, money)}</>}</p>
       <div role="img" tabIndex={0} aria-label={`${label} by day. ${days.map((d) => `${long(d.day)} ${Math.round(d.n)}`).slice(-7).join(", ")}`} className="relative mt-4 h-12 touch-pan-y"
         onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(days.length - 1, Math.round(((e.clientX - box.left) / box.width) * (days.length - 1))))); }} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)}

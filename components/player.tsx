@@ -141,7 +141,7 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
   return (
     <div ref={frame} role="region" aria-label={`Video: ${title}`} onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}
       className={`flex flex-col bg-black ${full ? "fixed inset-0 z-50" : "panel overflow-hidden"}`}>
-      <div className={`relative select-none overflow-hidden ${full ? "min-h-0 flex-1" : "aspect-video"}`}>
+      <div className={`relative select-none overflow-hidden ${full ? "min-h-0 flex-1" : "aspect-video short:max-h-[calc(100dvh-3.75rem)]"}`}>
         <div ref={slot} className="pointer-events-none absolute inset-0 [&>*]:size-full" />
         {/* The shield: every click and right-click lands here, never on the video's own page. */}
         <button type="button" tabIndex={-1} aria-hidden="true" onClick={toggle} onDoubleClick={toggleFull} className="absolute inset-0 cursor-default" />
@@ -163,15 +163,16 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 border-t border-line bg-surface px-3 py-2 sm:gap-x-3">
+      <div className="flex flex-wrap items-center gap-y-1 border-t border-line bg-surface px-3 py-2 sm:gap-x-3">
         <Control label={phase === "playing" ? "Pause" : "Play"} onClick={toggle}><Icon name={phase === "playing" ? "pause" : "play"} /></Control>
         <input type="range" aria-label="Position" aria-valuetext={`${clock(time)} of ${clock(length)}`} min={0} max={Math.max(1, Math.floor(length))} value={Math.floor(time)} disabled={!started}
-          onChange={(e) => seek(Number(e.target.value))} className="order-first h-6 w-full accent-signal sm:order-none sm:w-auto sm:min-w-0 sm:flex-1" />
-        <span className="font-mono text-sm tabular-nums text-muted">{clock(time)} / {clock(length)}</span>
-        <select aria-label="Playback speed" value={speed} onChange={(e) => { setSpeed(Number(e.target.value)); player.current?.speed(Number(e.target.value)); }} className="ml-auto h-10 rounded-md bg-surface px-1 font-mono text-sm sm:ml-0">
+          onChange={(e) => seek(Number(e.target.value))} className="order-first h-9 w-full accent-signal sm:h-6 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1" />
+        <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted sm:text-sm">{clock(time)} / {clock(length)}</span>
+        <select aria-label="Playback speed" value={speed} onChange={(e) => { setSpeed(Number(e.target.value)); player.current?.speed(Number(e.target.value)); }} className="ml-auto h-11 max-sm:w-16 rounded-md lg:h-10 bg-surface px-1 font-mono text-sm sm:ml-0">
           {SPEEDS.map((s) => <option key={s} value={s}>{s}x</option>)}
         </select>
-        <Control label={muted ? "Unmute" : "Mute"} onClick={toggleMute}><Icon name={muted ? "muted" : "volume"} /></Control>
+        {/* A phone has its own volume keys, so the button only shows there when there is sound to turn back on. */}
+        <span className={muted ? "" : "max-sm:hidden"}><Control label={muted ? "Unmute" : "Mute"} onClick={toggleMute}><Icon name={muted ? "muted" : "volume"} /></Control></span>
         <input type="range" aria-label="Volume" min={0} max={100} value={muted ? 0 : volume} onChange={(e) => changeVolume(Number(e.target.value))} className="hidden h-6 w-20 accent-signal sm:block" />
         <Control label={full ? "Leave full screen" : "Full screen"} onClick={toggleFull}><Icon name={full ? "shrink" : "expand"} /></Control>
       </div>
@@ -180,5 +181,5 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
 }
 
 const Control = ({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) => (
-  <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-10 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink">{children}</button>
+  <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-11 place-items-center lg:size-10 rounded-lg text-muted hover:bg-raised hover:text-ink">{children}</button>
 );

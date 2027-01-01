@@ -76,14 +76,16 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-line bg-surface">
+      <header className="sticky top-0 z-20 border-b short:relative border-line bg-surface">
         <div className="flex h-16 items-center gap-4 px-5 sm:px-6">
           <Link href="/dashboard" className="btn btn-small shrink-0">My learning</Link>
           <p className="min-w-0 truncate font-display font-semibold max-sm:sr-only">{page.title}</p>
           {playable.length > 0 && (
             <>
-              <p className="ml-auto whitespace-nowrap font-mono text-sm text-muted">{percent}% complete</p>
+              <p className="ml-auto whitespace-nowrap font-mono text-sm text-muted">{percent}%<span className="max-sm:sr-only"> complete</span></p>
               <Status tone={error || page.readOnly ? "warn" : "ok"} className="max-md:hidden">{error ? "Your last change wasn\'t saved" : page.readOnly ? "Progress can\'t be saved right now" : "Progress saved"}</Status>
+              {/* On a phone the list sits below the lesson, so this jumps to it. */}
+              <a href="#lessons" className="btn btn-small lg:hidden">Lessons</a>
               <button type="button" className="btn btn-small max-lg:hidden" aria-expanded={listOpen} aria-controls="lessons" aria-label="Lesson list" title={listOpen ? "Hide the lesson list" : "Show the lesson list"} onClick={() => setListOpen(!listOpen)}><Icon name="list" className="size-[18px]" /></button>
             </>
           )}
@@ -110,7 +112,7 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
             <div key={current.id} className="build px-5 sm:px-6 lg:px-0">
               <div className="mb-5 mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
                 <div className="min-w-0 flex-1 basis-80"><p className="text-sm text-low">{current.module}{current.part && `, ${current.part}`}{current.kind !== "video" && ` (${LESSON_NAMES[current.kind].toLowerCase()})`}</p><h1 className="mt-1 text-[1.4rem] sm:text-[1.7rem]">{current.title}</h1></div>
-                <div className="flex gap-3">
+                <div className="btn-row flex gap-3 max-sm:w-full">
                   <button type="button" className="btn" disabled={!previous} onClick={() => previous && open(previous.id)}>Previous</button>
                   {done.has(current.id) && !next ? <button type="button" className="btn" disabled>Completed</button> : (
                     <button type="button" className="btn btn-main" onClick={advance}>
@@ -146,7 +148,7 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
                   <Icon name="chevron" className="chevron size-[18px]" />
                 </summary>
                 <div className="pb-2">
-                  {module.guide && !page.readOnly && <a className="mx-5 mb-2 mt-1 inline-flex items-center gap-2 text-sm text-mint hover:text-ink" href={`/api/guides/${module.id}`}><Icon name="file" className="size-4" />Study guide (PDF)<span className="sr-only">: {module.title}</span></a>}
+                  {module.guide && !page.readOnly && <a className="tap mx-5 inline-flex items-center gap-2 lg:mb-2 lg:mt-1 text-sm text-mint hover:text-ink" href={`/api/guides/${module.id}`}><Icon name="file" className="size-4" />Study guide (PDF)<span className="sr-only">: {module.title}</span></a>}
                   {parts(module.lessons).map((part, p) => (
                     <div key={p}>
                       {part.name && <h3 className="px-5 pb-1 pt-3 text-[0.82rem] font-semibold text-ink">{part.name}</h3>}
@@ -201,7 +203,7 @@ function LessonTabs({ count, overview, downloads, notes }: { count: number; over
 const Teacher = ({ who }: { who: Who }) => (
   <aside aria-label="Your instructor" className="mt-10 flex max-w-3xl items-start gap-4 border-t border-line pt-6">
     <Avatar who={who} />
-    <div className="text-sm"><p className="text-base font-semibold leading-snug">{who.name}</p><p className="text-low">{who.role}</p><p className="mt-2 text-muted">{who.bio}</p><p className="mt-2 flex gap-4">{who.youtube && <a className="link" href={who.youtube} target="_blank" rel="noreferrer">YouTube</a>}{who.instagram && <a className="link" href={who.instagram} target="_blank" rel="noreferrer">Instagram</a>}</p></div>
+    <div className="text-sm"><p className="text-base font-semibold leading-snug">{who.name}</p><p className="text-low">{who.role}</p><p className="mt-2 text-muted">{who.bio}</p><p className="mt-2 flex gap-4">{who.youtube && <a className="link tap" href={who.youtube} target="_blank" rel="noreferrer">YouTube</a>}{who.instagram && <a className="link tap" href={who.instagram} target="_blank" rel="noreferrer">Instagram</a>}</p></div>
   </aside>
 );
 

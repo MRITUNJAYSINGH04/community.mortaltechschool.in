@@ -31,13 +31,13 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       </div>
       {closed && <p role="alert" className="mb-6 border-l-2 border-warn pl-3">You can&apos;t open that part. Ask the owner to give you access.</p>}
       {missing > 0 && <div className="panel mb-6 flex flex-wrap items-center justify-between gap-3 px-5 py-4"><p className="min-w-0 flex-1 basis-72">{missing} {missing === 1 ? "setting is" : "settings are"} missing, so some of the site won&apos;t work yet.</p><Link href="/admin/settings" className="btn btn-small">Open settings</Link></div>}
-      <div className={`mb-6 grid gap-px border border-line bg-line sm:grid-cols-2 ${sales ? "xl:grid-cols-4" : ""}`}>
+      <div className={`mb-6 grid gap-px border border-line bg-line grid-cols-2 ${sales ? "xl:grid-cols-4" : ""}`}>
         <Stat label="Sign-ups" now={sum(now, "signups")} before={sum(before, "signups")} days={line("signups")} />
         {sales && <Stat label="Paid users" now={board.buyers[0]} before={board.buyers[1]} days={line("buyers")} />}
         {sales && <Stat label="Revenue" money now={sum(now, "revenue")} before={sum(before, "revenue")} days={line("revenue")} note={board.converted ? "Includes other currencies at today's rate" : undefined} />}
         <Stat label="Page visits" now={sum(now, "views")} before={sum(before, "views")} days={line("views")} />
       </div>
-      {actions.length > 0 && <div className="mb-6 flex flex-wrap gap-3">{actions.map(([href, label], i) => <Link key={href} href={href} className={`btn ${i === 0 ? "btn-main" : ""}`}>{label}</Link>)}{sales && <Link href="/admin/reports" className="btn">View reports</Link>}</div>}
+      {actions.length > 0 && <div className="btn-row mb-6 flex flex-wrap gap-3">{actions.map(([href, label], i) => <Link key={href} href={href} className={`btn ${i === 0 ? "btn-main" : ""}`}>{label}</Link>)}{sales && <Link href="/admin/reports" className="btn">View reports</Link>}</div>}
       <WorkGraph days={work} today={board.days.at(-1)!.day} />
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-3">
         <Bars title="Where visits come from" note="Page visits by source" empty="No visits yet." rows={board.sources.map((s) => ({ key: s.source, name: s.source === "direct" ? "Typed in or unknown" : s.source, n: s.views, extra: sales && s.orders ? `${s.orders} ${s.orders === 1 ? "sale" : "sales"}` : undefined }))} />
