@@ -53,7 +53,7 @@ const SAMPLE: Product[] = PRODUCTS.filter((p) => p.slug === "ethical-hacking-mas
 
 /** The public catalogue. Cached so that visitors do not keep the free database awake; saving in the admin panel clears it. */
 export const CATALOG_TAG = "catalog";
-const cached = unstable_cache(listProducts, ["catalog-v9"], { tags: [CATALOG_TAG], revalidate: 3600 });
+const cached = unstable_cache(listProducts, ["catalog-v10"], { tags: [CATALOG_TAG], revalidate: 3600 });
 
 export async function getCatalog(): Promise<Product[]> {
   try {
