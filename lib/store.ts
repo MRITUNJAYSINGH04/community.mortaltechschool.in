@@ -22,6 +22,7 @@ const PRODUCT = `
     (select count(*)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as lessons,
     (select count(*) filter (where l.ready)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as "lessonsReady",
     (select count(*)::int from resources r where r.product_id = p.id) as files,
+    (select count(*)::int from resources r where r.product_id = p.id and coalesce(r.url, '') like 'https://%') as links,
     (select count(distinct m.id)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id and l.body <> '') as guides,
     case p.kind
       when 'course' then exists (select 1 from lessons l join modules m on m.id = l.module_id where m.product_id = p.id and l.ready)

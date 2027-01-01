@@ -160,7 +160,7 @@ function Readiness({ product: p }: { product: Product }) {
 
 /** Only lists what the product really has. */
 function included(p: Product): string[] {
-  const files = p.files > 0 ? [plural(p.files, "downloadable file")] : [];
+  const files = [...(p.files > p.links ? [plural(p.files - p.links, "downloadable file")] : []), ...(p.links ? [plural(p.links, p.kind === "course" ? "reading link" : "link")] : [])];
   const all = p.modules.flatMap((m) => m.lessons);
   const count = (kind: string, word: string) => { const n = all.filter((l) => l.kind === kind).length; return n ? [plural(n, word)] : []; };
   return p.kind === "course"
