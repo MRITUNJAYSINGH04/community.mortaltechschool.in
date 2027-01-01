@@ -1,3 +1,4 @@
+/* Admin: the connections listed under Settings. */
 "use client";
 
 import type { FormEvent } from "react";

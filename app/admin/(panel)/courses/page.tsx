@@ -1,3 +1,4 @@
+/* Admin, Courses: the list of courses. */
 import { ProductList } from "@/components/admin/product-list";
 import { adminPage } from "@/lib/page-guard";
 import { SITE } from "@/lib/site-url";

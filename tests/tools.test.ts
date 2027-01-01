@@ -1,3 +1,4 @@
+/* The list of security tools. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addressOf, certificatePath, numberOf, ownAddress, PATH } from "../lib/certificate-path.ts";

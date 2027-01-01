@@ -1,3 +1,4 @@
+/* Keeps addresses from the first version of the site working. */
 "use client";
 
 import { useEffect } from "react";

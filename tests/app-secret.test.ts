@@ -1,3 +1,4 @@
+/* The secret that signs logins. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appSecret } from "../lib/app-secret.ts";

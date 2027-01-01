@@ -1,3 +1,4 @@
+/* Admin, Appearance: change the site's words, colours, pictures and sections, preview them, then publish. */
 import { AppearanceEditor } from "@/components/admin/appearance";
 import { adminPage } from "@/lib/page-guard";
 import { complete } from "@/lib/site-content";

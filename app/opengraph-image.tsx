@@ -1,3 +1,4 @@
+/* Draws the picture that shows when someone shares the site's link. */
 import { ImageResponse } from "next/og";
 import { LOGO } from "@/lib/site";
 

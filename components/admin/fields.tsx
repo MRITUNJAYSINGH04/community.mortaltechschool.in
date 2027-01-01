@@ -1,3 +1,4 @@
+/* Admin: the small form parts many editors share. */
 "use client";
 
 import { useState, type ChangeEvent } from "react";

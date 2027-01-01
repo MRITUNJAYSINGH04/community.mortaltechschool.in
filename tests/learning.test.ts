@@ -1,3 +1,4 @@
+/* Progress, streaks and the pass mark. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lessonsToPass } from "../lib/catalog.ts";

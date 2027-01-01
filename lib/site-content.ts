@@ -1,3 +1,4 @@
+/* Everything that can be changed under Appearance, with what it says until someone changes it. */
 import { CHANNELS, EMAIL, INSTRUCTOR, PROOF } from "./site.ts";
 
 /**

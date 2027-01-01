@@ -1,3 +1,4 @@
+/* Admin: one figure with its change and a small graph. */
 "use client";
 
 import { useState } from "react";

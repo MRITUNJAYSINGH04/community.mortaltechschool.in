@@ -1,3 +1,4 @@
+/* The frame around the admin panel: its menu, and a check that someone is signed in. Opening any page here also sends posts and messages that are due. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";

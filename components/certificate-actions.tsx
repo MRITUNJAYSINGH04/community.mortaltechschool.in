@@ -1,3 +1,4 @@
+/* Buttons for a certificate: download, share, and add to LinkedIn. */
 "use client";
 
 import { useRef, useState } from "react";

@@ -1,3 +1,4 @@
+/* Uploaded files, in Supabase's private storage, or a folder on your own computer. */
 import "server-only";
 import { createWriteStream } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";

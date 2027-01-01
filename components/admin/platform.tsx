@@ -1,3 +1,4 @@
+/* The logo of a social platform, and an account's picture. */
 "use client";
 
 import type { Platform } from "@/lib/social";

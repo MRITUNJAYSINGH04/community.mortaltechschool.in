@@ -1,3 +1,4 @@
+/* Admin, Link in bio: what the /links page shows. */
 import { LinkPageEditor } from "@/components/admin/link-page";
 import { PageHead } from "@/components/admin/table";
 import { getLinkPage } from "@/lib/link-page";

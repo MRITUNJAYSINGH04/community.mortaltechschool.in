@@ -1,3 +1,4 @@
+/* A pop-up window. Every one on the site uses this. */
 "use client";
 
 import { useId, useSyncExternalStore, type ReactNode, type RefObject } from "react";

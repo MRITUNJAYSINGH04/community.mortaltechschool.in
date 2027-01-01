@@ -1,3 +1,4 @@
+/* Plays a Google Drive or MP4 video, using a ticket from /api/stream/authorize. */
 import { openDriveFile } from "@/lib/drive";
 import { answer, getViewer, Problem } from "@/lib/http";
 import { unseal } from "@/lib/seal";

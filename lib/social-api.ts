@@ -1,3 +1,4 @@
+/* Talks to Instagram, Facebook, YouTube and LinkedIn, only through their official APIs. */
 import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
 import { linkTo, type Media } from "./storage.ts";

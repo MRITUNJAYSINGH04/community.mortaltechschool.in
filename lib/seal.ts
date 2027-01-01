@@ -1,3 +1,4 @@
+/* Encrypts and opens secrets kept in the database or the Sheet. */
 import "server-only";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { appSecret } from "./app-secret.ts";

@@ -1,3 +1,4 @@
+/* Gives the browser a place to upload a file, then checks it arrived. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { MAX_FILE, finishUpload, startUpload, storageReady } from "@/lib/storage";

@@ -1,3 +1,4 @@
+/* Saves a small picture, such as a cover, in the database. */
 import { answer, Problem, requireAdmin } from "@/lib/http";
 import { saveImage } from "@/lib/store";
 

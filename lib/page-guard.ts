@@ -1,3 +1,4 @@
+/* The check at the top of every admin page. */
 import "server-only";
 import { redirect } from "next/navigation";
 import { currentAdmin, mayOpen } from "./admin.ts";

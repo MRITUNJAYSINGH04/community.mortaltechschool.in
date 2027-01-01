@@ -1,3 +1,4 @@
+/* Admin: give somebody free access, a discount or their own price, and the buttons beside each learner. */
 "use client";
 
 import { useRouter } from "next/navigation";

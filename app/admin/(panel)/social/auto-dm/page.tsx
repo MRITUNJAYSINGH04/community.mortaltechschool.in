@@ -1,3 +1,4 @@
+/* Admin, Auto DM: Instagram automations, the emails they collected, and everything they sent. */
 import Link from "next/link";
 import { AutoDm } from "@/components/admin/auto-dm";
 import { ConnectButton } from "@/components/admin/connect-button";

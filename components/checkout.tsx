@@ -1,3 +1,4 @@
+/* The Enrol button and everything after it: signing in, questions, coupon, Razorpay's window and the thank-you. */
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";

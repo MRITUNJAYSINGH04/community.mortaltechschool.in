@@ -1,3 +1,4 @@
+/* /courses: every course, with a search and filters. */
 import type { Metadata } from "next";
 import { Catalog } from "@/components/catalog";
 import { getContent } from "@/lib/content";

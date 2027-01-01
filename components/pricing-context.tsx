@@ -1,3 +1,4 @@
+/* Shows each price in the visitor's money, with their own price or coupon taken off. The server works it out again before anyone pays. */
 "use client";
 
 import { createContext, useContext, useEffect, useEffectEvent, useState, type ReactNode } from "react";

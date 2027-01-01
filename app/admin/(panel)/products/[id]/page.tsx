@@ -1,3 +1,4 @@
+/* Admin, the editor for one course, product or bundle. */
 import { notFound } from "next/navigation";
 import { ProductEditor } from "@/components/admin/product-editor";
 import { uuid } from "@/lib/http";

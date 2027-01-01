@@ -1,3 +1,4 @@
+/* Admin: reading and writing email. */
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";

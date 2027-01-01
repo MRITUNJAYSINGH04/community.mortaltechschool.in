@@ -1,3 +1,4 @@
+/* Admin, Settings: what is set up and what is missing, connections, the minute clock and the team. Only the owner can open it. */
 import { Connections } from "@/components/admin/connections";
 import { Team } from "@/components/admin/team";
 import { listTeam } from "@/lib/admin";

@@ -1,3 +1,4 @@
+/* Sends every email the site sends. */
 import "server-only";
 import { record } from "./events.ts";
 import { mailFrom, sendGmail } from "./google.ts";

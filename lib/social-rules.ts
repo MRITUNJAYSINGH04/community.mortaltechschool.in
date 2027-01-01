@@ -1,3 +1,4 @@
+/* What each platform accepts in a post. */
 import type { Platform, PostMedia } from "./social.ts";
 
 /** What each platform accepts, so a mistake shows while writing and not after posting. Used in the browser and again on the server. */

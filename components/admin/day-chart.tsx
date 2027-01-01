@@ -1,3 +1,4 @@
+/* Admin: a bar for each day. */
 "use client";
 
 import { useState } from "react";

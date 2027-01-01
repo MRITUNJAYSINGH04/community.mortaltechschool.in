@@ -1,3 +1,4 @@
+/* A button that copies text. */
 "use client";
 
 import { useState } from "react";

@@ -1,3 +1,4 @@
+/* The class room: player, notes, files, lesson list and progress. */
 "use client";
 
 import Link from "next/link";

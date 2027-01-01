@@ -1,3 +1,4 @@
+/* Saves, switches or deletes a YouTube auto reply. */
 import { after } from "next/server";
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";

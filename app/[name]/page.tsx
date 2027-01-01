@@ -1,3 +1,4 @@
+/* Short links, such as /451. Counts the click and sends the visitor on. */
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";

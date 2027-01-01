@@ -1,3 +1,4 @@
+/* The outermost frame of every page: fonts, the site's colours, and the small cursors that build the page. */
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { Funnel_Display, Inter, JetBrains_Mono, Mrs_Saint_Delafield } from "next/font/google";

@@ -1,3 +1,4 @@
+/* The admin sign-in form, and the one that makes the first password. */
 "use client";
 
 import { useRouter } from "next/navigation";

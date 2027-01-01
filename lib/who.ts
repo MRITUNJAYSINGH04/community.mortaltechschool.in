@@ -1,3 +1,4 @@
+/* Which admin is making a change, for the log. */
 import "server-only";
 import { ADMIN_COOKIE, readAdminToken } from "./session.ts";
 

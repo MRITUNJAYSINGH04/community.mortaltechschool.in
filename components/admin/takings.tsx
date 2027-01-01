@@ -1,3 +1,4 @@
+/* Admin: money earned for each period, with a graph. */
 "use client";
 
 import { useState } from "react";

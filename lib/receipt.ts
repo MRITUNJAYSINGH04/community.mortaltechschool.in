@@ -1,3 +1,4 @@
+/* What happens once after each payment: the log and the receipt. */
 import "server-only";
 import { record } from "./events.ts";
 import { sendMail, SUPPORT } from "./mail.ts";

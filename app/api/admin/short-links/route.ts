@@ -1,3 +1,4 @@
+/* Makes, edits or deletes short links. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin } from "@/lib/http";
 import { addShortLink, editShortLink, removeShortLink, ShortLinkShape } from "@/lib/short-links";

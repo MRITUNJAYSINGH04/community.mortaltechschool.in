@@ -1,3 +1,4 @@
+/* Gives a student the certificate they have earned. */
 import { z } from "zod";
 import { record } from "@/lib/events";
 import { answer, Problem, read, requireViewer, uuid } from "@/lib/http";

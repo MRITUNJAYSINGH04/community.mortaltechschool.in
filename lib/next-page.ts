@@ -1,3 +1,4 @@
+/* Where to go after signing in, and never to another site. */
 export const HOME = "/dashboard";
 
 /** After signing in, only ever send people to one of our own pages. `enrol=1` carries on with what they were getting, and `code` is a discount. */

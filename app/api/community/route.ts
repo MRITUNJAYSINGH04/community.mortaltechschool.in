@@ -1,3 +1,4 @@
+/* Saves the community form. */
 import { z } from "zod";
 import { FIELDS, PROFESSIONS, type Field, type Profession } from "@/lib/community";
 import { allow } from "@/lib/db";

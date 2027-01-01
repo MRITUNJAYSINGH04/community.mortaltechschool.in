@@ -1,3 +1,4 @@
+/* Admin: a square for each day's work, like GitHub. */
 "use client";
 
 import { useEffect, useRef, useState } from "react";

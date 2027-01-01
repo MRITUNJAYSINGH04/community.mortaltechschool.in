@@ -1,3 +1,4 @@
+/* Says whether each social platform is ready to connect. */
 import "server-only";
 import type { Door } from "@/components/admin/connect-button";
 import { appRow } from "./app-steps.ts";

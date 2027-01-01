@@ -1,3 +1,4 @@
+/* Lists, opens, marks and sends email through a connected mailbox. */
 import { z } from "zod";
 import { answer, email, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { MailProblem, markLetter, readInbox, readLetter, sendFrom } from "@/lib/mailbox";

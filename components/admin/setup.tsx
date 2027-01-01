@@ -1,3 +1,4 @@
+/* Admin: walks through making a developer app, one step at a time. */
 "use client";
 
 import { useState, type FormEvent } from "react";

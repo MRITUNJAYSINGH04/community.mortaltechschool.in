@@ -1,3 +1,4 @@
+/* Makes a new, unpublished product. */
 import { z } from "zod";
 import { answer, read, requireAdmin } from "@/lib/http";
 import { createProduct } from "@/lib/store";

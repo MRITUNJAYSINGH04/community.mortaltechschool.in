@@ -1,3 +1,4 @@
+/* Understands YouTube, Vimeo, Drive and other links that admins paste. */
 /** Turns whatever the admin pastes into a bare ID. Returns null when it is not a link we recognise. */
 export function parseYouTube(input: string): string | null {
   const text = input.trim();

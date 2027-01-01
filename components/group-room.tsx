@@ -1,3 +1,4 @@
+/* A community's channels and chat, for members. */
 "use client";
 
 import { useState } from "react";

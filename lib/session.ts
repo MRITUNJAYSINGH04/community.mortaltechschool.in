@@ -1,3 +1,4 @@
+/* Who is signed in: cookies, passwords and signatures. */
 import "server-only";
 import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";

@@ -1,3 +1,4 @@
+/* Admin, Social posts: write once, and post to many accounts now or later. */
 import Link from "next/link";
 import { SocialPosts } from "@/components/admin/social-posts";
 import { PageHead } from "@/components/admin/table";

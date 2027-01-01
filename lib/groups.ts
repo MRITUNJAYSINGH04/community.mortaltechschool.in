@@ -1,3 +1,4 @@
+/* Communities, their channels and their chat. */
 import "server-only";
 import { query, tx } from "./db.ts";
 import type { GROUP_KINDS } from "./group-links.ts";

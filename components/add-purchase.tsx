@@ -1,3 +1,4 @@
+/* Adds an older purchase to an account, using its payment ID. */
 "use client";
 
 import { useRouter } from "next/navigation";

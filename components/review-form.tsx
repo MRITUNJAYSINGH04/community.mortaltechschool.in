@@ -1,3 +1,4 @@
+/* Lets a student review what they have. */
 "use client";
 
 import { useState, type FormEvent } from "react";

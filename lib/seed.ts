@@ -1,3 +1,4 @@
+/* The courses and products a brand new database starts with. */
 import curriculum from "../data/curriculum.json" with { type: "json" };
 import flagship from "../data/flagship.json" with { type: "json" };
 import type { BasePrice, Kind, LessonKind, Level, TrackId } from "./catalog.ts";

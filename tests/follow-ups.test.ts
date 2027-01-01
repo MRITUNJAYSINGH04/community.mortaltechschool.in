@@ -1,3 +1,4 @@
+/* Follow-up DMs, from the first message to the last. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

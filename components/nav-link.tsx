@@ -1,3 +1,4 @@
+/* A link in the header. */
 "use client";
 
 import Link from "next/link";

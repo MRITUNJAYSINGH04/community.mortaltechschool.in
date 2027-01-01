@@ -1,3 +1,4 @@
+/* Admin, step 4 of the editor: checkout questions, add-ons and what happens after paying. */
 "use client";
 
 import Link from "next/link";

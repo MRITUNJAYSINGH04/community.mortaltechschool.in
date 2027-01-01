@@ -1,3 +1,4 @@
+/* Admin: connects mailboxes. */
 "use client";
 
 import { useState, type FormEvent } from "react";

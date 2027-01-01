@@ -1,3 +1,4 @@
+/* Admin: the editor for the site's words, colours, pictures and motion. */
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";

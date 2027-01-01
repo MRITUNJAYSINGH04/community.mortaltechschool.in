@@ -1,3 +1,4 @@
+/* Talks to Razorpay: make an order, read a payment, collect it, list settlements. */
 import "server-only";
 
 export type RazorpayOrder = { id: string; amount: number; currency: string; status: string };

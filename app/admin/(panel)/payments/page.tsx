@@ -1,3 +1,4 @@
+/* Admin, Payment links: make a page that takes a payment for anything. */
 import { PayLinks } from "@/components/admin/pay-links";
 import { PageHead } from "@/components/admin/table";
 import { listPayLinks } from "@/lib/pay-links";

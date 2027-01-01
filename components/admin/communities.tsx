@@ -1,3 +1,4 @@
+/* Admin: communities, channels and chat. */
 "use client";
 
 import { useState, type FormEvent } from "react";

@@ -1,3 +1,4 @@
+/* Turns an error into a page people can read. */
 import "server-only";
 
 /** Someone who clicked a link should get a page they can read, not JSON. Anything that worked is passed through. */

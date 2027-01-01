@@ -1,3 +1,4 @@
+/* Turns a module's lessons into a PDF study guide. */
 import "server-only";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";

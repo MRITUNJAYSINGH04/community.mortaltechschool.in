@@ -1,3 +1,4 @@
+/* Folds a long list on phones. */
 "use client";
 
 import { useState, type ReactNode } from "react";

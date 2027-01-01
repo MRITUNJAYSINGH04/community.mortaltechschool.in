@@ -1,3 +1,4 @@
+/* Tells search engines which pages to leave out. */
 import type { MetadataRoute } from "next";
 import { SITE } from "@/lib/site-url";
 

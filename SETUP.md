@@ -1,8 +1,10 @@
 # Setup guide
 
-The site runs on Vercel. Supabase holds the data, and a private Google Sheet keeps a copy that the site reads from if Supabase is down. All of it can start on free plans.
+How to set the whole site up from nothing. If it is already running, you don't need this page: see [README.md](README.md) for everything else.
 
-Do the steps in order and test everything on a preview address before it replaces the live site. You need accounts at Vercel, Supabase, Google, GitHub, Resend and Razorpay. Keep every key in Vercel's settings, never in the code, the Sheet or a chat.
+The site runs on Vercel. Supabase holds the data, and a private Google Sheet keeps a copy. All of it can start on free plans.
+
+Do the steps in order and test everything on a preview address before it replaces the live site. You need accounts at Vercel, Supabase, Google, GitHub and Razorpay. Keep every key in Vercel's settings, never in the code, the Sheet or a chat.
 
 ## 1. Create the database (Supabase)
 
@@ -13,7 +15,7 @@ Do the steps in order and test everything on a preview address before it replace
 
 **Or let Vercel do it.** In your Vercel project, open **Storage**, **Create Database**, **Supabase**. It creates the project and fills in its own settings, and the site reads those, so you can skip the three steps above.
 
-You don't need to create any tables. The first visit creates them, with row-level security on, and adds the starting catalogue: the two finished flagship courses, your 8 products and 4 planned AI courses.
+You don't need to create any tables. The first visit creates them, with row-level security on, and adds a starting catalogue from `lib/seed.ts` and the `data` folder. Change or delete it in `/admin`.
 
 **For uploads**, also set `SUPABASE_SERVICE_ROLE_KEY` (Project Settings, API). The site keeps your product files and pictures in a private Supabase bucket that it makes itself. This key can read and change everything, so it belongs only in Vercel's settings. If Supabase was added from Vercel's Storage page, it is already there. The free plan holds 1 GB, with 50 MB for one file.
 
@@ -23,7 +25,7 @@ Supabase pauses a free project after about a week with no activity. The daily jo
 
 People can join with an email or a phone number and a password, with no code to enter. An account whose email was never checked only opens what was bought from that account or that browser. Older purchases under the same email open with the payment ID, an emailed code, or **Confirm account** under **Learners**.
 
-**Mail from the site.** Receipts and password resets need a way to send mail. The easiest is to connect your Gmail under **Inbox** in `/admin` and let it send for the site. For your own domain, use Resend:
+**Mail from the site.** Receipts and password resets need a way to send mail. The easiest is **Settings**, **Google**, **Email from your Gmail** in `/admin`. A mailbox under **Inbox** can do it too. For your own domain, use Resend:
 
 1. Sign up at [resend.com](https://resend.com), choose **Domains**, and add `mortaltechschool.in`.
 2. Add the DNS records it shows you wherever you manage your domain. Wait until the domain says **Verified**.
@@ -32,7 +34,9 @@ People can join with an email or a phone number and a password, with no code to 
 
 The free plan sends up to 100 emails a day and 3,000 a month. Each sale and each sign-in code uses one. If you move to a bigger plan, set `MAIL_DAILY_LIMIT` to its daily number. Until then the site stops sending codes at 85 a day, so receipts still go out. Google, GitHub and passwords use none.
 
-**Google.**
+**Google, the easy way.** After connecting YouTube in step 8, open **Settings** in `/admin` and switch on **Sign up with Google**. It uses the same Google app, so there is nothing else to set up.
+
+**Google, through Supabase.** Only if you don't use the easy way.
 
 1. In [Google Cloud](https://console.cloud.google.com), create a project for this site. Google may ask you to turn on 2-step verification first.
 2. Set up the consent screen as **External** with your site name and support email, then publish it.
@@ -41,7 +45,7 @@ The free plan sends up to 100 emails a day and 3,000 a month. Each sale and each
 
 **GitHub.** In GitHub, open **Settings**, **Developer settings**, **OAuth Apps**, and make a new app with the same callback address. Paste its ID and secret into Supabase under **GitHub** and switch it on.
 
-**Both.** In Supabase, open **Authentication**, **URL Configuration**. Set the site URL to `https://mortaltechschool.in` and add these redirect URLs:
+**For both through Supabase.** Open **Authentication**, **URL Configuration**. Set the site URL to `https://mortaltechschool.in` and add these redirect URLs:
 
 ```
 https://mortaltechschool.in/auth/callback
@@ -55,11 +59,15 @@ A button only shows on the site once its provider is on.
 
 ## 3. Connect the Google Sheet
 
+**The easy way.** After connecting YouTube in step 8, open **Settings** in `/admin`, **Google Sheet**. Let the site make a Sheet, or paste the address of your own and pick it on Google's page. The site can then reach that one Sheet and nothing else in your Drive.
+
+**The older way, with a script.** It still works. Its one advantage: if the database is down, the site can read courses from it.
+
 1. Open the Sheet, press **Share**, and set **General access** to **Restricted**. It will hold names, emails and orders. The site refuses to send anything while strangers can open it.
 2. Signed in as the account that owns the Sheet, go to [script.google.com](https://script.google.com) and make a new project. Don't use the Extensions menu inside the Sheet: everyone who can edit the Sheet could then read the script's secret.
 3. Paste in `integrations/google-sheet/Code.gs`. In **Project Settings**, tick **Show "appsscript.json"**, then paste that file in too.
 4. In **Project Settings**, **Script Properties**, add `SHEET_ID`. It's the long ID in the middle of the Sheet's address.
-5. Choose `setup` at the top and press **Run**. Google asks you to allow it. It creates the six tabs and prints `SHEET_BRIDGE_SECRET` and `SHEET_URL`.
+5. Choose `setup` at the top and press **Run**. Google asks you to allow it. It creates the tabs and prints `SHEET_BRIDGE_SECRET` and `SHEET_URL`.
 6. Press **Deploy**, **New deployment**, **Web app**. Execute as **Me**, access **Anyone**. Every request is signed, so "Anyone" can reach it but only your site can use it. The address ending in `/exec` is `SHEET_BRIDGE_URL`.
 7. Start the minute clock (step 8), or set `CRON_SECRET` to any long random text. Either one runs the daily job.
 8. After the site is deployed, open **Settings** in `/admin` and press **Send everything again**.
@@ -69,7 +77,7 @@ A button only shows on the site once its provider is on.
 - The database is the original and the Sheet is a copy. Editing a row in the Sheet doesn't change the site.
 - Each change is written to the database and to a waiting list in one step, then sent to the Sheet within seconds. If Google doesn't answer, it stays on the list until the next change or the daily job.
 - Video and delivery links are sealed in the Sheet. Only the site can read them, using `JWT_SECRET`. If you change `JWT_SECRET`, or add it later, press **Send everything again**.
-- If the database is down, visitors still see the catalogue, and students who are signed in can still open their lessons and videos. Buying, progress, notes, downloads and the admin panel wait until it is back.
+- With the script, if the database is down, visitors still see the catalogue, and students who are signed in can still open their lessons and videos. Buying, progress, notes, downloads and the admin panel wait until it is back.
 
 ## 4. Get Razorpay test keys
 
@@ -113,8 +121,7 @@ Test and live mode have separate keys and separate webhooks in Razorpay.
 *Complete Ethical Hacking & Black Hat Offensive Security Masterclass* and *Ultimate Cybersecurity & AI Defense Bootcamp* open as soon as the database exists. They use public videos from the Mortal Tech School channel, with written notes for every lesson and a PDF study guide for every module. The site makes each PDF from the notes, so editing a lesson updates its guide.
 
 - **Make sure you own every video, or have permission to teach with it.** Remove any you're unsure about in **Courses**. Its written notes can stay as an article.
-- They start free, because YouTube doesn't allow charging people to watch videos hosted there. To sell a course, change its videos to files you host somewhere that allows it, then set a price under **Pricing**.
-- The channel has no AI videos yet, so the AI defence module is written lessons and a lab. Paste a video link into any of them when you record one.
+- Keep them free, because YouTube doesn't allow charging people to watch videos hosted there. To sell a course, change its videos to files you host somewhere that allows it, then set a price under **Pricing**.
 
 **Videos**
 
@@ -136,17 +143,17 @@ For Drive files, choose one of these:
 
 A course opens as soon as one lesson has content, and buyers are told how many lessons are available. A digital product needs at least one file or link. A paid one that isn't finished can still be sold as a **Pre-order** (switch it under **Pricing**). Everything else shows **Notify me**.
 
-Under **Pricing** you can make something free, set a sale price, or put it on a waitlist. The four AI courses start on a waitlist with outlines written for you as a first draft. Edit or hide them before you go live.
+Under **Pricing** you can make something free, set a sale price, or put it on a waitlist.
 
 **Certificates**
 
-A certificate is made by itself when a student finishes 75% of a course's lessons. The name comes from their account, or they are asked for it once. Lessons you haven't uploaded yet count towards the total, so remove any you decide not to record. They can correct the name once. Each one has an ID like `MTS-2026-7K4Q-9XWM`, a PDF, a PNG and its own page at `/student-name/course-name`, which the QR code opens. `/verify` finds that page from the ID. The mark is `PASS_PERCENT` in `lib/catalog.ts`.
+A certificate is made by itself when a student finishes 75% of a course's lessons. The name comes from their account, or they are asked for it once. Lessons you haven't uploaded yet count towards the total, so remove any you decide not to record. They can correct the name once. Each one has a six-digit number, a PDF, a PNG and its own page at `/student-name/course-name`, which the QR code opens. `/verify` finds that page from the number. You can change the mark for each course under **Settings** in its editor.
 
 The signature on it is your name in a handwriting font, not your real signature.
 
 **Your photo and bio**
 
-These appear on every course page. Put a square photo in the `public` folder, for example `public/instructor.jpg`, then set `photo: "/instructor.jpg"` and edit `bio` in `lib/site.ts`.
+These appear on every course page. Change them under **Appearance**, **Instructor**.
 
 **Prices and country**
 
@@ -235,14 +242,4 @@ Without `DATABASE_URL`, it uses a practice database in the `.data` folder. Witho
 
 ## If something goes wrong
 
-| What you see | What to do |
-| --- | --- |
-| Every course says **Notify me** | Open **Settings** in `/admin` for missing settings, and **Courses** for products with no content. |
-| Courses show, but **My learning** gives an error | Check `DATABASE_URL`, and whether Supabase has paused the project. |
-| The Sheet isn't updating | Open **Settings** in `/admin`. It shows what is waiting and why. |
-| Google sign-in returns to the login page | Check the redirect URLs in Supabase, and that your email is verified with Google or GitHub. |
-| Codes don't arrive | Check the domain is verified in Resend, and look at its **Logs**. |
-| A buyer paid but has no access | Find the payment in Razorpay. Use **Learners**, **Give someone access**, then check the webhook. |
-| "We couldn't open this file" | Check the Drive file's sharing, and that the link is a file and not a folder. |
-| You forgot the admin password | Delete `ADMIN_PASSWORD_HASH` in Vercel and redeploy. `/admin/login` shows the setup form again. |
-| You want to sign everyone out | Change `JWT_SECRET` and redeploy. |
+See [docs/FIX-PROBLEMS.md](docs/FIX-PROBLEMS.md).

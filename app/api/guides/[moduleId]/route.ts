@@ -1,3 +1,4 @@
+/* Downloads a module's study guide as a PDF. */
 import { allow } from "@/lib/db";
 import { record } from "@/lib/events";
 import { guidePdf } from "@/lib/guide-pdf";

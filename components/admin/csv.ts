@@ -1,3 +1,4 @@
+/* Turns a table into a CSV file to download. */
 /* A cell that starts like a formula would run when the file is opened in Excel. */
 const cell = (text: string) => `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
 /** Saves rows as a file that Excel and Google Sheets open. */

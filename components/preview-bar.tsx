@@ -1,3 +1,4 @@
+/* The bar an admin sees while previewing changes. */
 "use client";
 
 import { send } from "@/lib/send";

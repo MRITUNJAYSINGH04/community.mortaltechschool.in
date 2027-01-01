@@ -1,3 +1,4 @@
+/* Gives a certificate as a PDF. */
 import { certificatePdf, findCertificate, mayCheck, tooMany } from "@/lib/certificate-files";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {

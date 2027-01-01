@@ -1,3 +1,4 @@
+/* Admin: makes a certificate by hand. */
 "use client";
 
 import { useRouter } from "next/navigation";

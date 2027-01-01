@@ -1,3 +1,4 @@
+/* Adds, changes or removes a connected social account. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { instagramAccounts, instagramPosts, SocialError, subscribe } from "@/lib/social-api";

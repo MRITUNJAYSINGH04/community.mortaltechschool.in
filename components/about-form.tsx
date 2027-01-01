@@ -1,3 +1,4 @@
+/* Asks whether someone is a student or working. */
 "use client";
 
 import { useState } from "react";

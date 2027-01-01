@@ -1,3 +1,4 @@
+/* Facts about the school: the instructor, contact details and the logo. */
 /** Shown on course cards, course pages and certificates. Put your photo in /public and its path here, for example "/instructor.jpg". */
 export const INSTRUCTOR = {
   name: "Mritunjay Singh",

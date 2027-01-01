@@ -1,3 +1,4 @@
+/* Links that admins paste. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseDrive, parseVideo, parseWeb, parseYouTube, videoLink } from "../lib/links.ts";

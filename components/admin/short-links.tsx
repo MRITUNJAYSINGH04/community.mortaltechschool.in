@@ -1,3 +1,4 @@
+/* Admin: makes and lists short links. */
 "use client";
 
 import { useState, type FormEvent } from "react";

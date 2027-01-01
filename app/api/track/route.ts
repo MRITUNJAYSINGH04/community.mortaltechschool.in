@@ -1,3 +1,4 @@
+/* Counts page visits, products looked at, and the country or city they came from. */
 import { z } from "zod";
 import { allow, query } from "@/lib/db";
 import { record } from "@/lib/events";

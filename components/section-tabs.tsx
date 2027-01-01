@@ -1,3 +1,4 @@
+/* The row of links to each part of a course page. */
 "use client";
 
 import { useEffect, useState } from "react";

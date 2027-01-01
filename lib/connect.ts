@@ -1,3 +1,4 @@
+/* Keeps connecting an account safe while the admin is away on the other site. */
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { keyedHash, same } from "./session.ts";

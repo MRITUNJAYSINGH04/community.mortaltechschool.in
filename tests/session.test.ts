@@ -1,3 +1,4 @@
+/* Logins, signatures and passwords. */
 import assert from "node:assert/strict";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
 import test from "node:test";

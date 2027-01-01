@@ -1,3 +1,4 @@
+/* Admin: the steps that make an auto DM, with a phone that shows what people will get. */
 "use client";
 
 import { useEffect, useState } from "react";

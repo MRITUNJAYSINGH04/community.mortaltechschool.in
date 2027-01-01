@@ -1,3 +1,4 @@
+/* Small settings kept in the database. */
 import "server-only";
 import { query } from "./db.ts";
 import { seal, unseal } from "./seal.ts";

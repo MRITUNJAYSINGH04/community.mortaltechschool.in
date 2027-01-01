@@ -1,3 +1,4 @@
+/* What every API route starts with: `answer` catches mistakes, `read` checks what came in, and `requireAdmin` or `requireViewer` checks who is asking. */
 import "server-only";
 import { cookies } from "next/headers";
 import { after } from "next/server";

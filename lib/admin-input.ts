@@ -1,3 +1,4 @@
+/* Checks everything the product editor sends before it is saved. */
 import { z } from "zod";
 import { LEVELS, PAGE_PARTS, type PagePart } from "./catalog.ts";
 import { ZONES } from "./pricing.ts";

@@ -1,3 +1,4 @@
+/* Uploads a file from the browser. */
 import { send } from "./send.ts";
 
 export type Uploaded = { id: string; name: string; type: string; size: number; width: number | null; height: number | null; seconds: number | null };

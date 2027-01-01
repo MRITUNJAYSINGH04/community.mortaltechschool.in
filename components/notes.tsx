@@ -1,3 +1,4 @@
+/* A student's notes under a lesson. */
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";

@@ -1,3 +1,4 @@
+/* Connects or removes a mailbox, and picks the one that sends for the site. */
 import { z } from "zod";
 import { answer, email, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { connectMailbox, MAIL_HOSTS, MailProblem, removeMailbox, setSender } from "@/lib/mailbox";

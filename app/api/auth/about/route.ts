@@ -1,3 +1,4 @@
+/* Saves whether someone is a student or working. */
 import { z } from "zod";
 import { DETAILS, type Profession } from "@/lib/community";
 import { answer, Problem, read, requireViewer } from "@/lib/http";

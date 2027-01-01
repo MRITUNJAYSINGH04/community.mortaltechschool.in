@@ -1,3 +1,4 @@
+/* The Google Sheet copy. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeSheet } from "./fake-sheet.mjs";

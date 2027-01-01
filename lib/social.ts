@@ -1,3 +1,4 @@
+/* Connected accounts and posts. Keys are sealed, and never sent to a browser. */
 import "server-only";
 import { query, tx } from "./db.ts";
 import { seal, unseal } from "./seal.ts";

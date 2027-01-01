@@ -1,3 +1,4 @@
+/* The last step after signing in with Google or GitHub. */
 import "server-only";
 import { safeNext } from "./next-page.ts";
 

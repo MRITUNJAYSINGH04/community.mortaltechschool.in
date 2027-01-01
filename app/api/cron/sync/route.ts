@@ -1,3 +1,4 @@
+/* The daily job, set in vercel.json. */
 import { after } from "next/server";
 import { answer, Problem } from "@/lib/http";
 import { same } from "@/lib/session";

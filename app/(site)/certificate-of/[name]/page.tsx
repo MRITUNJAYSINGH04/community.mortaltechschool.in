@@ -1,3 +1,4 @@
+/* A student's own address, such as asha-rao.mortaltechschool.in, with every certificate they have. */
 import type { Metadata } from "next";
 import { CertificateList, CertificatePage, certificateMeta, NoCertificate } from "@/components/certificate-page";
 import { certificatesOf } from "@/lib/certificate-files";

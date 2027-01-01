@@ -1,3 +1,4 @@
+/* Admin: a plain table, page headings, the search box, and how dates are written. */
 import type { ReactNode } from "react";
 
 export function Table({ head, rows, empty }: { head: string[]; rows: { key: string; cells: ReactNode[] }[]; empty: string }) {

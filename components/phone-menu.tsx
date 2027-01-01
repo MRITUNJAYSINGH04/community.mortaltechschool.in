@@ -1,3 +1,4 @@
+/* The menu button and list on phones. */
 "use client";
 
 import Link from "next/link";

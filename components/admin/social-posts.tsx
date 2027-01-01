@@ -1,3 +1,4 @@
+/* Admin: writes and schedules posts. */
 "use client";
 
 import Link from "next/link";

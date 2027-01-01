@@ -1,3 +1,4 @@
+/* The rules `npm run lint` checks the code against. */
 import next from "eslint-config-next/core-web-vitals";
 import typescript from "eslint-config-next/typescript";
 

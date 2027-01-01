@@ -1,3 +1,4 @@
+/* Approves, hides, adds or deletes reviews. */
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";

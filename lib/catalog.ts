@@ -1,3 +1,4 @@
+/* What a course or product is: its types, names and small sums. Used on the server and in the browser. */
 export type Kind = "course" | "toolkit" | "bundle";
 export type Level = "Beginner" | "Intermediate" | "Offensive/Red Team";
 export type TrackId = "ai" | "agents" | "hacking" | "cyber" | "osint";

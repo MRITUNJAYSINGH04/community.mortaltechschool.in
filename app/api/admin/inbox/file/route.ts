@@ -1,3 +1,4 @@
+/* Downloads a file attached to an email. */
 import { z } from "zod";
 import { answer, Problem, requireAdmin, uuid } from "@/lib/http";
 import { MailProblem, readAttachment } from "@/lib/mailbox";

@@ -1,3 +1,4 @@
+/* Admin: uploads, comments and auto replies on YouTube. */
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";

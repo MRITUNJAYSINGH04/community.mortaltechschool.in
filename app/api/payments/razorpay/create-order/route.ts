@@ -1,3 +1,4 @@
+/* Step 1 of buying: works out the price on the server and makes the Razorpay order. */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isFree } from "@/lib/catalog";

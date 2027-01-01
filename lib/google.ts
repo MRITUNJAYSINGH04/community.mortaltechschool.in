@@ -1,3 +1,4 @@
+/* Google: sign-in, the connected Sheet, and sending mail from the owner's Gmail. */
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { createTransport } from "nodemailer";

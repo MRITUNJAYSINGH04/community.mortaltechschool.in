@@ -1,3 +1,4 @@
+/* Saves, switches or deletes payment links. */
 import { z } from "zod";
 import { answer, email, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { removePayLink, savePayLink, setPayLink } from "@/lib/pay-links";

@@ -1,3 +1,4 @@
+/* My learning (/dashboard): a student's courses, certificates, downloads, study streak and receipts. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";

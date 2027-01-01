@@ -1,3 +1,4 @@
+/* Keeps the ID and secret of a developer app (Meta, Google, LinkedIn, Microsoft). */
 import { z } from "zod";
 import { APPS, isApp, readLoginUrl } from "@/lib/apps";
 import { backTo, originOf } from "@/lib/connect";

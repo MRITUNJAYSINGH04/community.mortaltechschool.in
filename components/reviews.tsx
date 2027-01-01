@@ -1,3 +1,4 @@
+/* Approved reviews. */
 import type { Review } from "@/lib/reviews";
 import { Stars } from "./stars";
 

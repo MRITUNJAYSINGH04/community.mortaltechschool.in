@@ -1,3 +1,4 @@
+/* Admin, Prices and coupons: what each part of the world pays, and discount codes. */
 import { Coupons } from "@/components/admin/coupons";
 import { PageHead } from "@/components/admin/table";
 import { ZoneForm } from "@/components/admin/zone-form";

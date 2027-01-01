@@ -1,3 +1,4 @@
+/* Makes sure a payment is real, for the right order and amount, and collected. */
 import "server-only";
 import { Problem } from "./http.ts";
 import { capture, getPayment } from "./razorpay.ts";

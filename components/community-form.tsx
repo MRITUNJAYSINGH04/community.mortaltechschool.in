@@ -1,3 +1,4 @@
+/* The form on /community. */
 "use client";
 
 import { useState, type FormEvent } from "react";

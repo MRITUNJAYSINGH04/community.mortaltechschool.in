@@ -1,3 +1,4 @@
+/* The links behind the buttons in auto DMs. Counts the tap, then sends the person on. */
 import { countClick } from "@/lib/auto-dm";
 import { SITE } from "@/lib/site-url";
 

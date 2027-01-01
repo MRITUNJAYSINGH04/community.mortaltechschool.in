@@ -1,3 +1,4 @@
+/* Shown when a page doesn't exist. */
 import Link from "next/link";
 
 export default function NotFound() {

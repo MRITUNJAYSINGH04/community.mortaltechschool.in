@@ -1,3 +1,4 @@
+/* A grid of tools or topics, each with a line about it. */
 import { ShortList } from "./short-list";
 import { Icon } from "./ui";
 

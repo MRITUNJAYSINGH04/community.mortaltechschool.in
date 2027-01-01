@@ -1,3 +1,4 @@
+/* Writes countries, fields and contacts in plain words for the Sheet. */
 import { FIELDS, PROFESSIONS, type Field, type Profession } from "./community.ts";
 import { contact } from "./phone.ts";
 

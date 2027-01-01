@@ -1,3 +1,4 @@
+/* A product on a page of its own, without the site's menu. Hidden products are sold this way. */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";

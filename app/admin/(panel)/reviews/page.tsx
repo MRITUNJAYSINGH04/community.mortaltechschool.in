@@ -1,3 +1,4 @@
+/* Admin, Reviews: approve, hide or add reviews. */
 import { AddReview } from "@/components/admin/add-review";
 import { ReviewButtons } from "@/components/admin/review-buttons";
 import { PageHead } from "@/components/admin/table";

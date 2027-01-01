@@ -1,3 +1,4 @@
+/* Saves how much each part of the world pays. */
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { query } from "@/lib/db";

@@ -1,3 +1,4 @@
+/* Admin: approve, hide or delete a review. */
 "use client";
 
 import { Note } from "./note";

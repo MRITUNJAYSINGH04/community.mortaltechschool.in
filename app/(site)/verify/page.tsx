@@ -1,3 +1,4 @@
+/* /verify: a box to type a certificate number into. */
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { VerifyBox } from "@/components/verify-box";

@@ -1,3 +1,4 @@
+/* Questions that open to show their answers. */
 import { Icon } from "./ui";
 
 export const Faq = ({ items }: { items: { q: string; a: string }[] }) => (

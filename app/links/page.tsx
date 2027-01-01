@@ -1,3 +1,4 @@
+/* /links: one page with every link, for an Instagram or LinkedIn bio. */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Traffic } from "@/components/traffic";

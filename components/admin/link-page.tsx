@@ -1,3 +1,4 @@
+/* Admin: what is on /links, and the invite links of the groups. */
 "use client";
 
 import { useState } from "react";

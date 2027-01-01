@@ -1,3 +1,4 @@
+/* The frame around every public page: header, phone menu, notices and footer. It also works out the visitor's country, prices and account once for the whole page. */
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NavLink } from "@/components/nav-link";
