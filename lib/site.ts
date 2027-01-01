@@ -23,7 +23,7 @@ export const CHANNELS = {
 /** The first was read from the public page on 1 January 2027. The others count the masterclass, so change them here or under Appearance when it changes. */
 export const PROOF = [
   { figure: "388K", label: "follow Mritunjay on Instagram", href: CHANNELS.founder.href },
-  { figure: "145", label: "video lessons", href: "" },
+  { figure: "144", label: "video lessons", href: "" },
   { figure: "15", label: "modules, step by step", href: "" },
 ];
 
