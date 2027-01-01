@@ -16,6 +16,12 @@ export const ASKS = {
   email: { text: "Which email should I send updates to? Write it here and you'll get the link right away.", button: "" },
 } as const;
 export type Ask = keyof typeof ASKS;
+/** Messages that go out by themselves after the main one. `wait` is in minutes, counted from the message before. */
+export type FollowUp = { wait: number; message: string; buttons: { label: string; url: string }[] };
+export const MOST_FOLLOWUPS = 5;
+/** Instagram lets us write for 24 hours after the person's last message. All the waits together stay a little below that, so the last one still arrives in time. */
+export const LONGEST_WAIT = 23 * 60 + 30;
+export const span = (minutes: number) => [minutes >= 60 && `${Math.floor(minutes / 60)} h`, (minutes % 60 || !minutes) && `${minutes % 60} min`].filter(Boolean).join(" ");
 export type Texts = Partial<Record<Ask, string>>;
 export const EMAIL_AGAIN = "That doesn't look like an email address. Please write it like name@gmail.com.";
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { findPeople, sendMessages, tidyDms } from "./auto-dm.ts";
+import { findPeople, sendFollowUps, sendMessages, tidyDms } from "./auto-dm.ts";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
@@ -56,7 +56,7 @@ export async function runDue(seconds = 240) {
     await Promise.all([findPeople(), findComments()]);
     for (;;) {
       const jobs = await take();
-      await Promise.all([...jobs.map(work), sendMessages(), sendReplies()]);
+      await Promise.all([...jobs.map(work), sendMessages(), sendFollowUps(), sendReplies()]);
       if (jobs.length) continue;
       const [next] = await query<{ wait: number | null }>("select extract(epoch from min(t.next_at) - now())::float8 as wait from social_targets t join social_posts p on p.id = t.post_id where p.status = 'queued' and t.status = 'waiting'");
       if (next?.wait == null || next.wait > 45 || Date.now() + next.wait * 1000 > end - 30_000) return;
@@ -106,6 +106,7 @@ export async function startClock(): Promise<boolean> {
     const job = `${call("/api/cron/clock")}
       where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
+         or exists (select 1 from public.dm_followups where status = 'waiting' and due_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
          or exists (select 1 from public.yt_jobs where status = 'waiting' and next_at <= now())
          or (exists (select 1 from public.sheet_queue where queued_at < now() - interval '40 seconds') and exists (select 1 from public.settings where key = 'google_sheet')

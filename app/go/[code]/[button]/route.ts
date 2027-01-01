@@ -7,6 +7,6 @@ const PROGRAMS = /bot|crawl|spider|facebookexternalhit|facebookcatalog|meta-exte
 /** A button in an auto DM. It counts the tap and goes to the link the admin chose, and nowhere else. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string; button: string }> }) {
   const { code, button } = await params;
-  const url = /^[0-9a-f]{12}$/.test(code) && /^[0-2]$/.test(button) ? await countClick(code, Number(button), !PROGRAMS.test(request.headers.get("user-agent") ?? "")) : null;
+  const url = /^[0-9a-f]{12}$/.test(code) && /^(\d|1[0-7])$/.test(button) ? await countClick(code, Number(button), !PROGRAMS.test(request.headers.get("user-agent") ?? "")) : null;
   return new Response(null, { status: 302, headers: { Location: url ?? SITE, "Cache-Control": "no-store", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex" } });
 }

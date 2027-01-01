@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Button, Rule } from "@/lib/auto-dm";
-import { ASKS, TRIGGERS, type Ask, type Scope, type Trigger } from "@/lib/dm-text";
+import { ASKS, LONGEST_WAIT, MOST_FOLLOWUPS, span, TRIGGERS, type Ask, type FollowUp, type Scope, type Trigger } from "@/lib/dm-text";
 import { send } from "@/lib/send";
 import type { InstagramPost } from "@/lib/social-api";
 import { Icon } from "../ui";
@@ -14,7 +14,7 @@ export type Mine = { id: string; name: string; handle: string; avatar: string; p
 export type Draft = Omit<Rule, "id" | "active" | "words" | "replies"> & { id: string | null; words: string; any: boolean; replies: string };
 export const blank = (trigger: Trigger, accounts: Mine[]): Draft => ({
   id: null, name: "", trigger, scope: trigger === "comment" ? "chosen" : "all", accounts: accounts[0] ? [accounts[0].id] : [], posts: [], cover: "", words: "", any: false, replies: trigger === "comment" ? "Sent! Check your DMs, {name}" : "",
-  message: "Hi {name}! Here is the link you asked for.", buttons: [{ label: "Open the link", url: "" }], ask_follow: false, ask_email: false, texts: {},
+  message: "Hi {name}! Here is the link you asked for.", buttons: [{ label: "Open the link", url: "" }], ask_follow: false, ask_email: false, texts: {}, followups: [],
 });
 
 const ICONS: Record<Trigger, "text" | "mail" | "clock" | "watch" | "instagram"> = { comment: "text", dm: "mail", story: "clock", live: "watch", share: "instagram" };
@@ -34,13 +34,46 @@ export const Chooser = ({ onPick }: { onPick: (trigger: Trigger) => void }) => (
 type Post = InstagramPost & { account: string };
 const Choice = ({ name, on, onPick, children }: { name: string; on: boolean; onPick: () => void; children: string }) => <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line px-4 py-2.5 has-checked:border-signal has-checked:bg-raised"><input type="radio" name={name} className="size-4 accent-signal" checked={on} onChange={onPick} />{children}</label>;
 
+/** Up to three buttons, each with a link. `of` tells them apart for screen readers. */
+function Buttons({ list, onChange, of = "" }: { list: Button[]; onChange: (list: Button[]) => void; of?: string }) {
+  const change = (i: number, part: Partial<Button>) => onChange(list.map((b, n) => (n === i ? { ...b, ...part } : b)));
+  return (
+    <fieldset className="min-w-0"><legend className="label">Buttons with a link (up to 3)</legend>
+      <ul className="grid gap-2">{list.map((b, i) => <li key={i} className="flex flex-wrap gap-2"><input aria-label={`${of}Button ${i + 1}: words`} maxLength={20} placeholder="Open the link" className="field min-w-0 flex-1 basis-32" value={b.label} onChange={(e) => change(i, { label: e.target.value })} /><input aria-label={`${of}Button ${i + 1}: link`} type="url" placeholder="https://" className="field min-w-0 flex-[2] basis-44" value={b.url} onChange={(e) => change(i, { url: e.target.value })} /><button type="button" aria-label={`${of}Remove button ${i + 1}`} className="btn px-3" onClick={() => onChange(list.filter((_, n) => n !== i))}><Icon name="close" className="size-4" /></button></li>)}</ul>
+      {list.length < 3 && <button type="button" className={`btn btn-small ${list.length ? "mt-3" : ""}`} onClick={() => onChange([...list, { label: "", url: "" }])}>Add a button</button>}</fieldset>
+  );
+}
+const unfinished = (list: Button[]) => { const half = list.find((b) => !b.url.trim() || !b.label.trim()); return !half ? "" : half.url.trim() ? "Give every button a name." : `Add the link for “${half.label.trim() || "the button"}”, or remove that button.`; };
+
+/** Messages that go out by themselves after the main one, each after its own wait. */
+function FollowUps({ list, onChange }: { list: FollowUp[]; onChange: (list: FollowUp[]) => void }) {
+  const change = (i: number, part: Partial<FollowUp>) => onChange(list.map((f, n) => (n === i ? { ...f, ...part } : f)));
+  const total = list.reduce((n, f) => n + f.wait, 0), number = (value: string, most: number) => Math.min(most, Math.max(0, Math.floor(Number(value)) || 0));
+  return (
+    <fieldset className="grid min-w-0 gap-3"><legend className="label">Follow-up messages (up to {MOST_FOLLOWUPS})</legend>
+      <p className="-mt-1 text-sm text-low">They go out by themselves, one after another. Instagram allows this for 24 hours after the person taps or writes, so all the waits together can be up to {span(LONGEST_WAIT)}.</p>
+      {list.map((f, i) => (
+        <div key={i} className="grid gap-4 rounded-lg border border-line p-4">
+          <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Follow-up {i + 1}</h3><button type="button" aria-label={`Remove follow-up ${i + 1}`} className="btn btn-small px-3" onClick={() => onChange(list.filter((_, n) => n !== i))}><Icon name="close" className="size-4" /></button></div>
+          <div className="flex flex-wrap items-center gap-2"><span>Send it</span>
+            <input type="number" min={0} max={23} inputMode="numeric" placeholder="0" aria-label={`Follow-up ${i + 1}: hours to wait`} className="field w-20" value={Math.floor(f.wait / 60) || ""} onChange={(e) => change(i, { wait: number(e.target.value, 23) * 60 + (f.wait % 60) })} /><span>h</span>
+            <input type="number" min={0} max={59} inputMode="numeric" placeholder="0" aria-label={`Follow-up ${i + 1}: minutes to wait`} className="field w-20" value={f.wait % 60 || ""} onChange={(e) => change(i, { wait: Math.floor(f.wait / 60) * 60 + number(e.target.value, 59) })} /><span>min after {i ? `follow-up ${i}` : "the message"}</span></div>
+          <label><span className="label">Message</span><textarea rows={3} maxLength={900} placeholder="Hi {name}, did you get a chance to look?" className="field" value={f.message} onChange={(e) => change(i, { message: e.target.value })} /></label>
+          <Buttons of={`Follow-up ${i + 1}, `} list={f.buttons} onChange={(buttons) => change(i, { buttons })} />
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">{list.length < MOST_FOLLOWUPS && <button type="button" className="btn btn-small" onClick={() => onChange([...list, { wait: 30, message: "", buttons: [] }])}>Add a follow-up</button>}
+        {list.length > 0 && <span className={`text-sm ${total > LONGEST_WAIT ? "text-warn" : "text-low"}`}>The last one goes out {span(total)} after the message.</span>}</div>
+    </fieldset>
+  );
+}
+
 /** Three steps: where, what they write, and what they get. */
 export function DmWizard({ start, accounts, onDone }: { start: Draft; accounts: Mine[]; onDone: () => void }) {
   const { act, busy, note, setNote } = useAct();
   const [d, setD] = useState(start), [at, setAt] = useState(0);
   const [posts, setPosts] = useState<Post[] | null>(null), [trouble, setTrouble] = useState("");
   const set = (part: Partial<Draft>) => { setNote(null); setD((old) => ({ ...old, ...part })); };
-  const button = (i: number, part: Partial<Button>) => set({ buttons: d.buttons.map((b, n) => (n === i ? { ...b, ...part } : b)) });
   const t = TRIGGERS[d.trigger], from = accounts.filter((a) => !d.accounts.length || d.accounts.includes(a.id)), face = from[0], choosing = d.trigger === "comment" && d.scope === "chosen", key = from.map((a) => a.id).join();
 
   useEffect(() => {
@@ -55,14 +88,16 @@ export function DmWizard({ start, accounts, onDone }: { start: Draft; accounts: 
     return () => { gone = true; };
   }, [choosing, key, accounts]);
 
-  const words = d.any ? [] : d.words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean), buttons = d.buttons.filter((b) => b.url.trim()), half = d.buttons.find((b) => !b.url.trim() || !b.label.trim());
-  const problem = [choosing && !d.posts.length ? "Choose a post first." : "", !d.any && !words.length ? "Write at least one word, or choose any." : "", !d.message.trim() ? "Write the message." : half ? (half.url.trim() ? "Give every button a name." : `Add the link for “${half.label.trim() || "the button"}”, or remove that button.`) : ""];
+  const words = d.any ? [] : d.words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean), buttons = d.buttons.filter((b) => b.url.trim());
+  const first = d.followups.flatMap((f, i) => { const wrong = f.wait < 1 ? "set how long to wait (1 minute or more)." : !f.message.trim() ? "write the message." : unfinished(f.buttons); return wrong ? [`Follow-up ${i + 1}: ${wrong}`] : []; })[0];
+  const late = d.followups.reduce((n, f) => n + f.wait, 0) > LONGEST_WAIT ? `All the waits together can be up to ${span(LONGEST_WAIT)}. Make one of them shorter.` : "", byComment = d.trigger === "comment" || d.trigger === "live";
+  const problem = [choosing && !d.posts.length ? "Choose a post first." : "", !d.any && !words.length ? "Write at least one word, or choose any." : "", !d.message.trim() ? "Write the message." : unfinished(d.buttons) || first || late];
   const title = d.name.trim() || `${words.length ? words.slice(0, 3).join(", ") : `Any ${t.say}`}`;
   async function next() {
     if (problem[at]) return setNote({ text: problem[at], bad: true });
     if (at < 2) { setNote(null); return setAt(at + 1); }
     const texts = Object.fromEntries((Object.keys(ASKS) as Ask[]).map((k) => [k, d.texts[k]?.trim() === ASKS[k].text ? "" : d.texts[k]?.trim() ?? ""]));
-    const body = { id: d.id, name: title, trigger: d.trigger, scope: d.trigger === "comment" ? d.scope : "all", accounts: d.accounts, posts: choosing ? d.posts : [], cover: choosing ? posts?.find((p) => d.posts.includes(p.id))?.picture ?? d.cover : "", words, replies: d.trigger === "comment" ? d.replies.split("\n").map((w) => w.trim()).filter(Boolean) : [], message: d.message, buttons, ask_follow: d.ask_follow, ask_email: d.ask_email, texts };
+    const body = { id: d.id, name: title, trigger: d.trigger, scope: d.trigger === "comment" ? d.scope : "all", accounts: d.accounts, posts: choosing ? d.posts : [], cover: choosing ? posts?.find((p) => d.posts.includes(p.id))?.picture ?? d.cover : "", words, replies: d.trigger === "comment" ? d.replies.split("\n").map((w) => w.trim()).filter(Boolean) : [], message: d.message, buttons, ask_follow: d.ask_follow, ask_email: d.ask_email, texts, followups: d.followups };
     if ((await act("/api/admin/social/rules", body)).ok) onDone();
   }
 
@@ -97,16 +132,15 @@ export function DmWizard({ start, accounts, onDone }: { start: Draft; accounts: 
 
         {at === 2 && <div className="grid gap-5">
           <label><span className="label">Message</span><textarea rows={4} maxLength={900} className="field" value={d.message} onChange={(e) => set({ message: e.target.value })} /><span className="mt-1.5 block text-sm text-low">{"{name}"} becomes their Instagram name.</span></label>
-          <fieldset><legend className="label">Buttons with a link (up to 3)</legend>
-            <ul className="grid gap-2">{d.buttons.map((b, i) => <li key={i} className="flex flex-wrap gap-2"><input aria-label={`Button ${i + 1}: words`} maxLength={20} placeholder="Open the link" className="field min-w-0 flex-1 basis-32" value={b.label} onChange={(e) => button(i, { label: e.target.value })} /><input aria-label={`Button ${i + 1}: link`} type="url" placeholder="https://" className="field min-w-0 flex-[2] basis-44" value={b.url} onChange={(e) => button(i, { url: e.target.value })} /><button type="button" aria-label={`Remove button ${i + 1}`} className="btn px-3" onClick={() => set({ buttons: d.buttons.filter((_, n) => n !== i) })}><Icon name="close" className="size-4" /></button></li>)}</ul>
-            {d.buttons.length < 3 && <button type="button" className="btn btn-small mt-3" onClick={() => set({ buttons: [...d.buttons, { label: "", url: "" }] })}>Add a button</button>}</fieldset>
+          <Buttons list={d.buttons} onChange={(buttons) => set({ buttons })} />
           <fieldset className="grid gap-2"><legend className="label">Before they get it</legend>
             {([["ask_follow", "Ask them to follow first", ["follow"]], ["ask_email", "Ask for their email first", ["email"]]] as const).map(([field, text, asks]) => (
               <div key={field} className="rounded-lg border border-line px-4 py-3 has-checked:border-signal"><label className="flex cursor-pointer items-center gap-3"><input type="checkbox" className="size-4 accent-signal" checked={d[field]} onChange={(e) => set({ [field]: e.target.checked })} /><span className="font-medium">{text}</span></label>
                 {d[field] && asks.map((k) => <textarea key={k} rows={2} maxLength={300} aria-label={`Words for: ${text}`} className="field mt-3" value={d.texts[k] || ASKS[k].text} onChange={(e) => set({ texts: { ...d.texts, [k]: e.target.value } })} />)}</div>
             ))}
-            {(d.ask_follow || d.ask_email) && (d.trigger === "comment" || d.trigger === "live") && <label className="mt-1"><span className="label">First message, sent when they comment</span><textarea rows={2} maxLength={300} className="field" value={d.texts.open || ASKS.open.text} onChange={(e) => set({ texts: { ...d.texts, open: e.target.value } })} /><span className="mt-1.5 block text-sm text-low">Instagram only lets us ask more once they tap or write back.</span></label>}
           </fieldset>
+          <FollowUps list={d.followups} onChange={(followups) => set({ followups })} />
+          {byComment && (d.ask_follow || d.ask_email || d.followups.length > 0) && <label className="rounded-lg border border-signal/50 p-4"><span className="label">First message, sent when they comment</span><textarea rows={2} maxLength={300} className="field" value={d.texts.open || ASKS.open.text} onChange={(e) => set({ texts: { ...d.texts, open: e.target.value } })} /><span className="mt-1.5 block text-sm text-low">After a comment, Instagram allows only one message until the person taps or writes back. So this goes first, with a “{ASKS.open.button}” button, and the rest follows their tap.</span></label>}
           <label><span className="label">Name, only for you</span><input maxLength={100} placeholder={title} className="field" value={d.name} onChange={(e) => set({ name: e.target.value })} /></label>
         </div>}
 
@@ -121,14 +155,15 @@ export function DmWizard({ start, accounts, onDone }: { start: Draft; accounts: 
 /** The whole talk as the other person sees it. */
 function Preview({ d, word, handle }: { d: Draft; word: string; handle: string }) {
   const fill = (text: string) => text.replaceAll("{name}", "@asha").replaceAll("{account}", `@${handle}`), say = (k: Ask) => fill(d.texts[k] || ASKS[k].text);
-  const talk: { me?: boolean; text: string; buttons?: string[] }[] = [{ me: true, text: word }], byComment = d.trigger === "comment" || d.trigger === "live";
-  if (byComment && (d.ask_follow || d.ask_email)) talk.push({ text: say("open"), buttons: [ASKS.open.button] }, { me: true, text: ASKS.open.button });
+  const talk: { me?: boolean; wait?: string; text: string; buttons?: string[] }[] = [{ me: true, text: word }], byComment = d.trigger === "comment" || d.trigger === "live";
+  if (byComment && (d.ask_follow || d.ask_email || d.followups.length)) talk.push({ text: say("open"), buttons: [ASKS.open.button] }, { me: true, text: ASKS.open.button });
   if (d.ask_follow) talk.push({ text: say("follow"), buttons: [`Open @${handle}`.slice(0, 20), ASKS.follow.button] }, { me: true, text: ASKS.follow.button });
   if (d.ask_email) talk.push({ text: say("email") }, { me: true, text: "asha@example.com" });
   talk.push({ text: fill(d.message), buttons: d.buttons.filter((b) => b.label).map((b) => b.label) });
+  for (const f of d.followups) talk.push({ wait: `${span(f.wait)} later`, text: fill(f.message) || "…", buttons: f.buttons.filter((b) => b.label).map((b) => b.label) });
   return (
     <figure aria-label="What they will see" className="thin-scroll hidden max-h-[32rem] overflow-y-auto rounded-2xl border border-line bg-canvas p-4 md:block"><figcaption className="mb-4 text-center text-xs text-low">What they will see</figcaption>
-      <div className="grid gap-3 text-sm">{talk.map((m, i) => m.me ? <p key={i} className="ml-auto w-fit max-w-[85%] break-words rounded-2xl bg-white/10 px-3.5 py-2">{m.text}</p> : <div key={i} className="max-w-[90%] overflow-hidden rounded-2xl bg-raised"><p className="whitespace-pre-line break-words px-3.5 py-2.5">{m.text}</p>{m.buttons?.map((b, n) => <p key={n} className="border-t border-line px-3.5 py-2 text-center font-semibold">{b}</p>)}</div>)}</div>
+      <div className="grid gap-3 text-sm">{talk.map((m, i) => m.me ? <p key={i} className="ml-auto w-fit max-w-[85%] break-words rounded-2xl bg-white/10 px-3.5 py-2">{m.text}</p> : <div key={i}>{m.wait && <p className="mb-3 text-center text-xs text-low">{m.wait}</p>}<div className="max-w-[90%] overflow-hidden rounded-2xl bg-raised"><p className="whitespace-pre-line break-words px-3.5 py-2.5">{m.text}</p>{m.buttons?.map((b, n) => <p key={n} className="border-t border-line px-3.5 py-2 text-center font-semibold">{b}</p>)}</div></div>)}</div>
     </figure>
   );
 }
