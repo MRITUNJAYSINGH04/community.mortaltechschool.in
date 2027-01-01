@@ -5,7 +5,8 @@ import { backTo } from "./connect.ts";
 import { keyedHash } from "./session.ts";
 import { SITE } from "./site-url.ts";
 
-const META = { label: "Open Meta for Developers", url: "https://developers.facebook.com/apps/" };
+/** Goes through the login, because Meta shows "page not found" for its list of apps to anyone who is signed out. */
+const META = { label: "Open Meta for Developers", url: "https://business.facebook.com/business/loginpage/?next=https%3A%2F%2Fdevelopers.facebook.com%2Fapps%2F" };
 const back = (app: AppId) => ({ label: "Address to paste", value: backTo(app) });
 const name = { label: "App name", value: "Mortal Tech School" };
 
