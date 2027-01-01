@@ -19,7 +19,7 @@ export default async function Page() {
       <p className="mb-9 mt-4 max-w-2xl text-lg text-muted">Guides, toolkits and bundles you can open the moment you get them.</p>
       {products.length > 0 ? <Catalog products={products} /> : (
         <div className="panel grid items-start gap-x-12 gap-y-8 p-6 sm:p-8 lg:grid-cols-2">
-          <div><h2 className="text-[1.5rem]">The first ones are being made</h2><p className="mt-2 text-muted">Leave your email and we&apos;ll write once, when they open. Until then, the masterclass is free.</p><Link href="/courses" className="btn mt-5">See the courses</Link></div>
+          <div><h2 className="text-[1.5rem]">The first ones are being made</h2><p className="mt-2 text-muted">Leave your email and we&apos;ll write once, when they open. Until then, have a look at the masterclass.</p><Link href="/courses" className="btn mt-5">See the courses</Link></div>
           <LeadForm interest="products" button="Tell me first" done={<p className="font-semibold">Saved. We&apos;ll write when the first product opens.</p>} />
         </div>
       )}
