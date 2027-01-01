@@ -56,10 +56,19 @@ async function askLink(origin: string, state: string, scope: string, more: Recor
 const FILES = "https://www.googleapis.com/auth/drive.file";
 export type SheetPlace = { id?: string; title?: string };
 export const sheetLink = (origin: string, state: string) => askLink(origin, state, FILES, { prompt: "consent select_account" });
-/** Keeps the Sheet it had if this account can still write there. Otherwise it makes one. */
-export async function finishSheet(code: string, origin: string) {
+/** The same, for a Sheet the owner already has. Google shows that one file, and the owner picks it. Every other file stays closed to us. */
+export const ownSheetLink = (origin: string, state: string, id: string) => askLink(origin, state, FILES, { prompt: "consent", trigger_onepick: "true", mimetypes: "application/vnd.google-apps.spreadsheet", file_ids: id });
+/** The long ID in the middle of a Sheet's address, or "". */
+export const sheetId = (link: string) => link.match(/^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{20,100})/)?.[1] ?? "";
+/** Uses the Sheet that was picked. Without one it keeps the Sheet it had if this account can still write there, and otherwise makes one. */
+export async function finishSheet(code: string, origin: string, picked?: string) {
   const { access_token, refresh_token, scope } = await token({ grant_type: "authorization_code", code, redirect_uri: backTo("youtube", origin) });
   if (!refresh_token || !scope?.includes(FILES)) throw new GoogleProblem("Google Drive wasn't allowed. Connect again and tick the box.");
+  if (picked !== undefined) {
+    if (!/^[\w-]{20,100}$/.test(picked)) throw new GoogleProblem("No Sheet was picked, so nothing changed. Try again and choose the Sheet on Google's page.");
+    const { properties } = await api<{ properties: { title: string } }>(access_token, `/${picked}?fields=properties.title`);
+    return saveSetting("google_sheet", { id: picked, title: properties.title }, refresh_token);
+  }
   const before = (await readSetting<SheetPlace>("google_sheet")) ?? {};
   await saveSetting("google_sheet", before, refresh_token);
   if (!before.id || !(await api(access_token, `/${before.id}?fields=spreadsheetId`).then(() => true, () => false))) await makeSheet(access_token);
@@ -115,14 +124,24 @@ export async function sendGmail(to: string, subject: string, text: string): Prom
 }
 
 type Cell = string | number | boolean | null;
-export type Push = { name: string; headers: string[]; rows: Cell[][]; remove: string[] };
+export type Push = { newest?: boolean; hideKey?: boolean; name: string; headers: string[]; rows: Cell[][]; remove: string[] };
 /** A column's letters: 0 is A, 26 is AA. */
 export const letters = (n: number): string => (n < 26 ? "" : letters(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
+
+const checked = new Map<string, number>();
+/** The Sheet holds people's names, emails and payments, so nothing is sent while anyone with its link can open it. Asks Google the way a stranger would. */
+async function mustBePrivate(id: string) {
+  if (Date.now() - (checked.get(id) ?? 0) < 600_000) return;
+  const reply = await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (reply?.status === 200) throw new GoogleProblem("Anyone with the link can open this Sheet, and it would hold your customers' emails and phone numbers. In the Sheet press Share, set General access to Restricted, and it fills up by itself.");
+  if (reply) checked.set(id, Date.now());
+}
 
 /** Writes rows into their tabs by key. Only our own tabs are touched, and only the rows that changed. */
 export async function pushToGoogle(tabs: Push[]) {
   const { id } = (await readSetting<SheetPlace>("google_sheet")) ?? {};
   if (!id) throw new GoogleProblem("Choose a Google Sheet first.");
+  await mustBePrivate(id);
   const key = await access(), at = `/${id}`, q = (name: string) => `'${name}'`;
   const about = () => api<{ sheets: { properties: { sheetId: number; title: string } }[] }>(key, `${at}?fields=sheets.properties(sheetId,title)`);
   let { sheets } = await about();
@@ -130,20 +149,30 @@ export async function pushToGoogle(tabs: Push[]) {
   if (missing.length) {
     await api(key, `${at}:batchUpdate`, { requests: missing.map((t) => ({ addSheet: { properties: { title: t.name, gridProperties: { frozenRowCount: 1, columnCount: Math.max(26, t.headers.length) } } } })) });
     ({ sheets } = await about());
+    const idOf = (name: string) => sheets.find((s) => s.properties.title === name)!.properties.sheetId;
+    await api(key, `${at}:batchUpdate`, { requests: missing.flatMap((t) => [
+      { repeatCell: { range: { sheetId: idOf(t.name), startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true } } }, fields: "userEnteredFormat.textFormat.bold" } },
+      { updateDimensionProperties: { range: { sheetId: idOf(t.name), dimension: "COLUMNS", startIndex: 0, endIndex: t.headers.length }, properties: { pixelSize: 170 }, fields: "pixelSize" } },
+      ...(t.hideKey ? [{ updateDimensionProperties: { range: { sheetId: idOf(t.name), dimension: "COLUMNS", startIndex: 0, endIndex: 1 }, properties: { hiddenByUser: true }, fields: "hiddenByUser" } }] : []),
+    ]) });
   }
   const { valueRanges } = await api<{ valueRanges: { values?: string[][] }[] }>(key, `${at}/values:batchGet?majorDimension=COLUMNS&${tabs.map((t) => `ranges=${encodeURIComponent(`${q(t.name)}!A:A`)}`).join("&")}`);
-  const data: { range: string; values: Cell[][] }[] = [], removals: { deleteDimension: unknown }[] = [];
+  const data: { range: string; values: Cell[][] }[] = [], removals: { deleteDimension: unknown }[] = [], openings: { insertDimension: unknown }[] = [];
   tabs.forEach((t, i) => {
-    const keys = valueRanges[i]?.values?.[0] ?? [], where = new Map(keys.map((k, n) => [String(k), n + 1])), end = letters(t.headers.length - 1);
+    const keys = valueRanges[i]?.values?.[0] ?? [], end = letters(t.headers.length - 1), sheetId = sheets.find((s) => s.properties.title === t.name)!.properties.sheetId;
+    const known = new Set(keys.slice(1).map(String)), top = t.newest && keys.length > 1 ? t.rows.filter((r) => !known.has(String(r[0]))) : [];
+    // New rows at the top push the others down, so the others' places are worked out after that.
+    const where = new Map(keys.map((k, n) => [String(k), n ? n + 1 + top.length : 1]));
+    if (top.length) openings.push({ insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: 1, endIndex: 1 + top.length }, inheritFromBefore: false } });
+    top.toReversed().forEach((row, n) => where.set(String(row[0]), n + 2));
     data.push({ range: `${q(t.name)}!A1:${end}1`, values: [t.headers] });
-    let last = Math.max(1, keys.length);
+    let last = Math.max(1, keys.length + top.length);
     const fresh: Cell[][] = [], first = last + 1;
     for (const row of t.rows) {
       const n = where.get(String(row[0]));
       if (n && n > 1) data.push({ range: `${q(t.name)}!A${n}:${end}${n}`, values: [row] }); else { fresh.push(row); last++; }
     }
-    if (fresh.length) data.push({ range: `${q(t.name)}!A${first}:${end}${last}`, values: fresh });
-    const sheetId = sheets.find((s) => s.properties.title === t.name)!.properties.sheetId;
+    if (fresh.length) data.push({ range: `${q(t.name)}!A${first}:${end}${last}`, values: t.newest ? fresh.toReversed() : fresh });
     // From the bottom up, so taking one row out doesn't move the next one.
     for (const n of t.remove.map((k) => where.get(k) ?? 0).filter((n) => n > 1).sort((a, b) => b - a)) removals.push({ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: n - 1, endIndex: n } } });
   });
@@ -154,7 +183,7 @@ export async function pushToGoogle(tabs: Push[]) {
     const now = grid.find((s) => s.properties.sheetId === sheetId)!.properties.gridProperties, wide = tabs[i]!.headers.length;
     return [...(now.rowCount < need ? [{ appendDimension: { sheetId, dimension: "ROWS", length: need - now.rowCount + 500 } }] : []), ...(now.columnCount < wide ? [{ appendDimension: { sheetId, dimension: "COLUMNS", length: wide - now.columnCount } }] : [])];
   });
-  if (grow.length) await api(key, `${at}:batchUpdate`, { requests: grow });
+  if (grow.length || openings.length) await api(key, `${at}:batchUpdate`, { requests: [...openings, ...grow] });
   // RAW keeps text as text, so a name that starts with = can't become a formula.
   await api(key, `${at}/values:batchUpdate`, { valueInputOption: "RAW", data });
   if (removals.length) await api(key, `${at}:batchUpdate`, { requests: removals });

@@ -41,14 +41,15 @@ export const getWork = () => query<WorkDay>(
 
 /** Money from paid orders, in rupees. `days` is two years up to today, oldest first. `hours` is today and yesterday, 48 in all. */
 export type Takings = { days: { day: string; n: number; orders: number }[]; hours: { n: number; orders: number }[]; all: { n: number; orders: number }; converted: boolean };
-export async function getTakings(): Promise<Takings> {
-  const paid = `from orders o where o.status = 'paid' and o.amount > 0`, at = "coalesce(o.paid_at, o.created_at)", sum = `sum(o.amount::numeric / ${SUBUNITS})::float8 as amount, count(*)::int as orders`;
+/** With `product`, only that product or payment link. */
+export async function getTakings(product = ""): Promise<Takings> {
+  const paid = `from orders o where o.status = 'paid' and o.amount > 0 and ($1::text = '' or coalesce(o.product_id, o.link_id)::text = $1)`, at = "coalesce(o.paid_at, o.created_at)", sum = `sum(o.amount::numeric / ${SUBUNITS})::float8 as amount, count(*)::int as orders`;
   type Row = { currency: string; amount: number; orders: number };
   const [[{ today }], byDay, byHour, every, rates] = await Promise.all([
     query<{ today: string }>(`select ${TODAY}::text as today`) as Promise<[{ today: string }]>,
-    query<Row & { day: string }>(`select ${PAID_ON}::text as day, o.currency, ${sum} ${paid} and ${PAID_ON} > ${TODAY} - 730 group by 1, 2`),
-    query<Row & { hour: number }>(`select (extract(epoch from date_trunc('hour', ${at} at time zone 'Asia/Kolkata') - (${TODAY} - 1)::timestamp) / 3600)::int as hour, o.currency, ${sum} ${paid} and ${PAID_ON} >= ${TODAY} - 1 group by 1, 2`),
-    query<Row>(`select o.currency, ${sum} ${paid} group by 1`), getRates()]);
+    query<Row & { day: string }>(`select ${PAID_ON}::text as day, o.currency, ${sum} ${paid} and ${PAID_ON} > ${TODAY} - 730 group by 1, 2`, [product]),
+    query<Row & { hour: number }>(`select (extract(epoch from date_trunc('hour', ${at} at time zone 'Asia/Kolkata') - (${TODAY} - 1)::timestamp) / 3600)::int as hour, o.currency, ${sum} ${paid} and ${PAID_ON} >= ${TODAY} - 1 group by 1, 2`, [product]),
+    query<Row>(`select o.currency, ${sum} ${paid} group by 1`, [product]), getRates()]);
   const add = (rows: Row[]) => rows.reduce((t, r) => ({ n: t.n + inRupees(r.amount, r.currency, rates), orders: t.orders + r.orders }), { n: 0, orders: 0 });
   const days = new Map<string, Row[]>(), end = Date.parse(`${today}T00:00:00Z`);
   for (const row of byDay) days.set(row.day, [...(days.get(row.day) ?? []), row]);
@@ -57,6 +58,19 @@ export async function getTakings(): Promise<Takings> {
     hours: Array.from({ length: 48 }, (_, i) => add(byHour.filter((r) => r.hour === i))), all: add(every), converted: every.some((r) => r.currency !== "INR"),
   };
 }
+
+/**
+ * One try at paying. `stopped` never paid. `later` didn't finish this time, but the same person then paid for the same thing. `open` started in the last 15 minutes.
+ * Free orders aren't payments, so they aren't here.
+ */
+export type Payment = { id: string; at: string; started: string; item: string; title: string; kind: "Course" | "Product" | "Payment link"; name: string; email: string; phone: string; amount: number; currency: string; state: "paid" | "refunded" | "stopped" | "later" | "open"; country: string | null; source: string; coupon: string | null; payment: string | null; answers: { q: string; a: string }[] };
+export const PAYMENT_LIMIT = 5000;
+export const getPayments = async (): Promise<Payment[]> =>
+  (await query<Omit<Payment, "at" | "started"> & { at: Date; started: Date }>(
+    `select o.id, coalesce(o.paid_at, o.created_at) as at, o.created_at as started, coalesce(o.product_id, o.link_id)::text as item, o.title, case when p.id is null then 'Payment link' when p.kind = 'course' then 'Course' else 'Product' end as kind,
+       coalesce(nullif(o.name, ''), u.name, '') as name, o.email, coalesce(nullif(o.phone, ''), u.phone, '') as phone, (o.amount::numeric / ${SUBUNITS})::float8 as amount, o.currency, o.country, o.source, o.coupon, o.payment_id as payment, o.answers,
+       case when o.status <> 'created' then o.status when exists (select 1 from orders x where x.email = o.email and x.product_id is not distinct from o.product_id and x.link_id is not distinct from o.link_id and x.status <> 'created') then 'later' when o.created_at > now() - interval '15 minutes' then 'open' else 'stopped' end as state
+     from orders o left join products p on p.id = o.product_id left join users u on u.email = o.email where o.amount > 0 order by 2 desc limit ${PAYMENT_LIMIT}`)).map((r) => ({ ...r, at: new Date(r.at).toISOString(), started: new Date(r.started).toISOString() }));
 
 /** Where visits came from. Countries have been counted from the start, cities since `since`. */
 export type Crowd = { people: number; views: number; countries: { country: string; views: number }[]; cities: { city: string; country: string; views: number }[]; since: string | null };

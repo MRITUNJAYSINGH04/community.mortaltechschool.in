@@ -19,7 +19,7 @@ Something wrong? Reply to this email or write to ${SUPPORT}.
 
 Mortal Tech School`;
   const { email, thanks } = order.extra, own = [email?.text, thanks?.text, thanks?.link].filter(Boolean).join("\n\n");
-  if (!order.slug) return sendMail(order.email, `Payment received: ${order.title}`, `Thank you. We received your payment of ${format(order.amount / 10 ** decimals(order.currency), order.currency)} for ${order.title}.${own && `\n\n${own}`}\n\n${end}`);
+  if (!order.slug) return sendMail(order.email, `Payment received: ${order.title}`, `Thank you. We received your payment of ${format(order.amount / 10 ** decimals(order.currency), order.currency)} for ${order.title}.${own && `\n\n${own}`}\n\n${end}`, `Receipt: ${order.title}`);
   return sendMail(
     order.email,
     email?.subject || `You're enrolled: ${order.title}`,
@@ -29,5 +29,6 @@ Start here: ${SITE}/login?new=1
 Create an account with this email address (${order.email}), or sign in if you have one. If it isn't in your account yet, add it there with the payment ID below.
 
 ${end}`,
+    `Receipt: ${order.title}`,
   );
 };

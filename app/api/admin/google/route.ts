@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentAdmin, mayOpen } from "@/lib/admin";
 import { CONNECT_COOKIE, connectCookie, originOf, startConnect } from "@/lib/connect";
-import { forgetMail, forgetSheet, GoogleProblem, mailFrom, mailLink, makeSheet, sendGmail, setGoogleLogin, sheetLink } from "@/lib/google";
+import { forgetMail, forgetSheet, GoogleProblem, mailFrom, mailLink, makeSheet, ownSheetLink, sendGmail, setGoogleLogin, sheetId, sheetLink } from "@/lib/google";
 import { answer, Problem, read, requireAdmin } from "@/lib/http";
 import { queueEverything } from "@/lib/sheet";
 import { SUPPORT } from "@/lib/mail";
@@ -11,12 +11,14 @@ import { log } from "@/lib/store";
 
 export const maxDuration = 300;
 
-/** Sends the owner to Google, to allow this site to keep a Sheet there, or with ?for=mail to send email from their Gmail. */
+/** Sends the owner to Google, to allow this site to keep a Sheet there, with ?sheet=<link> to use a Sheet they already have, or with ?for=mail to send email from their Gmail. */
 export async function GET(request: Request) {
   if (!mayOpen(await currentAdmin(), "owner")) redirect("/admin");
   if (request.headers.get("sec-fetch-site") === "cross-site") redirect("/admin/settings");
-  const mail = new URL(request.url).searchParams.get("for") === "mail", { state, cookie } = startConnect(mail ? "gmail" : "sheets");
-  const href = mail ? await mailLink(originOf(request), state, SUPPORT) : await sheetLink(originOf(request), state);
+  const asked = new URL(request.url).searchParams, mail = asked.get("for") === "mail", link = asked.get("sheet"), own = sheetId(link ?? "");
+  if (link !== null && !own) redirect(`/admin/settings?google=${encodeURIComponent("That isn't a Google Sheet link. Open the Sheet and copy its whole address.")}`);
+  const { state, cookie } = startConnect(mail ? "gmail" : own ? "own-sheet" : "sheets"), origin = originOf(request);
+  const href = mail ? await mailLink(origin, state, SUPPORT) : own ? await ownSheetLink(origin, state, own) : await sheetLink(origin, state);
   if (!href) redirect("/admin/settings?google=keys");
   (await cookies()).set(CONNECT_COOKIE, cookie, connectCookie);
   redirect(href);

@@ -1,6 +1,7 @@
 import "server-only";
 import { FIELDS, STAGES } from "./community.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
+import { EVENT_WORDS, type EventType } from "./event-words.ts";
 import { GoogleProblem, pushToGoogle, sheetPlace } from "./google.ts";
 import { seal } from "./seal.ts";
 import { hmac } from "./session.ts";
@@ -19,6 +20,10 @@ type Tab = {
   /** $1 holds the queued IDs. An ID with no row here has been deleted, or belongs in another tab. */
   from: string;
   sealed?: string;
+  /** New rows go in at the top, so the latest is the first thing you see. */
+  newest?: boolean;
+  /** The key means nothing to people, so its column starts hidden. */
+  hideKey?: boolean;
 };
 
 const IDS = "(select value from jsonb_array_elements_text($1::jsonb))";
@@ -26,7 +31,36 @@ const at = (column: string) => `coalesce(to_char(${column} at time zone 'UTC', '
 const owned = (test: string) =>
   `coalesce((select string_agg(p.slug, ', ' order by p.position) from enrolments e join products p on p.id = e.product_id where e.email = u.email and e.revoked_at is null and ${test}), '')`;
 
+const india = (column: string) => `(${column} at time zone 'Asia/Kolkata')::date`;
+const count = (type: EventType, more = "") => `(select count(*) from events e where e.type = '${type}' and e.at >= d.d::timestamp at time zone 'Asia/Kolkata' and e.at < (d.d + 1)::timestamp at time zone 'Asia/Kolkata' ${more})`;
+const SOLD = `from orders o where o.status = 'paid' and o.amount > 0 and ${india("coalesce(o.paid_at, o.created_at)")} = d.d`;
+
 export const TABS: Tab[] = [
+  {
+    name: "Daily_Summary",
+    newest: true,
+    columns: {
+      Date: "d.d::text", Visitors: "(select count(*) from visitors where day = d.d)", Page_Views: "(select coalesce(sum(views), 0) from traffic where day = d.d)", New_Accounts: count("SIGNUP"), Sign_Ins: count("LOGIN"),
+      Pressed_Pay: `(select count(distinct o.email) from orders o where o.amount > 0 and ${india("o.created_at")} = d.d)`, Paid_Orders: `(select count(*) ${SOLD})`, Revenue_INR: `(select coalesce(round(sum(o.amount::numeric / ${SUBUNITS}), 2), 0) ${SOLD} and o.currency = 'INR')`,
+      Other_Currencies: `coalesce((select string_agg(x.currency || ' ' || x.sum, ', ') from (select o.currency, round(sum(o.amount::numeric / ${SUBUNITS}), 2) as sum ${SOLD} and o.currency <> 'INR' group by 1) x), '')`,
+      Not_Finished: `(select count(distinct o.email) from orders o where o.status = 'created' and ${india("o.created_at")} = d.d and not exists (select 1 from orders p where p.email = o.email and p.product_id is not distinct from o.product_id and p.link_id is not distinct from o.link_id and p.status <> 'created'))`,
+      Refunds: count("REFUND"), Codes_Sent_OTP: count("EMAIL_SENT", "and e.target_title like '%(OTP)'"), Other_Emails_Sent: count("EMAIL_SENT", "and e.target_title not like '%(OTP)'"), Emails_Not_Sent: count("EMAIL_FAILED"), Auto_DMs_Sent: count("DM_SENT"), YouTube_Replies: count("YT_REPLY"), Posts_Published: count("POST_LIVE"),
+      Short_Link_Clicks: count("LINK_CLICK"), Community_Joins: count("COMMUNITY_JOIN"), Lessons_Finished: count("LESSON_COMPLETE"), Certificates: count("CERTIFICATE_ISSUED"), Admin_Changes: count("ADMIN"),
+    },
+    from: "(select value::date as d from jsonb_array_elements_text($1::jsonb)) d order by d.d",
+  },
+  {
+    name: "Site_Log",
+    newest: true,
+    hideKey: true,
+    columns: {
+      ID: "e.id", Date: `to_char(e.at at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`, Time_India: `to_char(e.at at time zone 'Asia/Kolkata', 'HH24:MI:SS')`, What_Happened: `case e.type ${Object.entries(EVENT_WORDS).map(([type, words]) => `when '${type}' then '${words}'`).join(" ")} else e.type end`,
+      Who: "case when e.email like '%@phone.invalid' then '+' || split_part(e.email, '@', 1) when e.email <> '' then e.email when e.type in ('VISIT', 'COURSE_VIEW', 'LINK_CLICK') then 'A visitor' else '' end", About: "e.target_title",
+      Details: "coalesce(nullif(concat_ws(', ', nullif(e.meta ->> 'detail', ''), 'From ' || nullif(e.meta ->> 'source', ''), 'With ' || nullif(e.meta ->> 'provider', ''), 'Payment ID ' || nullif(e.meta ->> 'payment', '')), ''), '')",
+      Amount: "coalesce((e.meta ->> 'currency') || ' ' || (e.meta ->> 'amount'), '')", Result: "case when e.type = 'CHECKOUT_INIT' then 'Waiting for payment' when e.ok then 'Done' else 'Failed' end", Place: "concat_ws(', ', nullif(e.meta ->> 'city', ''), nullif(e.meta ->> 'country', ''))", Event_Type: "e.type",
+    },
+    from: `events e where e.id::text in ${IDS} order by e.at`,
+  },
   {
     name: "Users_Log",
     columns: {
@@ -40,11 +74,6 @@ export const TABS: Tab[] = [
       Phone: "coalesce(u.phone, '')",
     },
     from: `users u where u.id::text in ${IDS} order by u.joined_at`,
-  },
-  {
-    name: "Activity_Telemetry",
-    columns: { Event_ID: "id", Timestamp: at("at"), User_Email: "email", Event_Type: "type", Target_ID: "target_id", Target_Title: "target_title", Metadata_JSON: "meta::text" },
-    from: `events where id::text in ${IDS} order by at`,
   },
   {
     name: "Courses_Catalog",
@@ -79,9 +108,11 @@ export const TABS: Tab[] = [
   },
   {
     name: "Orders_Revenue",
+    newest: true,
     columns: {
       Order_ID: "o.id", Timestamp: at("coalesce(o.paid_at, o.created_at)"), User_Email: "o.email", Item_Type: "case when p.kind = 'course' then 'Course' when p.id is null then 'Payment_Link' else 'Product' end", Item_ID: "coalesce(o.product_id, o.link_id)", Item_Title: "o.title",
       Amount: `round(o.amount::numeric / ${SUBUNITS}, 3)`, Currency: "o.currency", Payment_Gateway: "case when o.id like 'free\\_%' then 'Free_Enroll' else 'Razorpay' end", Payment_Status: "o.status", Transaction_Ref: "o.payment_id",
+      Customer_Name: "coalesce(nullif(o.name, ''), (select u.name from users u where u.email = o.email), '')", Phone: "coalesce(nullif(o.phone, ''), (select '+' || u.phone from users u where u.email = o.email), '')", Country: "o.country", Coupon: "o.coupon", Came_From: "o.source",
     },
     from: `orders o left join products p on p.id = o.product_id where o.id in ${IDS} order by o.created_at`,
   },
@@ -157,6 +188,8 @@ export async function syncSheet(): Promise<{ sent: number; problem: string }> {
       await pause(1500);
     }
     try {
+      // Anything new changes today's totals. Just after midnight it may still belong to yesterday.
+      await alone(`insert into sheet_queue (tab, key) select 'Daily_Summary', (${india("now()")} - n)::text from generate_series(0, 1) n on conflict (tab, key) do update set queued_at = clock_timestamp()`);
       for (let round = 0; round < 20; round++) {
         const queued = await query<{ tab: string; key: string; stamp: string }>("select tab, key, queued_at::text as stamp from sheet_queue order by queued_at limit $1", [BATCH]);
         if (!queued.length) break;
@@ -165,7 +198,7 @@ export async function syncSheet(): Promise<{ sent: number; problem: string }> {
         await alone(
           "delete from sheet_queue q using jsonb_to_recordset($1::jsonb) as t(tab text, key text, stamp timestamptz) where q.tab = t.tab and q.key = t.key and q.queued_at = t.stamp", [JSON.stringify(queued)]);
         await query("update admin_state set at = now() where key = 'sheet-lease'");
-        sent += queued.length;
+        sent += queued.filter((q) => q.tab !== "Daily_Summary").length;
       }
     } finally {
       await query("delete from admin_state where key = 'sheet-lease'");
@@ -189,7 +222,7 @@ async function push(queued: { tab: string; key: string }[]) {
     const rows = (await query<{ cells: Cell[] }>(`select jsonb_build_array(${Object.values(tab.columns).join(", ")}) as cells from ${tab.from}`, [JSON.stringify(keys)]))
       .map(({ cells }) => cells.map((cell, i) => (i === hidden ? seal(String(cell ?? "")) : (cell ?? ""))));
     const found = new Set(rows.map((row) => row[0]));
-    tabs.push({ name: tab.name, headers, rows, remove: keys.filter((key) => !found.has(key)) });
+    tabs.push({ name: tab.name, newest: tab.newest, hideKey: tab.hideKey, headers, rows, remove: keys.filter((key) => !found.has(key)) });
   }
   if (tabs.length) await (bridgeReady() ? callSheet({ action: "push", tabs }) : pushToGoogle(tabs));
 }
@@ -198,8 +231,10 @@ async function push(queued: { tab: string; key: string }[]) {
 export const queueEverything = () =>
   alone(
     `insert into sheet_queue (tab, key)
-     select 'Users_Log', id::text from users union all select 'Activity_Telemetry', id::text from events union all select 'Courses_Catalog', id::text from products where kind = 'course'
-     union all select 'Digital_Products', id::text from products where kind <> 'course' union all select 'Course_Curriculum', id::text from lessons union all select 'Orders_Revenue', id from orders union all select 'Site_Content', id::text from site_versions
+     select tab, key from (
+       select 1 as n, 'Daily_Summary' as tab, day::text as key, day::timestamptz as at from (select day from visitors union select day from traffic union select ${india("at")} from events union select ${india("coalesce(paid_at, created_at)")} from orders) x
+       union all select 2, 'Orders_Revenue', id, created_at from orders union all select 3, 'Site_Log', id::text, at from events union all select 4, 'Users_Log', id::text, joined_at from users
+       union all select 5, 'Courses_Catalog', id::text, created_at from products where kind = 'course' union all select 5, 'Digital_Products', id::text, created_at from products where kind <> 'course' union all select 6, 'Course_Curriculum', id::text, now() from lessons union all select 7, 'Site_Content', id::text, at from site_versions) q order by n, at
      on conflict (tab, key) do update set queued_at = clock_timestamp()`);
 
 /** Writes one row straight to the Sheet, for when the database is down. */

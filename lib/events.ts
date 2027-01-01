@@ -1,26 +1,28 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { DatabaseDown, query } from "./db.ts";
+import { EVENT_WORDS, type EventType } from "./event-words.ts";
 import { SUBUNITS } from "./pricing.ts";
 import { bridgeReady, writeRow } from "./sheet.ts";
 
-export type EventType = "SIGNUP" | "LOGIN" | "COURSE_VIEW" | "LESSON_COMPLETE" | "PRODUCT_DOWNLOAD" | "CHECKOUT_INIT" | "PURCHASE_SUCCESS" | "FREE_ENROLL" | "CERTIFICATE_ISSUED";
-type Detail = { email?: string; id?: string; title?: string; meta?: Record<string, string | number | boolean | null> };
+export type { EventType };
+type Detail = { email?: string; id?: string; title?: string; meta?: Record<string, string | number | boolean | null>; ok?: boolean };
 
 /** Notes something a visitor did. A failure here never breaks what they were doing. */
-export async function record(type: EventType, { email = "", id = "", title = "", meta = {} }: Detail) {
+export async function record(type: EventType, { email = "", id = "", title = "", meta = {}, ok = true }: Detail) {
   const key = randomUUID();
   try {
-    await query("insert into events (id, email, type, target_id, target_title, meta) values ($1,$2,$3,$4,$5,$6::jsonb)", [key, email, type, id, title, JSON.stringify(meta)]);
+    await query("insert into events (id, email, type, target_id, target_title, meta, ok) values ($1,$2,$3,$4,$5,$6::jsonb,$7)", [key, email, type, id, title, JSON.stringify(meta), ok]);
   } catch (error) {
     if (error instanceof DatabaseDown && bridgeReady())
-      return writeRow("Activity_Telemetry", [key, new Date().toISOString().slice(0, 19).replace("T", " "), email, type, id, title, JSON.stringify(meta)]).catch(() => {});
+      return writeRow("Site_Log", [key, ...new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).split(" "), EVENT_WORDS[type], email, title, "", meta.amount ? `${meta.currency} ${meta.amount}` : "", ok ? "Done" : "Failed", "", type]).catch(() => {});
     console.error("An event was not saved:", type, (error as Error).message);
   }
 }
 
 export type Activity = { id: string; at: Date; email: string; type: EventType; target_title: string; meta: Detail["meta"] };
-export const listActivity = (limit = 40) => query<Activity>("select id, at, email, type, target_title, meta from events order by at desc limit $1", [limit]);
+/** Visits and changes in the admin panel are left out: there are too many of one, and the other has its own list under Settings. */
+export const listActivity = (limit = 40) => query<Activity>("select id, at, email, type, target_title, meta from events where type not in ('VISIT', 'ADMIN') order by at desc limit $1", [limit]);
 
 export type Numbers = {
   users: number; newUsers: number; loginsToday: number; enrolments: number; learners: number; lessonsDone: number;

@@ -82,15 +82,15 @@ async function signInWithGoogle(request: Request, asked: URLSearchParams, jar: J
 
 /** The owner allowed the Sheet, or sending from Gmail. */
 async function connectGoogle(request: Request, asked: URLSearchParams, jar: Jar): Promise<Response | null> {
-  const cookie = jar.get(CONNECT_COOKIE)?.value, state = asked.get("state") ?? "", mail = isConnect("gmail", cookie, state);
-  if (!mail && !isConnect("sheets", cookie, state)) return null;
+  const cookie = jar.get(CONNECT_COOKIE)?.value, state = asked.get("state") ?? "", mail = isConnect("gmail", cookie, state), own = isConnect("own-sheet", cookie, state);
+  if (!mail && !own && !isConnect("sheets", cookie, state)) return null;
   jar.delete(CONNECT_COOKIE);
   const code = asked.get("code");
   if (!code) return backPage("/admin/settings", { google: "declined" });
   try {
     if (mail) await log(`Site email now goes out from ${await finishMail(code, originOf(request))}`, "", undefined, "");
     else {
-      await finishSheet(code, originOf(request));
+      await finishSheet(code, originOf(request), own ? (asked.get("picked_file_ids") ?? "").split(",")[0] : undefined);
       await queueEverything();
       sendToSheet();
       await log("Connected Google Sheets", "", undefined, "");

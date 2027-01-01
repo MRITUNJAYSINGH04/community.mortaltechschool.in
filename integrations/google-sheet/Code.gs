@@ -13,11 +13,12 @@ const PROPERTIES = PropertiesService.getScriptProperties();
 
 const TABS = {
   Users_Log: 'User_ID Timestamp_Joined Last_Login Login_Count Full_Name Email Auth_Provider Avatar_URL Country Currency Enrolled_Courses Purchased_Products Status Course_Progress Certificates',
-  Activity_Telemetry: 'Event_ID Timestamp User_Email Event_Type Target_ID Target_Title Metadata_JSON',
+  Daily_Summary: 'Date Visitors Page_Views New_Accounts Sign_Ins Pressed_Pay Paid_Orders Revenue_INR Other_Currencies Not_Finished Refunds Codes_Sent_OTP Other_Emails_Sent Emails_Not_Sent Auto_DMs_Sent YouTube_Replies Posts_Published Short_Link_Clicks Community_Joins Lessons_Finished Certificates Admin_Changes',
+  Site_Log: 'ID Date Time_India What_Happened Who About Details Amount Result Place Event_Type',
   Courses_Catalog: 'Course_ID Slug Title Subtitle Category Level Thumbnail_URL Price_INR Price_USD Discount_Price_INR Discount_Price_USD Published Created_At Updated_At Certificate_Percent Featured',
   Course_Curriculum: 'Item_ID Course_ID Section_Order Section_Title SubSection_Title Lesson_Order Lesson_Title Content_Type Video_Source_Encoded Duration Is_Free_Preview Notes_Or_Links',
   Digital_Products: 'Product_ID Slug Title Product_Type Description Cover_Image_URL Delivery_URL_Encoded Price_INR Price_USD Published Created_At',
-  Orders_Revenue: 'Order_ID Timestamp User_Email Item_Type Item_ID Item_Title Amount Currency Payment_Gateway Payment_Status Transaction_Ref',
+  Orders_Revenue: 'Order_ID Timestamp User_Email Item_Type Item_ID Item_Title Amount Currency Payment_Gateway Payment_Status Transaction_Ref Customer_Name Phone Country Coupon Came_From',
   Site_Content: 'Version_ID Published_At Headline Announcement Main_Colour Content_JSON',
 };
 
