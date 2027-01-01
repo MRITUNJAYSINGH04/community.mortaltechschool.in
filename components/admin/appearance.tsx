@@ -242,7 +242,7 @@ function LookTab({ content: { look, motion }, change }: Props) {
         <button type="button" className="btn btn-small justify-self-start" onClick={() => change((d) => { d.look = { ...DEFAULTS.look }; })}>Use the original colours</button>
       </Group>
       <Group title="Page-building cursors" note={motion.cursors ? "On" : "Off"} open>
-        <p className="text-sm text-muted">Small cursors put the home, course and community pages together the first time someone opens them. Visitors who ask their device for less motion never see it.</p>
+        <p className="text-sm text-muted">Small cursors put a page together the first time someone opens it: the home, course and community pages, your link page, payment links and certificates. Visitors who ask their device for less motion never see it.</p>
         <Switch label="Show the cursors" on={motion.cursors} onChange={(on) => change((d) => { d.motion.cursors = on; })} />
         {motion.cursors && (
           <>

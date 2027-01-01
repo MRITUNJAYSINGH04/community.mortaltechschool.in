@@ -5,8 +5,8 @@ import { useLayoutEffect, useRef } from "react";
 
 /** The pieces a page is made of. Anything inside one of these moves with it. */
 const PIECES = "h1,h2,h3,p,ul>li,ol>li,dl>div,form,figure,video,table,hr,.card,.panel,.btn,.chip,.tag,.status,[data-piece]";
-/** Pages where the cursors do the building. Everywhere else the pieces simply rise into place. */
-const SHOWN_ON = /^\/$|^\/courses(\/|$)|^\/community$/;
+/** Pages where the cursors do the building: the main ones, and every page people open from a link we share, such as /links, a payment link or a certificate. Everywhere else the pieces simply rise into place. */
+const SHOWN_ON = /^\/$|^\/(courses|products|p|pay|verify)(\/|$)|^\/(community|links)$|^\/(?!(admin|learn|groups|offer|go|auth)\/)[a-z0-9-]+\/[a-z0-9-]+$/;
 const COLOURS = ["#ffb454", "#7dd3fc", "#50ffab", "#f9a8d4", "#a78bfa", "#cdf80a", "#fda4af", "#5eead4", "#fde68a"];
 /** One piece takes `job`. The cursor spends the first `fetch` of it getting there, while the piece is still out of sight. Nobody waits longer than `latest` for a piece to start. */
 const OPENING = { job: 640, step: 45, latest: 1000, fetch: 0.4 }, SCROLLING = { job: 480, step: 25, latest: 260, fetch: 0.15 };

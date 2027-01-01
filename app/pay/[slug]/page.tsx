@@ -17,7 +17,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!link) notFound();
   const closed = closedWhy(link) || (paymentsReady() ? "" : "Payments are closed right now.");
   return (
-    <>
+    <div className="site">
       <Traffic />
       <header className="border-b border-line"><div className="wrap flex h-[4.25rem] items-center"><Link href="/" className="rounded-lg"><Logo /></Link></div></header>
       <main className="wrap max-w-xl pb-20 pt-10">
@@ -28,6 +28,6 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
         <div className="panel mt-8 p-6">{closed ? <p className="font-semibold">{closed}</p> : <PayForm link={{ slug: link.slug, amount: link.amount, currency: link.currency, askPhone: link.askPhone, payer: link.payer }} />}</div>
         <p className="mt-5 text-sm text-low">Questions? Write to <a className="link" href={`mailto:${links.email}`}>{links.email}</a>. See our <Link className="link" href="/policies">policies</Link>.</p>
       </main>
-    </>
+    </div>
   );
 }

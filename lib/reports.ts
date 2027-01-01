@@ -39,6 +39,33 @@ export const getWork = () => query<WorkDay>(
   `select day::text as day, sum(n)::int as n from (select ${on("at")} as day, count(*) as n from admin_log where at > now() - interval '372 days' group by 1
      union all select ${on("posted_at")}, count(*) from social_targets where posted_at > now() - interval '372 days' group by 1) x group by day order by day`);
 
+/** Money from paid orders, in rupees. `days` is two years up to today, oldest first. `hours` is today and yesterday, 48 in all. */
+export type Takings = { days: { day: string; n: number; orders: number }[]; hours: { n: number; orders: number }[]; all: { n: number; orders: number }; converted: boolean };
+export async function getTakings(): Promise<Takings> {
+  const paid = `from orders o where o.status = 'paid' and o.amount > 0`, at = "coalesce(o.paid_at, o.created_at)", sum = `sum(o.amount::numeric / ${SUBUNITS})::float8 as amount, count(*)::int as orders`;
+  type Row = { currency: string; amount: number; orders: number };
+  const [[{ today }], byDay, byHour, every, rates] = await Promise.all([
+    query<{ today: string }>(`select ${TODAY}::text as today`) as Promise<[{ today: string }]>,
+    query<Row & { day: string }>(`select ${PAID_ON}::text as day, o.currency, ${sum} ${paid} and ${PAID_ON} > ${TODAY} - 730 group by 1, 2`),
+    query<Row & { hour: number }>(`select (extract(epoch from date_trunc('hour', ${at} at time zone 'Asia/Kolkata') - (${TODAY} - 1)::timestamp) / 3600)::int as hour, o.currency, ${sum} ${paid} and ${PAID_ON} >= ${TODAY} - 1 group by 1, 2`),
+    query<Row>(`select o.currency, ${sum} ${paid} group by 1`), getRates()]);
+  const add = (rows: Row[]) => rows.reduce((t, r) => ({ n: t.n + inRupees(r.amount, r.currency, rates), orders: t.orders + r.orders }), { n: 0, orders: 0 });
+  const days = new Map<string, Row[]>(), end = Date.parse(`${today}T00:00:00Z`);
+  for (const row of byDay) days.set(row.day, [...(days.get(row.day) ?? []), row]);
+  return {
+    days: Array.from({ length: 730 }, (_, i) => { const day = new Date(end - (729 - i) * 86_400_000).toISOString().slice(0, 10); return { day, ...add(days.get(day) ?? []) }; }),
+    hours: Array.from({ length: 48 }, (_, i) => add(byHour.filter((r) => r.hour === i))), all: add(every), converted: every.some((r) => r.currency !== "INR"),
+  };
+}
+
+/** Where visits came from. Countries have been counted from the start, cities since `since`. */
+export type Crowd = { people: number; views: number; countries: { country: string; views: number }[]; cities: { city: string; country: string; views: number }[]; since: string | null };
+export const getCrowd = async (days: number): Promise<Crowd> =>
+  (await query<Crowd>(
+    `select (select count(*)::int from visitors where day > ${TODAY} - $1::int) as people, coalesce((select sum(views)::int from traffic where day > ${TODAY} - $1::int), 0) as views, (select min(day)::text from places) as since,
+       coalesce((select jsonb_agg(x) from (select country, sum(views)::int as views from traffic where day > ${TODAY} - $1::int group by 1 order by 2 desc, 1 limit 30) x), '[]') as countries,
+       coalesce((select jsonb_agg(x) from (select city, country, sum(views)::int as views from places where day > ${TODAY} - $1::int group by city, country, region order by 3 desc, 1 limit 30) x), '[]') as cities`, [days]))[0]!;
+
 /** What everyone with an account says they do, most common first. */
 export const getAudience = async () => (await query<{ profession: string | null; detail: string | null; n: number }>("select profession, detail, count(*)::int as n from users where login_count > 0 group by 1, 2 order by 3 desc")).map((r) => ({ words: aboutWords(r.profession, r.detail), n: r.n }));
 

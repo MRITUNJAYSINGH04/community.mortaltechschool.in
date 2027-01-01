@@ -24,7 +24,7 @@ function fromLink(): { code: string; email: string } | null {
 }
 
 export type Ways = { providers: (keyof typeof NAMES)[]; codes: boolean };
-/** With `onDone` the form is inside a window, and what comes after signing in happens there. Google and GitHub always leave the page, and come back to `next`. */
+/** With `onDone` the form is inside a window, and what comes after signing in happens there, with no question in between: My learning asks it later. Google and GitHub always leave the page, and come back to `next`. */
 export function LoginForm({ next, providers, codes, isNew, onDone }: Ways & { next: string; isNew: boolean; onDone?: () => void }) {
   const [way, setWay] = useState<Way>(isNew ? "new" : "password");
   const [who, setWho] = useState("");
@@ -61,7 +61,7 @@ export function LoginForm({ next, providers, codes, isNew, onDone }: Ways & { ne
       const reply = way === "new" ? await send<{ ask: boolean }>("/api/auth/signup", { name: form.get("name"), who, password, website: form.get("website") })
         : way === "password" ? await send<{ ask: boolean }>("/api/auth/password", { who, password })
         : await send<{ ask: boolean }>("/api/auth/login", { email: who, code: form.get("code"), name: form.get("name"), password });
-      if (!reply.ok) setError(reply.message); else if (reply.data.ask) go("about"); else return finish();
+      if (!reply.ok) setError(reply.message); else if (reply.data.ask && !onDone) go("about"); else return finish();
     }
     setBusy(false);
   }
