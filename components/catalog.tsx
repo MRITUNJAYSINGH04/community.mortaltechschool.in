@@ -27,7 +27,7 @@ export function Catalog({ products }: { products: Product[] }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {products.length > 3 && <div className="flex flex-wrap items-center justify-between gap-4">
         <div role="group" aria-label="Filter" className="flex flex-wrap items-center pl-px pt-px">
           {FILTERS.map(([id, name]) => <button key={id} type="button" className="chip" aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}<span className="ml-2 font-mono text-xs opacity-60">{products.filter((p) => inFilter(p, id)).length}</span></button>)}
         </div>
@@ -35,7 +35,7 @@ export function Catalog({ products }: { products: Product[] }) {
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-low" />
           <input type="search" aria-label="Search courses" placeholder="Search a topic or tool" maxLength={80} autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} className="field pl-10" />
         </form>
-      </div>
+      </div>}
       <p role="status" className={`mt-4 text-sm text-muted ${words.length ? "" : "sr-only"}`}>{shown.length === 1 ? "1 result" : `${shown.length} results`}{words.length > 0 && <> for “{search.trim()}”</>}</p>
       {groups.map(([title, note, list]) => list.length > 0 && (
         <section key={title} className="mt-10">

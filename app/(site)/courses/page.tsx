@@ -3,7 +3,7 @@ import { Catalog } from "@/components/catalog";
 import { getContent } from "@/lib/content";
 import { getCatalog } from "@/lib/region";
 
-export const metadata: Metadata = { title: "All courses and toolkits", description: "Every Mortal Tech School course and toolkit in one place: ethical hacking, cybersecurity, OSINT and AI.", alternates: { canonical: "/courses" } };
+export const metadata: Metadata = { title: "Courses", description: "Every Mortal Tech School course in one place.", alternates: { canonical: "/courses" } };
 
 export default async function Page() {
   const [products, { coursesPage }] = await Promise.all([getCatalog(), getContent()]);

@@ -67,8 +67,8 @@ function Section({ id, content, products }: { id: SectionId; content: SiteConten
         <section id="open" className="section"><div className="wrap">
           <h2 className="h2">{content.open.title || title}</h2>
           <p className="mb-9 mt-3 max-w-2xl text-[1.05rem] text-muted">{content.open.text || (open && !picked.length ? "Every lesson is ready to watch today." : "")}</p>
-          <div className="grid gap-6 lg:grid-cols-2">{shown.map((p) => <Featured key={p.id} product={p} />)}</div>
-          <p className="mt-8"><Link href="/courses" className="btn">See all {products.length} courses and toolkits</Link></p>
+          <div className={shown.length > 1 ? "grid gap-6 lg:grid-cols-2" : "max-w-2xl"}>{shown.map((p) => <Featured key={p.id} product={p} />)}</div>
+          {products.length > shown.length && <p className="mt-8"><Link href="/courses" className="btn">See all {products.length} courses and products</Link></p>}
         </div></section>
       );
     }

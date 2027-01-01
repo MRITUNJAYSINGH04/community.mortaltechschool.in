@@ -60,7 +60,7 @@ export const DEFAULTS: SiteContent = {
   faq: {
     title: "Questions", text: "Something else? Write to",
     items: [
-      { title: "I'm a complete beginner. Where do I start?", text: "With the Ethical Hacking Masterclass if you want to test systems: it starts with a safe lab on your own computer and assumes no coding. If you want to protect them, take the Cybersecurity & AI Defense Bootcamp." },
+      { title: "I'm a complete beginner. Where do I start?", text: "With the Ethical Hacking Masterclass if you want to test systems: it starts with a safe lab on your own computer and assumes no coding." },
       { title: "What computer do I need?", text: "For the hacking courses, one that can run a virtual machine: 8 GB of memory works and 16 GB is comfortable. For everything else, any computer with a browser. You can watch lessons on a phone, but you'll need a computer to practise." },
       { title: "Is this legal?", text: "Yes, on systems you own or have written permission to test. Every lab runs on your own machine. Testing anything else without permission is a crime in most countries, and we don't help with it." },
       { title: "What is the certificate worth?", text: "It shows you finished the share of the course that its page asks for, usually 75%, and anyone can check it on our site. It's not an industry certification such as CEH, Security+ or OSCP, and we don't claim it is." },
@@ -68,7 +68,7 @@ export const DEFAULTS: SiteContent = {
       { title: "Can I get a refund?", text: "Sales are final once you have access, because everything opens at once. If you were charged twice, or paid and didn't get access, email us and we'll put it right." },
     ],
   },
-  coursesPage: { title: "Courses and toolkits", text: "Everything we teach, in one place. Open any course to read its full lesson list before you start." },
+  coursesPage: { title: "Courses", text: "Open a course to read its full lesson list before you start." },
   communityPage: {
     title: "Join our community", text: "Visual Virtuoso is our free community for students, developers, creators and founders, on WhatsApp and Telegram.",
     points: ["News about workshops, new courses and new lessons", "A WhatsApp channel for students, and another for people at work", "Mritunjay's Telegram channel, for updates and resources"],
