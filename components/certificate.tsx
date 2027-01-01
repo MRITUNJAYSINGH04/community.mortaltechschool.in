@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { renderSVG } from "uqr";
 import { INSTRUCTOR, LOGO } from "@/lib/site";
 
-export type CertificateFacts = { name: string; title: string; id: string; date: string; /** Without https://, for example mortaltechschool.in/asha-rao/cybersecurity-ai-defense */ address: string; sample?: boolean };
+export type CertificateFacts = { name: string; title: string; id: string; date: string; /** Without https://, for example mortaltechschool.in/asha-rao/cybersecurity-ai-defense */ address: string; /** Where the code leads, without https://. */ scan?: string; sample?: boolean };
 type Fonts = { display: string; text: string; mono: string; script: string };
 
 /** A4 on its side. The page, the PNG and the PDF are all drawn from this one design, measured in these units. */
@@ -10,13 +10,13 @@ export const SHEET = { width: 1123, height: 794 };
 const GOLD = "#d9b45b", PALE = "#f3dfa6", MINT = "#50ffab", INK = "#f4f6f5", SOFT = "#a9b0ad", LOW = "#7f8784";
 
 /** `u` turns design units into whatever the output needs: pixels for the image, a share of the width on the page. Every box is a flex box, which the image maker requires. */
-export function CertificateArt({ name, title, id, date, address, sample, u, fonts }: CertificateFacts & { u: (n: number) => string; fonts: Fonts }) {
+export function CertificateArt({ name, title, id, date, address, scan = address, sample, u, fonts }: CertificateFacts & { u: (n: number) => string; fonts: Fonts }) {
   const box = (style: CSSProperties): CSSProperties => ({ display: "flex", ...style });
   const corner = (side: CSSProperties, x: 1 | -1, y: 1 | -1) => (
     <svg viewBox="0 0 60 60" style={{ position: "absolute", width: u(60), height: u(60), transform: `scale(${x}, ${y})`, ...side }}><path d="M1 60V1H60M12 60V12H60" fill="none" stroke={GOLD} strokeWidth="2" /><path d="M20 20h10v2h-8v8h-2z" fill={MINT} /></svg>
   );
   const size = name.length > 34 ? 40 : name.length > 22 ? 52 : 66;
-  const code = `data:image/svg+xml,${encodeURIComponent(renderSVG(`https://${address}`, { border: 1, blackColor: "#050507", whiteColor: "#f3dfa6" }))}`;
+  const code = `data:image/svg+xml,${encodeURIComponent(renderSVG(`https://${scan}`, { border: 1, blackColor: "#050507", whiteColor: "#f3dfa6" }))}`;
   return (
     <div style={box({ position: "relative", width: u(SHEET.width), height: u(SHEET.height), flexDirection: "column", alignItems: "center", background: "#060709", color: INK, fontFamily: fonts.text, overflow: "hidden", padding: `${u(66)} ${u(96)} ${u(58)}` })}>
       <div style={box({ position: "absolute", left: u(26), top: u(26), right: u(26), bottom: u(26), border: `${u(1.2)} solid rgba(217,180,91,0.55)` })} />
@@ -47,7 +47,7 @@ export function CertificateArt({ name, title, id, date, address, sample, u, font
         </div>
         <div style={box({ width: u(310), justifyContent: "flex-end", alignItems: "flex-end" })}>
           <div style={box({ flexDirection: "column", alignItems: "flex-end", marginRight: u(14) })}>
-            <div style={box({ fontSize: u(13), color: LOW })}>Certificate ID</div>
+            <div style={box({ fontSize: u(13), color: LOW })}>Certificate number</div>
             <div style={box({ fontFamily: fonts.mono, fontSize: u(14.5), marginTop: u(3), whiteSpace: "nowrap" })}>{id}</div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- a QR code drawn here, not a file */}
@@ -63,7 +63,7 @@ export function CertificateArt({ name, title, id, date, address, sample, u, font
 const ON_PAGE: Fonts = { display: "var(--font-funnel)", text: "var(--font-inter)", mono: "var(--font-jetbrains)", script: "var(--font-signature)" };
 
 export const Certificate = (facts: CertificateFacts) => (
-  <figure role="img" aria-label={`Certificate of completion for ${facts.name}: ${facts.title}. ID ${facts.id}.`} className="@container w-full overflow-hidden rounded-[3px] shadow-[0_24px_70px_-20px_rgb(217_180_91/0.22)]">
+  <figure role="img" aria-label={`Certificate of completion for ${facts.name}: ${facts.title}. Number ${facts.id}.`} className="@container w-full overflow-hidden rounded-[3px] shadow-[0_24px_70px_-20px_rgb(217_180_91/0.22)]">
     <CertificateArt {...facts} u={(n) => `${(n / SHEET.width) * 100}cqw`} fonts={ON_PAGE} />
   </figure>
 );

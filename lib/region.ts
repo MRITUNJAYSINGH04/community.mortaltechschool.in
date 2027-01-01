@@ -43,16 +43,16 @@ export async function getRates(): Promise<Rates> {
 }
 
 /** The original catalogue, shown only while the database can't be reached. Nothing in it is marked ready, so nothing is on sale. */
-const SAMPLE: Product[] = PRODUCTS.map((p) => ({
+const SAMPLE: Product[] = PRODUCTS.filter((p) => p.slug === "ethical-hacking-masterclass").map((p) => ({
   ...p,
-  id: p.slug, format: p.kind === "toolkit" ? "vault" : null, waitlist: p.waitlist ?? false, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, guides: 0, ready: false, passPercent: PASS_PERCENT, featured: false, presell: false, hidden: false, page: {},
+  id: p.slug, format: p.kind === "toolkit" ? "vault" : null, waitlist: p.waitlist ?? false, formerly: p.formerly ?? "", thumbnail: "", needs: p.needs ?? [], includes: [], lessonsReady: 0, files: 0, guides: 0, ready: false, passPercent: PASS_PERCENT, featured: false, presell: false, hidden: false, page: {}, oldSlugs: [],
   modules: p.modules.map((m, i) => ({ title: m.title, handsOn: m.handsOn ?? p.handsOn?.includes(i) ?? false, lessons: m.lessons.map((l) => ({ id: "", title: typeof l === "string" ? l : l.title, kind: typeof l === "string" ? "video" : l.kind, part: "", seconds: null, ready: false, preview: false })) })),
   lessons: p.modules.reduce((n, m) => n + m.lessons.length, 0),
 }));
 
 /** The public catalogue. Cached so that visitors do not keep the free database awake; saving in the admin panel clears it. */
 export const CATALOG_TAG = "catalog";
-const cached = unstable_cache(listProducts, ["catalog-v7"], { tags: [CATALOG_TAG], revalidate: 3600 });
+const cached = unstable_cache(listProducts, ["catalog-v8"], { tags: [CATALOG_TAG], revalidate: 3600 });
 
 export async function getCatalog(): Promise<Product[]> {
   try {
@@ -64,6 +64,8 @@ export async function getCatalog(): Promise<Product[]> {
 }
 
 /** Anything published, including what only has a payment page. Null if there is nothing by that name, or the database can't be reached. */
+/** The address a product moved to, when someone opens one it had before. */
+export const movedTo = async (slug: string): Promise<string | null> => (await cached().catch(() => [])).find((p) => p.oldSlugs.includes(slug))?.slug ?? null;
 export const getSellable = async (slug: string): Promise<Product | null> => (await cached().catch(() => [])).find((p) => p.slug === slug) ?? null;
 
 export type Counters = { learners: number; lessonsDone: number; certificates: number };

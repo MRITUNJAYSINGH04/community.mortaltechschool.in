@@ -1,17 +1,16 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import type { LessonKind, PageWords, Product } from "./catalog.ts";
-import { certificatePath } from "./certificate-path.ts";
+import { certificatePath, slugOf, type Own } from "./certificate-path.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
 import { ownedFromSheet, pageFromSheet, videoFromSheet } from "./sheet-fallback.ts";
 import type { Viewer } from "./session.ts";
-import { indianMonth } from "./time.ts";
 import { who } from "./who.ts";
 
 /* ---------- Public catalogue. Never selects video_id, body, link, drive_id or url. ---------- */
 
 const PRODUCT = `
-  select p.id, p.slug, p.kind, p.format, p.track, p.title, p.formerly, p.summary, p.level, p.thumbnail, p.outcomes, p.tools, p.needs, p.published, p.waitlist, p.pass_percent as "passPercent", p.featured, p.presell, p.hidden, p.page,
+  select p.id, p.slug, p.kind, p.format, p.track, p.title, p.formerly, p.summary, p.level, p.thumbnail, p.outcomes, p.tools, p.needs, p.published, p.waitlist, p.pass_percent as "passPercent", p.featured, p.presell, p.hidden, p.page, coalesce((select jsonb_agg(s.old) from slugs s where s.product_id = p.id), '[]') as "oldSlugs",
     jsonb_build_object('INR', p.price_inr, 'USD', p.price_usd, 'ppp', p.price_ppp, 'saleINR', p.sale_inr, 'saleUSD', p.sale_usd, 'auto', p.auto_price, 'fixed', p.fixed) as price,
     coalesce((select jsonb_agg(jsonb_build_object('title', m.title, 'handsOn', m.hands_on, 'lessons',
       coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'seconds', l.seconds, 'ready', l.ready, 'preview', l.preview and l.ready) order by l.position)
@@ -38,7 +37,7 @@ export const listAllProducts = () => query<Product & { published: boolean }>(`${
 
 export const countPeople = async () =>
   (await query<{ learners: number; lessonsDone: number; certificates: number }>(
-    `select (select count(distinct email)::int from enrolments where revoked_at is null) as learners, (select count(*)::int from progress) as "lessonsDone", (select count(*)::int from certificates) as certificates`))[0]!;
+    `select (select count(distinct email)::int from enrolments where revoked_at is null) as learners, (select count(*)::int from progress) as "lessonsDone", (select count(*)::int from certificates where not manual) as certificates`))[0]!;
 
 /* ---------- Who can open what ---------- */
 
@@ -60,7 +59,9 @@ async function orSheet<T>(work: Promise<T>, fallback: () => Promise<T>): Promise
 }
 
 /** `path` is its address on this site, without the first slash. */
-export type IssuedCertificate = { id: string; at: string; path: string };
+export type IssuedCertificate = { id: string; at: string; path: string; own: Own };
+/** Whether people's certificates also open at their own name. Switched on by the admin once the domain is ready for it. */
+const OWN = `(select case when exists (select 1 from certificates e where split_part(e.path, '/', 1) = split_part(c.path, '/', 1) and (e.issued_at, e.id) < (c.issued_at, c.id)) then 'course' else 'name' end from settings where key = 'subdomains' and value ->> 'on' = 'true')`;
 export type OwnedCourse = Pick<Product, "id" | "slug" | "kind" | "format" | "track" | "title" | "thumbnail"> & {
   lessons: number; done: number; passPercent: number; next: string | null; files: number; certificate: IssuedCertificate | null;
   /** Modules whose written lessons can be downloaded as a PDF. */
@@ -78,7 +79,7 @@ export const listOwned = (viewer: Viewer) =>
          and not exists (select 1 from progress x where x.lesson_id = l.id and x.email = $1) order by m.position, l.position limit 1) as next,
        (select count(*)::int from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where m.product_id = p.id and x.email = $1) as done,
        (select count(*)::int from resources r where r.product_id = p.id) as files,
-       (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id)) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
+       (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id), 'own', ${OWN}) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title) order by m.position) from modules m where m.product_id = p.id and exists (select 1 from lessons l where l.module_id = m.id and l.body <> '')), '[]') as guides,
        (select l.title from visits v join lessons l on l.id = v.lesson_id where v.product_id = p.id and v.email = $1) as last,
        (select v.at from visits v where v.product_id = p.id and v.email = $1) as "lastAt"
@@ -113,7 +114,7 @@ export async function getLearnPage(viewer: Viewer, slug: string): Promise<LearnP
   const [page] = await orSheet(query<LearnPage>(
     `with g as (${GRANTS})
      select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail, p.pass_percent as "passPercent",
-       (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id)) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
+       (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id), 'own', ${OWN}) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
        (select v.lesson_id from visits v where v.product_id = p.id and v.email = $1) as last,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'guide', exists (select 1 from lessons l where l.module_id = m.id and l.body <> ''), 'lessons', coalesce((
          select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'summary', l.summary, 'body', l.body, 'link', l.link <> '', 'video', l.video_id is not null, 'seconds', l.seconds, 'ready', l.ready,
@@ -287,8 +288,8 @@ export const refund = (orderId: string, paymentId: string) =>
 
 /* ---------- Certificates ---------- */
 
-const LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
-const block = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
+/** Six random digits, so a number says nothing about how many there are. Certificates from before have a longer ID, which still works. */
+const newNumber = () => String(randomInt(100_000, 1_000_000));
 
 const EARNED = `p.kind = 'course' and p.id in (select product_id from g) and exists (select 1 from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)
   and (select count(*) from progress where email = $1 and lesson_id in (select l.id from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)) * 100
@@ -309,43 +310,58 @@ export async function issueCertificate(viewer: Viewer, productId: string, name: 
   const [course] = await query<{ title: string; slug: string; percent: number }>(
     `with g as (${GRANTS}) select p.title, p.slug, ${byAdmin ? "0" : "p.pass_percent"} as percent from products p where p.id = $3 and ${byAdmin ? "p.kind = 'course' and p.id in (select product_id from g)" : EARNED}`, [viewer.email, viewer.orderId, productId]);
   if (!course) return null;
-  for (let attempt = 1; ; attempt++) {
-    const id = `MTS-${indianMonth(new Date()).year}-${block()}-${block()}`;
-    // Two people can share a name, so the second Asha Rao gets asha-rao-2.
+  const [had] = await query<{ id: string }>("select id from certificates where email = $1 and product_id = $2", [viewer.email, productId]);
+  if (had) return { id: had.id, isNew: false };
+  const id = await addCertificate({ email: viewer.email, name: (!byAdmin && (await nameOnCertificates(viewer))) || name, productId, title: course.title, slug: course.slug, percent: course.percent });
+  return id ? { id, isNew: true } : issueCertificate(viewer, productId, name, byAdmin); // two requests at once: the other one made it
+}
+
+/** The name someone gave for their first certificate. It is asked for once, and every later certificate carries the same one. */
+export const nameOnCertificates = async (viewer: Viewer) => (await query<{ name: string }>("select name from certificates where email = $1 and not manual order by issued_at limit 1", [viewer.email]))[0]?.name ?? null;
+
+/** About 250 bytes for each certificate: the picture and the PDF are drawn again whenever someone asks for them. Null if this person already has one for the course. */
+async function addCertificate(c: { email: string; name: string; productId: string | null; title: string; slug: string; percent: number; at?: string }): Promise<string | null> {
+  for (let attempt = 1; attempt < 12; attempt++) {
+    const id = newNumber();
+    // Two people can share a name, so the second Asha Rao gets asha-rao-2. One person's certificates stay under one name.
+    const path = certificatePath(c.name, c.slug, id, attempt === 1 ? "" : attempt < 7 ? String(attempt) : newNumber());
     const [row] = await query<{ id: string }>(
-      `insert into certificates (id, email, name, product_id, title, path, percent) select $1,$2,$3,$4::uuid,$5,$6::text,$7::int where not exists (select 1 from certificates where old_path = $6) on conflict do nothing returning id`,
-      [id, viewer.email, name, productId, course.title, certificatePath(name, course.slug, id, extra(attempt)), course.percent]);
-    if (row) return { id, isNew: true };
-    const [had] = await query<{ id: string }>("select id from certificates where email = $1 and product_id = $2", [viewer.email, productId]);
-    if (had) return { id: had.id, isNew: false };
-    if (attempt > 8) throw new Error("No free address for this certificate.");
+      `insert into certificates (id, email, name, product_id, title, path, percent, manual, issued_at) select $1, $2::text, $3, $4::uuid, $5, $6::text, $7::int, $4::uuid is null, coalesce($8::timestamptz, now())
+       where not exists (select 1 from certificates x where x.old_path = $6 or (split_part(x.path, '/', 1) = split_part($6, '/', 1) and (x.email <> $2 or x.email = ''))) on conflict do nothing returning id`,
+      [id, c.email, c.name, c.productId, c.title, path, c.percent, c.at ?? null]);
+    if (row) return id;
+    if (c.productId && (await query("select 1 from certificates where email = $1 and product_id = $2", [c.email, c.productId])).length) return null;
   }
-}
-const extra = (attempt: number) => (attempt === 1 ? "" : attempt < 5 ? String(attempt) : block().toLowerCase());
-
-/** One correction for each certificate, for a name that was misspelt. The old address leads to the new one from then on. */
-export async function renameCertificate(viewer: Viewer, id: string, name: string): Promise<string | null> {
-  const [found] = await query<{ path: string; slug: string }>(
-    `with g as (${GRANTS}) select coalesce(c.path, '') as path, p.slug from certificates c join products p on p.id = c.product_id where c.id = $3 and c.email = $1 and c.old_path is null and p.id in (select product_id from g)`, [viewer.email, viewer.orderId, id]);
-  if (!found) return null;
-  for (let attempt = 1; attempt < 9; attempt++) {
-    const path = certificatePath(name, found.slug, id, extra(attempt));
-    // Only the capitals changed, so the address stays the same.
-    const [taken] = await query("select 1 from certificates where (path = $1 or old_path = $1) and id <> $2", [path, id]);
-    if (taken) continue;
-    const [row] = await query<{ path: string }>("update certificates set name = $2, path = $3, old_path = $4 where id = $1 and old_path is null returning path", [id, name, path, found.path]).catch((error: { code?: string }) => { if (error.code === "23505") return []; throw error; });
-    if (row) return row.path;
-  }
-  return null;
+  throw new Error("No free address for this certificate.");
 }
 
-const CERTIFICATE = `select c.id, c.email, c.name, c.title, c.issued_at, c.path, c.old_path, c.percent, exists (
+/** A certificate the admin makes by hand, for anyone and any course. It doesn't need an account. */
+export async function makeCertificate(name: string, title: string, day: string): Promise<string> {
+  const id = (await addCertificate({ email: "", name, productId: null, title, slug: slugOf(title) || "certificate", percent: 0, at: `${day}T12:00:00+05:30` }))!;
+  await log(`Made a certificate for ${name}`, id);
+  return id;
+}
+
+/** Its number stops working at once. A student who earned it can then enter their name again. */
+export async function deleteCertificate(id: string): Promise<boolean> {
+  const [gone] = await query<{ name: string }>("delete from certificates where id = $1 returning name", [id]);
+  if (gone) await log(`Deleted the certificate of ${gone.name}`, id);
+  return Boolean(gone);
+}
+
+export type AdminCertificate = { id: string; name: string; title: string; email: string; issued_at: Date; path: string | null; own: Own; manual: boolean };
+export const listCertificates = (search: string) =>
+  query<AdminCertificate>(`select c.id, c.name, c.title, c.email, c.issued_at, c.path, c.manual, ${OWN} as own from certificates c where $1 = '' or c.name ilike '%' || $1 || '%' or c.email = lower($1) or c.id = upper(ltrim($1, '#')) order by c.issued_at desc limit 200`, [search]);
+
+const CERTIFICATE = `select c.id, c.email, c.name, c.title, c.issued_at, c.path, c.old_path, c.percent, ${OWN} as own, c.manual or exists (
      select 1 from enrolments e left join bundle_items b on b.bundle_id = e.product_id
      where e.email = c.email and e.revoked_at is null and c.product_id in (e.product_id, b.product_id)) as valid
    from certificates c`;
-export type CertificateRow = { id: string; email: string; name: string; title: string; issued_at: Date; path: string | null; old_path: string | null; percent: number; valid: boolean };
+export type CertificateRow = { id: string; email: string; name: string; title: string; issued_at: Date; path: string | null; old_path: string | null; percent: number; own: Own; valid: boolean };
 export const getCertificate = async (id: string) => (await query<CertificateRow>(`${CERTIFICATE} where c.id = $1`, [id]))[0];
 export const getCertificateAt = async (path: string) => (await query<CertificateRow>(`${CERTIFICATE} where c.path = $1 or c.old_path = $1 order by c.path = $1 desc limit 1`, [path]))[0];
+/** Everything issued to one person, by the first part of its address, oldest first. */
+export const getCertificatesOf = async (person: string) => (await query<CertificateRow>(`${CERTIFICATE} where split_part(c.path, '/', 1) = $1 order by c.issued_at, c.id limit 50`, [person])).filter((c) => c.valid);
 
 /* ---------- Sign-in codes ---------- */
 
@@ -405,6 +421,10 @@ export async function saveProduct(p: EditorProduct): Promise<"saved" | "stale" |
     if (!current) return "missing";
     if (current.stamp !== p.updatedAt) return "stale";
     if ((await run("select 1 from products where slug = $1 and id <> $2", [p.slug, p.id])).length) return "slug";
+
+    // Links people already shared lead to the new address.
+    await run("insert into slugs (old, product_id) select slug, id from products where id = $1 and slug <> $2 on conflict (old) do update set product_id = excluded.product_id", [p.id, p.slug]);
+    await run("delete from slugs where old = $1", [p.slug]);
 
     await run(
       `update products set slug=$2, kind=$3, track=$4, title=$5, formerly=$6, summary=$7, level=$8, thumbnail=$9, price_inr=$10, price_usd=$11, price_ppp=$12,

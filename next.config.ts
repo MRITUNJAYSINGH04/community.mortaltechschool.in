@@ -9,6 +9,7 @@ const config: NextConfig = {
   outputFileTracingIncludes: { "/verify/**": ["assets/fonts/*"], "/api/guides/**": ["assets/fonts/*"] },
   redirects: async () => [
     { source: "/admin/people", destination: "/admin/users", permanent: false },
+    { source: "/course/:slug", destination: "/courses/:slug", permanent: false },
     { source: "/my-courses", destination: "/dashboard", permanent: true },
     { source: "/community.html", destination: "/community", permanent: true },
   ],

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ownAddress } from "./lib/certificate-path.ts";
 import { ADMIN_COOKIE, isAdminToken } from "./lib/session.ts";
 
 /**
@@ -16,12 +17,15 @@ function policy(nonce: string, admin: boolean) {
     "media-src 'self' https:", // an admin previewing an MP4 link; students get it through our own address
     `connect-src 'self' https://ipapi.co https://ipwho.is https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://vimeo.com${admin ? " https://*.supabase.co https://www.googleapis.com" : ""}`,
     `frame-src ${admin ? "'self' " : ""}https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://api.razorpay.com https://checkout.razorpay.com`,
-    "form-action 'self' https://api.razorpay.com",
+    "form-action 'self' https://www.mortaltechschool.in https://api.razorpay.com",
     "base-uri 'self'",
     "object-src 'none'",
     `frame-ancestors ${admin ? "'self'" : "'none'"}`, // the admin panel previews the site in a frame
   ].join("; ");
 }
+
+/** Somebody's own address, such as asha-rao.mortaltechschool.in. Any name reaches us once the domain sends them all here. */
+const OWN_ADDRESS = /^([a-z0-9-]+)\.(mortaltechschool\.in|localhost)(:\d+)?$/;
 
 /** The first gate for everything under /admin. Every page and API handler behind it checks again for itself. */
 export async function proxy(request: NextRequest) {
@@ -36,7 +40,10 @@ export async function proxy(request: NextRequest) {
   const csp = policy(btoa(crypto.randomUUID()), admin);
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", csp); // Next.js reads the code from here and adds it to its own scripts
-  const response = NextResponse.next({ request: { headers } });
+  const label = request.headers.get("host")?.toLowerCase().match(OWN_ADDRESS)?.[1];
+  const own = label && label !== "www" ? ownAddress(label, pathname) : "pass";
+  if (own === "main") return NextResponse.redirect(new URL(pathname + request.nextUrl.search, "https://www.mortaltechschool.in"));
+  const response = own === "pass" ? NextResponse.next({ request: { headers } }) : NextResponse.rewrite(new URL(own.show, request.url), { request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }

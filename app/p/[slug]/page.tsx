@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { EnrolButton } from "@/components/checkout";
+import { Faq } from "@/components/faq";
 import { Markdown } from "@/components/markdown";
 import { PaymentMethods, Price, PricingProvider } from "@/components/pricing-context";
 import { Reviews } from "@/components/reviews";
@@ -12,7 +13,7 @@ import { isFree, kindName, plural, type Product } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
 import { getViewer } from "@/lib/http";
 import { contact } from "@/lib/phone";
-import { canSell, getRates, getRegion, getSellable, getZones } from "@/lib/region";
+import { canSell, getRates, getRegion, getSellable, getZones, movedTo } from "@/lib/region";
 import { getReviews } from "@/lib/reviews";
 import { hasAccount } from "@/lib/session";
 import { SITE } from "@/lib/site-url";
@@ -31,12 +32,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { slug } = await params;
   const [p, region, rates, zones, viewer, { instructor, links }] = await Promise.all([getSellable(slug), getRegion(), getRates(), getZones(), getViewer().catch(() => null), getContent()]);
-  if (!p) notFound();
+  if (!p) {
+    const now = await movedTo(slug);
+    return now ? redirect(`/p/${now}`) : notFound();
+  }
   const [owned, reviews] = await Promise.all([viewer ? hasProduct(viewer, p.id).then((had) => had?.theirs ?? false, () => false) : false, getReviews(p.id)]);
   return (
     <PricingProvider region={region} rates={rates} zones={zones} onSale={canSell(p) ? [p.slug] : []} me={hasAccount(viewer) ? contact(viewer.email) : null}>
       <Traffic /><TrackView slug={p.slug} />
       <header className="border-b border-line"><div className="wrap flex h-[4.25rem] items-center justify-between gap-4"><Link href="/" className="rounded-lg"><Logo short /></Link><Link href={viewer ? "/dashboard" : "/login"} className="btn btn-small">{viewer ? "My learning" : "Sign in"}</Link></div></header>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the address can be on any host */}
+      {p.page.header && <img src={p.page.header} alt="" className="max-h-[22rem] w-full border-b border-line object-cover" />}
       <main className="wrap grid items-start gap-x-12 gap-y-9 pb-28 pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:pb-20 lg:pt-12">
         <div className="min-w-0">
           <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className="rounded-md border border-line" />
@@ -56,7 +62,9 @@ export default async function Page({ params }: Props) {
         </aside>
         <div className="grid min-w-0 gap-12 empty:hidden">
           {p.page.body && <div><Markdown text={p.page.body} /></div>}
+          {p.outcomes.length > 0 && <section><h2 className="mb-4 text-[1.5rem]">{p.kind === "course" ? "What you'll learn" : "What it's for"}</h2><ul className="grid gap-x-10 gap-y-3 sm:grid-cols-2">{p.outcomes.map((o) => <CheckItem key={o}>{o}</CheckItem>)}</ul></section>}
           {p.includes.length > 0 && <section><h2 className="mb-4 text-[1.5rem]">What you get</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug} className="px-5 py-3.5 font-semibold">{i.title}</li>)}</ul></section>}
+          {p.page.faq && p.page.faq.length > 0 && <section><h2 className="mb-5 text-[1.5rem]">Questions and answers</h2><Faq items={p.page.faq} /></section>}
           {reviews.length > 0 && <section><h2 className="mb-5 text-[1.5rem]">What buyers say</h2><Reviews reviews={reviews} /></section>}
         </div>
       </main>

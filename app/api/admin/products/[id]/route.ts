@@ -16,7 +16,7 @@ export const PUT = (request: Request, context: Context) =>
   answer(request, async () => {
     await requireAdmin("courses");
     const id = await idFrom(context);
-    const result = await saveProduct({ id, ...(await read(request, ProductInput)) });
+    const result = await saveProduct({ id, ...(await read(request, ProductInput, 4_000_000)) });
     if (result === "stale") throw new Problem(409, "This product was changed in another tab. Reload the page to get the latest version, then make your change again.");
     if (result === "slug") throw new Problem(409, "Another product already uses that web address.", { field: "slug" });
     if (result === "missing") throw new Problem(404, "This product no longer exists.");

@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 import { FORMAT_NAMES, kindName, LEVELS, TRACK_NAMES, type Format, type Level, type TrackId } from "@/lib/catalog";
 import { driveLink, videoLink } from "@/lib/links";
 import type { Zones } from "@/lib/pricing";
-import { uploadPicture } from "@/lib/picture";
 import { send } from "@/lib/send";
 import type { EditorProduct } from "@/lib/store";
-import { Cover } from "../ui";
+import { slugOf } from "@/lib/certificate-path";
+import { AddReview } from "./add-review";
+import { Copy } from "./copy";
 import { Curriculum } from "./curriculum";
 import { Files, Lines, Text } from "./fields";
+import { FaqFields } from "./faq-fields";
+import { Picture } from "./picture";
 import { PriceFields } from "./price-fields";
+import { ProductPreview } from "./product-preview";
 
 export type Change = (edit: (draft: EditorProduct) => void) => void;
 
@@ -24,10 +28,10 @@ function withLinks(product: EditorProduct): EditorProduct {
   };
 }
 
-export function ProductEditor({ initial, others, zones }: { initial: EditorProduct; others: { id: string; title: string }[]; zones: Zones }) {
+export function ProductEditor({ initial, others, zones, channels, host }: { initial: EditorProduct; others: { id: string; title: string }[]; zones: Zones; channels: { id: string; name: string }[]; host: string }) {
   const [product, setProduct] = useState(() => withLinks(initial));
   const [live, setLive] = useState({ slug: initial.slug, published: initial.published });
-  const [tab, setTab] = useState("first");
+  const [tab, setTab] = useState("page");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -62,18 +66,9 @@ export function ProductEditor({ initial, others, zones }: { initial: EditorProdu
   }
 
   const isBundle = product.kind === "bundle";
-  const tabs = [["first", isBundle ? "Contents" : product.kind === "course" ? "Curriculum" : "What's inside"], ["details", "Details"], ["price", "Pricing"], ["page", "Payment page"], ...(isBundle ? [] : [["files", "Files and links"]])] as [string, string][];
+  const tabs = [["page", "Page details"], ["first", isBundle ? "What's in it" : product.kind === "course" ? "Course" : "What's inside"], ["price", "Price"], ...(isBundle ? [] : [["files", "Files and links"]]), ["more", "More settings"]] as [string, string][];
+  const step = tabs.findIndex(([id]) => id === tab), next = tabs[step + 1];
   const free = product.priceInr === 0 && product.priceUsd === 0;
-
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const picture = event.target.files?.[0];
-    event.target.value = "";
-    if (!picture) return;
-    setBusy(true);
-    const result = await uploadPicture(picture);
-    setBusy(false);
-    if ("url" in result) change((d) => { d.thumbnail = result.url; }); else setMessage({ text: result.problem, bad: true });
-  }
 
   return (
     <>
@@ -88,7 +83,7 @@ export function ProductEditor({ initial, others, zones }: { initial: EditorProdu
         </div>
         {message && <p role="alert" className="mt-3 border-l-2 border-warn pl-3 text-sm">{message.text}</p>}
         <div role="tablist" aria-label="Product" className="tabs mt-3">
-          {tabs.map(([id, name]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="editor" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}>{name}</button>)}
+          {tabs.map(([id, name], i) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="editor" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}><span className="mr-2 font-mono text-xs text-low">{i + 1}</span>{name}</button>)}
         </div>
       </div>
 
@@ -100,13 +95,33 @@ export function ProductEditor({ initial, others, zones }: { initial: EditorProdu
                 onChange={(e) => change((d) => { d.includes = e.target.checked ? [...d.includes, o.id] : d.includes.filter((id) => id !== o.id); })} />{o.title}</label></li>
             ))}
           </ul>
-        ) : <Curriculum product={product} change={change} />)}
+        ) : <Curriculum product={product} change={change} channels={channels} />)}
 
-        {tab === "details" && (
+        {tab === "page" && (
+          <div className="grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+            <div className="grid gap-6">
+              <Text label="Title" value={product.title} onChange={(v) => change((d) => { if (!live.published && d.slug === slugOf(d.title) && slugOf(v)) d.slug = slugOf(v); d.title = v; })} />
+              <div>
+                <label className="block"><span className="label">Link</span><span className="field flex items-center gap-0 font-mono text-sm"><span className="shrink-0 text-low max-sm:hidden">{host}/course/</span><input aria-label="End of the link" className="min-w-0 flex-1 bg-transparent outline-none" value={product.slug} onChange={(e) => change((d) => { d.slug = e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80); })} /></span></label>
+                <div className="mt-2 flex flex-wrap items-center gap-3"><Copy text={`https://${host}/course/${live.slug}`} label="Copy link" /><span className="text-sm text-low">If you change it, the old link still leads here.</span></div>
+              </div>
+              <label><span className="label">Short description</span><textarea rows={3} maxLength={600} className="field" value={product.summary} onChange={(e) => change((d) => { d.summary = e.target.value; })} /></label>
+              <div className="grid items-start gap-6 sm:grid-cols-2">
+                <Picture label="Thumbnail" value={product.thumbnail} note="A 16:9 picture. Without one, we draw a cover." onChange={(v) => change((d) => { d.thumbnail = v; })} />
+                <Picture label="Header picture (optional)" value={product.page.header ?? ""} note="A wide picture across the top of the page." onChange={(v) => change((d) => { d.page.header = v; })} />
+              </div>
+              <label><span className="label">Full description (optional)</span><textarea rows={8} maxLength={20000} className="field" value={product.page.body ?? ""} onChange={(e) => change((d) => { d.page.body = e.target.value; })} /><span className="mt-1 block text-sm text-low">Start a line with ## for a heading, or - for a list.</span></label>
+              <Lines label={product.kind === "course" ? "What students will learn" : "What it's for"} value={product.outcomes} onChange={(v) => change((d) => { d.outcomes = v; })} />
+              <Text label="Words on the button (optional)" value={product.page.button ?? ""} placeholder={free ? "Start free" : "Buy now"} onChange={(v) => change((d) => { d.page.button = v.slice(0, 40); })} />
+              <FaqFields items={product.page.faq ?? []} onChange={(edit) => change((d) => edit((d.page.faq ??= [])))} />
+              <div><p className="label">Reviews</p><p className="mb-3 text-sm text-muted">Students can review this from their course. You can also add one somebody sent you. <Link className="link" href="/admin/reviews">See all reviews</Link></p><AddReview productId={product.id} /></div>
+            </div>
+            <ProductPreview product={product} />
+          </div>
+        )}
+
+        {tab === "more" && (
           <div className="grid max-w-4xl items-start gap-x-5 gap-y-5 sm:grid-cols-2">
-            <Text label="Title" value={product.title} onChange={(v) => change((d) => { d.title = v; })} />
-            <Text label="Web address" value={product.slug} onChange={(v) => change((d) => { d.slug = v; })} note={`/courses/${product.slug}. Changing it breaks links you have already shared.`} />
-            <label className="sm:col-span-2"><span className="label">Subtitle</span><textarea rows={3} maxLength={600} className="field" value={product.summary} onChange={(e) => change((d) => { d.summary = e.target.value; })} /></label>
             <label><span className="label">Type</span>
               <select className="field" value={product.kind} onChange={(e) => change((d) => { d.kind = e.target.value as EditorProduct["kind"]; })}>
                 <option value="course">Course</option><option value="toolkit">Digital product</option><option value="bundle">Bundle</option>
@@ -126,15 +141,10 @@ export function ProductEditor({ initial, others, zones }: { initial: EditorProdu
                 <span className="mt-1 block text-sm text-low">The share of lessons a student finishes to get the certificate. People who already have one keep it.</span></label>
             )}
             <label className="flex cursor-pointer gap-3 self-center"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.featured} onChange={(e) => change((d) => { d.featured = e.target.checked; })} /><span>Featured<span className="block text-sm text-muted">Shows it on the home page. Up to six show.</span></span></label>
-            <Text label="Earlier name (optional)" value={product.formerly} onChange={(v) => change((d) => { d.formerly = v; })} note="Shown small on the course page, so past buyers recognise it." />
-            <div>
-              <Text label="Cover picture (optional)" value={product.thumbnail} placeholder="https://…" onChange={(v) => change((d) => { d.thumbnail = v; })} note="Paste a link, or upload a 16:9 picture. Without one, we draw a cover." />
-              <label className="btn btn-small mt-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">Upload a picture<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={upload} /></label>
-            </div>
-            <Cover slug={live.slug} kind={product.kind} track={product.track} thumbnail={/^(https:\/\/.|\/api\/images\/)/.test(product.thumbnail) ? product.thumbnail : ""} className="rounded-lg border border-line" />
-            <Lines label="What students will learn" value={product.outcomes} onChange={(v) => change((d) => { d.outcomes = v; })} />
+            <label className="flex cursor-pointer gap-3 self-center"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.hidden} onChange={(e) => change((d) => { d.hidden = e.target.checked; })} /><span>Only people with the link<span className="block text-sm text-muted">Keeps it out of the shop, the home page and Google. Share <a className="link break-all" href={`/p/${live.slug}`} target="_blank" rel="noreferrer">/p/{live.slug}</a> instead.</span></span></label>
             <Lines label="Tools" value={product.tools} onChange={(v) => change((d) => { d.tools = v; })} />
             <Lines label="What students need first" value={product.needs} onChange={(v) => change((d) => { d.needs = v; })} />
+            <Text label="Earlier name (optional)" value={product.formerly} onChange={(v) => change((d) => { d.formerly = v; })} note="Shown small on the course page, so past buyers recognise it." />
           </div>
         )}
 
@@ -153,21 +163,13 @@ export function ProductEditor({ initial, others, zones }: { initial: EditorProdu
           </div>
         )}
 
-        {tab === "page" && (
-          <div className="grid max-w-3xl gap-5">
-            <p className="text-muted">Every product also has its own payment page, which you can share with anyone: <a className="link break-all text-ink" href={`/p/${live.slug}`} target="_blank" rel="noreferrer">/p/{live.slug}</a></p>
-            <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={product.hidden} onChange={(e) => change((d) => { d.hidden = e.target.checked; })} /><span>Only people with the link<span className="block text-sm text-muted">Keeps it out of the shop, the home page and Google. The payment page still works.</span></span></label>
-            <label><span className="label">Description</span><textarea rows={12} maxLength={20000} className="field" value={product.page.body ?? ""} onChange={(e) => change((d) => { d.page.body = e.target.value; })} /><span className="mt-1 block text-sm text-low">Start a line with ## for a heading, or - for a list.</span></label>
-            <Text label="Words on the button (optional)" value={product.page.button ?? ""} placeholder="Buy now" onChange={(v) => change((d) => { d.page.button = v.slice(0, 40); })} />
-          </div>
-        )}
-
         {tab === "files" && (
           <div className="max-w-4xl">
-            <p className="mb-5 text-muted">Files, tools and pages for everyone who has this. {product.kind === "course" && "To attach something to one lesson, open that lesson under Curriculum. "}Google Drive files are passed through our server, so students never see their link. Any other https:// link opens on its own site, so its address is visible to them once they get there.</p>
+            <p className="mb-5 text-muted">Files, tools and pages for everyone who has this. {product.kind === "course" && "To attach something to one lesson, open that lesson under Course. "}Google Drive files are passed through our server, so students never see their link. Any other https:// link opens on its own site, so its address is visible to them once they get there.</p>
             <Files files={product.files} onChange={(edit) => change((d) => edit(d.files))} />
           </div>
         )}
+        {next && <div className="mt-8 border-t border-line pt-5"><button type="button" className="btn" onClick={() => { setTab(next[0]); scrollTo({ top: 0 }); }}>Next: {next[1]}</button></div>}
       </div>
     </>
   );

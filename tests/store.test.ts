@@ -155,7 +155,7 @@ test("certificates open at 75% of the whole course, and stop being valid if acce
   assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), id, "75% passes");
   const first = (await claim("Asha Rao"))!;
   assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), null, "only once");
-  assert.match(first.id, /^MTS-20\d\d-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+  assert.match(first.id, /^[1-9]\d{5}$/, "six random digits");
   assert.equal(first.isNew, true);
   assert.deepEqual(await claim("Someone Else"), { id: first.id, isNew: false }, "the name is locked once issued");
   assert.deepEqual([(await store.getCertificate(first.id))!.name, (await store.getCertificate(first.id))!.valid], ["Asha Rao", true]);
@@ -167,12 +167,20 @@ test("certificates open at 75% of the whole course, and stop being valid if acce
   for (const lesson of lessons.slice(0, 3)) await store.setDone(me("d@x.com"), lesson, true);
   const second = (await store.issueCertificate(me("d@x.com"), id, "Asha Rao"))!;
   assert.equal((await store.getCertificate(second.id))!.path, `asha-rao-2/${slug}`);
-  // One correction each. The old address still finds the certificate, and nobody else can take it.
-  assert.equal(await store.renameCertificate(me("d@x.com"), first.id, "Not Mine"), null);
-  assert.equal(await store.renameCertificate(me("c@x.com"), first.id, "Asha Iyer"), `asha-iyer/${slug}`);
-  assert.equal(await store.renameCertificate(me("c@x.com"), first.id, "Again Iyer"), null);
-  assert.deepEqual([await at(`asha-rao/${slug}`), await at(`asha-iyer/${slug}`)], [first.id, first.id]);
-  assert.equal(await store.renameCertificate(me("d@x.com"), second.id, "ASHA RAO"), `asha-rao-2/${slug}`);
+  // The name is asked for once: a later certificate carries the same one, whatever is sent.
+  const other = (await product("android")).id, all = (await store.getForEditing(other))!.modules.flatMap((m) => m.lessons).map((l) => l.id!);
+  await db.query("update lessons set ready = true where id = any($1::uuid[])", [all]);
+  await store.grant("d@x.com", other);
+  for (const lesson of all) await store.setDone(me("d@x.com"), lesson, true);
+  const third = (await store.issueCertificate(me("d@x.com"), other, "Another Name"))!;
+  assert.deepEqual([(await store.getCertificate(third.id))!.name, (await store.getCertificate(third.id))!.path], ["Asha Rao", "asha-rao-2/android"]);
+  assert.deepEqual((await store.getCertificatesOf("asha-rao-2")).map((c) => c.id), [second.id, third.id]);
+  // One the admin makes needs no account, is valid, and can be deleted.
+  const made = await store.makeCertificate("Asha Rao", "Weekend Workshop", "2026-12-20"), row = (await store.getCertificate(made))!;
+  assert.deepEqual([row.valid, row.title, row.path], [true, "Weekend Workshop", "asha-rao-3/weekend-workshop"]);
+  assert.equal((await store.listCertificates(`#${made}`))[0]!.manual, true);
+  assert.equal(await store.deleteCertificate(made), true);
+  assert.equal(await store.getCertificate(made), undefined);
   const study = await store.getStudy(me("c@x.com"));
   assert.deepEqual([study.lessons, study.days.length], [3, 1]);
   await store.setRevoked((await store.listPeople("c@x.com"))[0]!.access[0]!.id, true);
@@ -234,4 +242,13 @@ test("rate limits count, then reset", async () => {
 test("a product students have cannot be deleted", async () => {
   assert.equal(await store.deleteProduct((await product("bootcamp")).id), false);
   assert.equal(await store.deleteProduct((await product("malware")).id), true);
+});
+
+test("a changed web address leaves the old one leading to the new one", async () => {
+  const p = (await store.getForEditing((await product("osint900")).id))!;
+  assert.equal(await store.saveProduct({ ...p, slug: "osint-vault" }), "saved");
+  assert.deepEqual((await product("osint-vault")).oldSlugs, ["osint900"]);
+  const now = (await store.getForEditing(p.id))!;
+  assert.equal(await store.saveProduct({ ...now, slug: "osint900", page: { header: "", faq: [{ q: "Is it free?", a: "No." }] } }), "saved");
+  assert.deepEqual([(await product("osint900")).oldSlugs, (await product("osint900")).page.faq!.length], [["osint-vault"], 1]);
 });
