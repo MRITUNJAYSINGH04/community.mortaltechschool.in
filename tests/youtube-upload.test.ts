@@ -4,14 +4,15 @@ import { uploadToYoutube } from "../lib/youtube-upload.ts";
 
 /** Plays YouTube's side: `answers` decides what each request gets, and `seen` is what was sent. */
 type Sent = { range: string; bytes: number };
-let seen: Sent[], answers: ((sent: Sent) => { status: number; range?: string; body?: string })[];
+type Reply = { status: number; range?: string; body?: string };
+let seen: Sent[], answers: ((sent: Sent) => Reply)[];
 class FakeRequest {
   upload: { onprogress?: (e: { loaded: number }) => void } = {}; onloadend?: () => void; status = 0; responseText = ""; header = ""; got: string | null = null;
   open() {} abort() { this.status = 0; this.onloadend?.(); }
   setRequestHeader(_: string, value: string) { this.header = value; }
   getResponseHeader() { return this.got; }
   send(body: Blob | null) {
-    const sent = { range: this.header, bytes: body?.size ?? 0 }, reply = (answers.shift() ?? (() => ({ status: 500 })))(sent);
+    const sent = { range: this.header, bytes: body?.size ?? 0 }, next = answers.shift(), reply: Reply = next ? next(sent) : { status: 500 };
     seen.push(sent);
     this.upload.onprogress?.({ loaded: sent.bytes });
     this.status = reply.status; this.got = reply.range ?? null; this.responseText = reply.body ?? "";
