@@ -56,15 +56,14 @@ export async function isAdminPassword(password: string, saved = process.env.ADMI
   return same(made.toString("base64url"), hash);
 }
 
-/** The owner's emails. Only they can change settings and the team. Set in the environment, and checked again on every page and request. */
-const adminEmails = () => `${process.env.ADMIN_EMAIL ?? ""},${process.env.ADMIN_EMAILS ?? ""}`.toLowerCase().split(",").map((e) => e.trim()).filter(Boolean);
-export const isAdminEmail = (email: string) => adminEmails().includes(email.trim().toLowerCase());
+/** The one owner of the site. Set in the environment, and checked again on every page and request. */
+export const isAdminEmail = (email: string) => Boolean(process.env.ADMIN_EMAIL) && email.trim().toLowerCase() === process.env.ADMIN_EMAIL!.trim().toLowerCase();
 
 /** Changes when the admin password changes, which signs out every existing admin session. */
 export const stampOf = (hash: string) => createHash("sha256").update(hash).digest("base64url").slice(0, 16);
 const adminStamp = () => stampOf(`${process.env.ADMIN_PASSWORD_HASH}`);
 
-/** Whether the separate admin password works. Admins can also sign in like anyone else, with an email in ADMIN_EMAILS. */
+/** Whether the admin password is set. It is the only way into the admin panel: signing in on the site itself never opens it, whoever it is. */
 export const adminReady = () => Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD_HASH && appSecret());
 
 /** `team` is the stamp of a team member's password. Without it, this is the owner. */

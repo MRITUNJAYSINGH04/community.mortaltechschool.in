@@ -48,5 +48,5 @@ export async function teamSignIn(email: string, password: string): Promise<strin
   await query("update admins set last_login = now() where email = $1", [email]);
   return stampOf(row.hash);
 }
-/** For someone on the team who has signed in to the site with an account that proves their email. */
-export const teamStamp = async (email: string) => { const row = await find(email); return row ? stampOf(row.hash) : null; };
+/** Whether this email belongs to someone on the team. */
+export const onTeam = async (email: string) => Boolean(await find(email));

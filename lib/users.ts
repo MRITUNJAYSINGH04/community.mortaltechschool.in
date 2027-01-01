@@ -5,8 +5,8 @@ import { query } from "./db.ts";
 import { record } from "./events.ts";
 import { Problem } from "./http.ts";
 import { getRegion } from "./region.ts";
-import { teamStamp } from "./admin.ts";
-import { accountOf, accountScope, ADMIN_COOKIE, adminCookie, isAdminEmail, makeAdminToken, makeStudentToken, readStudentToken, same, STUDENT_COOKIE, studentCookie, type Viewer } from "./session.ts";
+import { onTeam } from "./admin.ts";
+import { accountOf, accountScope, ADMIN_COOKIE, adminCookie, isAdminEmail, makeStudentToken, readStudentToken, same, STUDENT_COOKIE, studentCookie, type Viewer } from "./session.ts";
 
 export type Provider = "Google" | "GitHub" | "Email" | "Password" | "Phone";
 /** `verified` is false for an account made by typing an email and a password, which proves nothing about who owns the email. */
@@ -15,9 +15,9 @@ export type User = { id: string; email: string; name: string; avatar: string; lo
 
 /**
  * Starts a session. Every way of signing in ends here.
- * Someone who has proved an admin's email is theirs also gets the separate admin session.
+ * It only ever opens a student's account. The admin panel has its own sign-in page, and its own password.
  */
-export async function signIn({ email, provider, name = "", avatar = "", verified = true }: Profile): Promise<{ user: User; admin: boolean }> {
+export async function signIn({ email, provider, name = "", avatar = "", verified = true }: Profile): Promise<User> {
   const region = await getRegion();
   const [user] = await query<User>(
     `insert into users as u (email, name, avatar, provider, country, currency, login_count, last_login) values ($1, $2, $3, $4, $5, $6, 1, now())
@@ -26,17 +26,16 @@ export async function signIn({ email, provider, name = "", avatar = "", verified
      returning id, email, name, avatar, login_count, status`,
     [email, name.slice(0, 80), /^https:\/\//.test(avatar) ? avatar.slice(0, 500) : "", provider, region.country, region.currency, verified]);
   if (user!.status !== "active") throw new Problem(403, "This account is closed. Write to us if you think that's a mistake.");
-  const owner = verified && isAdminEmail(email), team = verified && !owner ? await teamStamp(email) : null, admin = owner || Boolean(team);
   const jar = await cookies();
   // They may have paid in this browser a moment ago, before making the account. That order is theirs.
   const before = await readStudentToken(jar.get(STUDENT_COOKIE)?.value);
   if (!verified && before?.email === email && before.orderId && !accountOf(before)) await keepOrder(before.orderId, email, user!.id);
   jar.set(STUDENT_COOKIE, await makeStudentToken({ email, orderId: verified ? null : accountScope(user!.id) }), studentCookie);
-  jar.set(ADMIN_COOKIE, admin ? await makeAdminToken(email, team ?? undefined) : "", admin ? adminCookie : { ...adminCookie, maxAge: 0 }); // never leave an earlier admin signed in
+  jar.set(ADMIN_COOKIE, "", { ...adminCookie, maxAge: 0 }); // never leave an earlier admin signed in behind a student
   const detail = { email, id: user!.id, title: user!.name, meta: { provider, country: region.country } };
   if (user!.login_count === 1) await record("SIGNUP", detail);
   await record("LOGIN", detail);
-  return { user: user!, admin };
+  return user!;
 }
 
 export const getUser = async (email: string) => (await query<User>("select id, email, name, avatar, login_count, status from users where email = $1", [email]))[0];
@@ -69,7 +68,7 @@ export const setPassword = async (email: string, password: string) =>
  * It never takes over an account that is already in use, and an admin's email can't be used this way.
  */
 export async function createAccount(email: string, password: string, phone: string | null): Promise<"made" | "taken" | "google"> {
-  if (isAdminEmail(email) || (await teamStamp(email))) return "google";
+  if (isAdminEmail(email) || (await onTeam(email))) return "google";
   const [known] = await query<{ login_count: number; password: boolean }>("select u.login_count, exists (select 1 from passwords p where p.email = u.email) as password from users u where u.email = $1", [email]);
   if (known?.password) return "taken";
   if (known && known.login_count > 0) return "google";

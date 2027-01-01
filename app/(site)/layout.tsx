@@ -8,9 +8,8 @@ import { contact } from "@/lib/phone";
 import { PulseNotices } from "@/components/pulse";
 import { Icon, Logo } from "@/components/ui";
 import { VerifyBox } from "@/components/verify-box";
-import { getUser } from "@/lib/users";
 import { getViewer } from "@/lib/http";
-import { hasAccount, isAdminEmail } from "@/lib/session";
+import { hasAccount } from "@/lib/session";
 import { PreviewBar } from "@/components/preview-bar";
 import { getContent, isPreview } from "@/lib/content";
 import { socials, type Link as SiteLink } from "@/lib/site-content";
@@ -20,7 +19,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
   const [region, rates, zones, products, content, preview] = await Promise.all([getRegion(), getRates(), getZones(), getCatalog(), getContent(), isPreview()]);
   const { bar, menu, motion, footer, links } = content;
   const viewer = await getViewer().catch(() => null);
-  const [user, offers] = hasAccount(viewer) ? await Promise.all([getUser(viewer.email).catch(() => undefined), offersFor(viewer.email).catch(() => ({}))]) : [undefined, {}];
+  const offers = hasAccount(viewer) ? await offersFor(viewer.email).catch(() => ({})) : {};
   return (
     <PricingProvider region={region} rates={rates} zones={zones} onSale={products.filter(canSell).map((p) => p.slug)} me={hasAccount(viewer) ? contact(viewer.email) : null} offers={offers}>
       <Traffic />
@@ -34,7 +33,6 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <Link href="/" className="rounded-lg"><Logo short /></Link>
           <div className="ml-auto flex items-center gap-4 sm:gap-8">
             {menu.map(({ label, href }, i) => <span key={href + label} className={i === 0 ? "" : i === 1 ? "max-[345px]:hidden" : "max-md:hidden"}><NavLink href={href}>{label}</NavLink></span>)}
-            {user && !viewer?.orderId && isAdminEmail(user.email) && <a href="/admin" className="hidden text-[0.95rem] font-medium text-muted hover:text-ink sm:block">Admin</a>}
             {viewer ? <Link href="/dashboard" className="btn btn-small min-h-10 whitespace-nowrap">My learning</Link> : <Link href="/login" className="btn btn-small min-h-10 whitespace-nowrap">Sign in</Link>}
           </div>
         </nav>
