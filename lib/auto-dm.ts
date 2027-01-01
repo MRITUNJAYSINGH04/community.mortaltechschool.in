@@ -1,102 +1,240 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { query } from "./db.ts";
-import { instagramComments, instagramPosts, privateReply, publicReply, SocialError, type Comment } from "./social-api.ts";
+import { ASKS, EMAIL_AGAIN, emailIn, matches, type Scope, type Texts, type Trigger } from "./dm-text.ts";
+import { SITE } from "./site-url.ts";
+import { directMessage, instagramComments, instagramLive, instagramMessages, instagramPerson, instagramPosts, publicReply, SocialError, type Comment, type DmButton, type InstagramPost, type Message } from "./social-api.ts";
 import { openAccounts, setProblem, type OpenAccount } from "./social.ts";
+import { saveLead } from "./store.ts";
 
 export type Button = { label: string; url: string };
-/** Empty `accounts` means every Instagram account, empty `posts` every post, and empty `words` any comment. */
-export type Rule = { id: string; name: string; accounts: string[]; posts: string[]; words: string[]; replies: string[]; message: string; buttons: Button[]; active: boolean };
+/** Empty `accounts` means every Instagram account, and empty `words` any text. `posts` only counts when `scope` is "chosen". */
+export type Rule = {
+  id: string; name: string; trigger: Trigger; scope: Scope; accounts: string[]; posts: string[]; cover: string; words: string[]; replies: string[];
+  message: string; buttons: Button[]; ask_follow: boolean; ask_email: boolean; texts: Texts; active: boolean;
+};
 export type RuleInput = Omit<Rule, "id" | "active"> & { id: string | null };
+const RULE = "r.id, r.name, r.trigger, r.scope, r.accounts, r.posts, r.cover, r.words, r.replies, r.message, r.buttons, r.ask_follow, r.ask_email, r.texts, r.active";
 
-export const listRules = () => query<Rule & { sent: number; waiting: number; failed: number }>(
-  `select r.id, r.name, r.accounts, r.posts, r.words, r.replies, r.message, r.buttons, r.active, count(j.comment_id) filter (where j.status = 'sent')::int as sent, count(j.comment_id) filter (where j.status = 'waiting')::int as waiting, count(j.comment_id) filter (where j.status = 'failed')::int as failed
-   from dm_rules r left join dm_jobs j on j.rule_id = r.id group by r.id order by r.created_at desc`);
+export type RuleRow = Rule & { runs: number; clicks: number; followers: number; emails: number; waiting: number; failed: number; created_at: Date };
+export const listRules = () => query<RuleRow>(
+  `select ${RULE}, r.created_at, count(j.comment_id)::int as runs, coalesce(sum(c.n), 0)::int as clicks, count(j.followed_at)::int as followers, count(j.email_at)::int as emails,
+     count(j.comment_id) filter (where j.status = 'waiting')::int as waiting, count(j.comment_id) filter (where j.status = 'failed')::int as failed
+   from dm_rules r left join dm_jobs j on j.rule_id = r.id left join (select comment_id, count(*) as n from dm_clicks group by 1) c on c.comment_id = j.comment_id group by r.id order by r.created_at desc`);
 export const saveRule = async (r: RuleInput) => {
-  const values = [r.name, JSON.stringify(r.accounts), JSON.stringify(r.posts), JSON.stringify(r.words), JSON.stringify(r.replies), r.message, JSON.stringify(r.buttons)];
+  const values = [r.name, r.trigger, r.scope, JSON.stringify(r.accounts), JSON.stringify(r.scope === "chosen" ? r.posts : []), r.scope === "chosen" ? r.cover : "", JSON.stringify(r.words), JSON.stringify(r.replies), r.message, JSON.stringify(r.buttons), r.ask_follow, r.ask_email, JSON.stringify(r.texts)];
   return (await query<{ id: string }>(r.id
-    ? "update dm_rules set name=$1, accounts=$2::jsonb, posts=$3::jsonb, words=$4::jsonb, replies=$5::jsonb, message=$6, buttons=$7::jsonb where id = $8 returning id"
-    : "insert into dm_rules (name, accounts, posts, words, replies, message, buttons, active) values ($1,$2::jsonb,$3::jsonb,$4::jsonb,$5::jsonb,$6,$7::jsonb,true) returning id", r.id ? [...values, r.id] : values))[0]?.id ?? null;
+    // Choosing "next post" again starts looking from now.
+    ? `update dm_rules set name=$1, trigger=$2, found = case when $3 = 'next' and scope <> 'next' then '{}' else found end, since = case when ($3 = 'next' and scope <> 'next') or trigger <> $2 then now() else since end, scope=$3,
+         accounts=$4::jsonb, posts=$5::jsonb, cover = case when $3 = 'next' and scope = 'next' then cover else $6 end, words=$7::jsonb, replies=$8::jsonb, message=$9, buttons=$10::jsonb, ask_follow=$11, ask_email=$12, texts=$13::jsonb where id = $14 returning id`
+    : "insert into dm_rules (name, trigger, scope, accounts, posts, cover, words, replies, message, buttons, ask_follow, ask_email, texts, active) values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7::jsonb,$8::jsonb,$9,$10::jsonb,$11,$12,$13::jsonb,true) returning id", r.id ? [...values, r.id] : values))[0]?.id ?? null;
 };
 /** Turning a rule on starts from now, so it never messages people about comments from before. */
 export const setRule = async (id: string, active: boolean) => (await query("update dm_rules set active = $2, since = case when $2 and not active then now() else since end where id = $1 returning id", [id, active])).length > 0;
 export const removeRule = async (id: string) => (await query("delete from dm_rules where id = $1 returning id", [id])).length > 0;
 
-export type Sent = { comment_id: string; person: string; body: string; reply: string; status: "waiting" | "sent" | "failed"; problem: string; at: Date; account: string; rule: string | null };
-export const listSent = () => query<Sent>("select j.comment_id, j.person, j.body, j.reply, j.status, j.problem, coalesce(j.sent_at, j.created_at) as at, a.name as account, r.name as rule from dm_jobs j join social_accounts a on a.id = j.account_id left join dm_rules r on r.id = j.rule_id order by j.created_at desc limit 100");
+export type Sent = { comment_id: string; kind: Trigger; person: string; body: string; status: "waiting" | "asked" | "sent" | "failed"; stage: string; problem: string; at: Date; account: string; rule: string | null };
+export const listSent = () => query<Sent>("select j.comment_id, j.kind, j.person, j.body, j.status, j.stage, j.problem, coalesce(j.sent_at, j.created_at) as at, a.handle as account, r.name as rule from dm_jobs j join social_accounts a on a.id = j.account_id left join dm_rules r on r.id = j.rule_id order by j.created_at desc limit 100");
+export type Collected = { id: string; email: string; person: string; account: string; rule: string | null; at: Date };
+export const listEmails = () => query<Collected>("select j.comment_id as id, j.email, j.person, a.handle as account, r.name as rule, j.email_at as at from dm_jobs j join social_accounts a on a.id = j.account_id left join dm_rules r on r.id = j.rule_id where j.email_at is not null order by j.email_at desc limit 1000");
 
-const plain = (text: string) => text.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim();
-/** "link" matches "Link please!" but not "linking", so short words don't fire by accident. Emoji are compared as typed. */
-export const matches = (words: string[], text: string) => words.length === 0 || words.some((word) => { const w = plain(word); return w ? ` ${plain(text)} `.includes(` ${w} `) : text.includes(word.trim()); });
+/** The last 30 days and the 30 before them, oldest first. */
+export type DmDay = { day: string; messages: number; emails: number; followers: number; clicks: number };
+export const dmBoard = () => query<DmDay>(
+  `with d as (select d::date as day from generate_series(((now() at time zone 'Asia/Kolkata')::date - 59)::timestamp, (now() at time zone 'Asia/Kolkata')::date::timestamp, interval '1 day') d),
+     j as (select messages, (sent_at at time zone 'Asia/Kolkata')::date as sent, (email_at at time zone 'Asia/Kolkata')::date as mailed, (followed_at at time zone 'Asia/Kolkata')::date as joined from dm_jobs where created_at > now() - interval '68 days')
+   select d.day::text as day, coalesce((select sum(messages) from j where sent = d.day), 0)::int as messages, (select count(*) from j where mailed = d.day)::int as emails, (select count(*) from j where joined = d.day)::int as followers,
+     (select count(*) from dm_clicks c where (c.at at time zone 'Asia/Kolkata')::date = d.day)::int as clicks from d order by d.day`);
 
-type Live = Rule & { since: Date };
-const liveRules = () => query<Live>("select id, name, accounts, posts, words, replies, message, buttons, active, since from dm_rules where active order by jsonb_array_length(posts) = 0, jsonb_array_length(words) = 0, created_at");
-
-/** Lines up a message if a rule fits this comment. The first rule that fits wins, and one about certain posts or words goes before a general one. */
-async function consider(a: Pick<OpenAccount, "id" | "external_id" | "handle">, c: Comment, rules: Live[]): Promise<boolean> {
-  if (c.from === a.external_id || (c.username && c.username === a.handle)) return false; // our own reply
-  if (Date.now() - c.at.getTime() > 6.5 * 86_400_000) return false;
-  const rule = rules.find((r) => (!r.accounts.length || r.accounts.includes(a.id)) && (!r.posts.length || r.posts.includes(c.media)) && c.at >= new Date(r.since) && matches(r.words, c.text));
-  if (!rule) return false;
-  // Someone who comments five times on one post still gets one message.
-  const rows = await query(
-    `insert into dm_jobs (comment_id, rule_id, account_id, media_id, person, body) select $1,$2,$3,$4,$5,$6
-     where $5 = '' or not exists (select 1 from dm_jobs where rule_id = $2 and media_id = $4 and person = $5 and account_id = $3) on conflict do nothing returning 1`,
-    [c.id, rule.id, a.id, c.media, c.username || c.from, c.text.slice(0, 500)]);
-  return rows.length > 0;
+/** Says where a button goes, and counts the tap if a person made it. */
+export async function countClick(code: string, button: number, person: boolean): Promise<string | null> {
+  const [job] = await query<{ comment_id: string; buttons: Button[] | null }>("select j.comment_id, r.buttons from dm_jobs j left join dm_rules r on r.id = j.rule_id where j.code = $1", [code]);
+  const url = job?.buttons?.[button]?.url;
+  if (!url) return null;
+  if (person) await query("insert into dm_clicks (comment_id, button) values ($1, $2)", [job!.comment_id, button]);
+  return url;
 }
+
+/* ---------- Noticing people ---------- */
+
+type Live = Rule & { since: Date; found: Record<string, string> };
+/** The first rule that fits wins. One about certain posts goes before a general one, and one with words before one without. */
+const liveRules = () => query<Live>(`select ${RULE}, r.since, r.found from dm_rules r where r.active order by array_position(array['chosen','next','all'], r.scope), jsonb_array_length(r.words) = 0, r.created_at`);
+const isFor = (a: Pick<OpenAccount, "id">) => (r: Live) => !r.accounts.length || r.accounts.includes(a.id);
+type Who = Pick<OpenAccount, "id" | "external_id" | "handle">;
+type Event = { id: string; kind: Trigger; media: string; from: string; username: string; text: string; at: Date };
+
+/** Lines up a message if a rule fits. Someone who comments five times on one post, or writes the same word five times in a day, still gets one. */
+async function consider(a: Who, e: Event, rules: Live[]): Promise<boolean> {
+  if (e.from === a.external_id || (e.username && e.username === a.handle)) return false; // our own reply
+  if (Date.now() - e.at.getTime() > 6.5 * 86_400_000) return false;
+  const rule = rules.find((r) => r.trigger === e.kind && isFor(a)(r) && (r.scope === "all" || (r.scope === "chosen" ? r.posts.includes(e.media) : r.found[a.id] === e.media)) && e.at.getTime() >= new Date(r.since).getTime() - 999 && matches(r.words, e.text));
+  if (!rule) return false;
+  const again = e.kind === "comment" || e.kind === "live" ? "media_id = $4" : "created_at > now() - interval '1 day'";
+  return (await query(
+    `insert into dm_jobs (comment_id, rule_id, account_id, media_id, person, person_id, body, kind) select $1,$2,$3,$4::text,$5::text,$6::text,$7,$8
+     where ($5 = '' and $6 = '') or not exists (select 1 from dm_jobs where rule_id = $2 and account_id = $3 and ${again} and (($5 <> '' and person = $5) or ($6 <> '' and person_id = $6))) on conflict do nothing returning 1`,
+    [e.id, rule.id, a.id, e.media, e.username, e.from, e.text.slice(0, 500), e.kind])).length > 0;
+}
+
+/** Fixes each "next post" rule to the first post that came after it was switched on. */
+async function findNext(a: OpenAccount, rules: Live[], posts: InstagramPost[]) {
+  for (const r of rules.filter((r) => r.scope === "next" && !r.found[a.id])) {
+    const first = posts.filter((p) => Date.parse(p.at) >= new Date(r.since).getTime()).sort((x, y) => x.at.localeCompare(y.at))[0];
+    if (!first) continue;
+    r.found[a.id] = first.id;
+    await query("update dm_rules set found = found || jsonb_build_object($2::text, $3::text), cover = case when cover = '' then $4 else cover end where id = $1", [r.id, a.id, first.id, first.picture.slice(0, 2000)]);
+  }
+}
+const needsPosts = (a: OpenAccount, rules: Live[]) => rules.some((r) => r.trigger === "comment" && (r.scope === "all" || (r.scope === "next" && !r.found[a.id])));
+
+const accountBy = (externalId: string) => query<Who>("select id, external_id, handle from social_accounts where platform = 'instagram' and external_id = $1", [externalId]).then((rows) => rows[0]);
 
 /** A comment Instagram told us about. */
-export async function onComment(externalId: string, c: Comment) {
-  const [account] = await query<{ id: string; external_id: string; handle: string }>("select id, external_id, handle from social_accounts where platform = 'instagram' and external_id = $1", [externalId]);
-  if (account) await consider(account, c, await liveRules());
+export async function onComment(externalId: string, c: Comment, kind: "comment" | "live" = "comment") {
+  const account = await accountBy(externalId);
+  if (!account) return;
+  const rules = (await liveRules()).filter(isFor(account));
+  if (kind === "comment" && rules.some((r) => r.scope === "next" && !r.found[account.id])) {
+    const [open] = await openAccounts([account.id]);
+    if (open) await findNext(open, rules, await instagramPosts(open, 8).catch(() => []));
+  }
+  await consider(account, { ...c, kind }, rules);
 }
 
-/** Looks at the newest comments ourselves, at most every two minutes. This works without any special permission from Meta. */
-export async function findComments() {
-  const rules = await liveRules();
-  if (!rules.length) return; // don't use up the turn, so a rule switched on a second later is looked at right away
-  const [turn] = await query("insert into admin_state (key) values ('dm_look') on conflict (key) do update set at = now() where admin_state.at < now() - interval '110 seconds' returning key");
-  if (!turn) return;
-  for (const a of await openAccounts()) {
-    const mine = rules.filter((r) => !r.accounts.length || r.accounts.includes(a.id));
-    if (a.platform !== "instagram" || a.problem || !mine.length) continue;
+/**
+ * Something written to an account. If we are waiting for this person's answer, it is that. Otherwise a rule may fit.
+ * The same message can reach us twice, from Instagram's call and from our own look, and the two may name it differently, so the person, the words and the time count too.
+ */
+async function hear(a: Who, m: Message, rules: Live[]) {
+  if (m.from === a.external_id) return;
+  const mark = createHash("sha256").update(m.text.trim()).digest("base64url").slice(0, 16);
+  const fresh = await query(
+    `insert into dm_heard (id, account_id, person, mark, at) select $1::text, $2::uuid, $3::text, $4::text, $5::timestamptz
+     where not exists (select 1 from dm_heard where account_id = $2::uuid and person = $3::text and mark = $4::text and at between $5::timestamptz - interval '3 seconds' and $5::timestamptz + interval '3 seconds') on conflict do nothing returning 1`, [m.id, a.id, m.from, mark, m.at]);
+  if (!fresh.length) return;
+  const email = emailIn(m.text);
+  const [answered] = await query<{ saved: boolean; rule: string | null }>(
+    `update dm_jobs set status = 'waiting', next_at = now(), tries = 0, asks = asks + 1, person = case when person = '' then $4::text else person end,
+       email = case when stage = 'email' then $3::text else email end, email_at = case when stage = 'email' and $3::text <> '' then now() else email_at end, stage = case when stage = 'email' and $3::text = '' then 'again' else 'check' end
+     where status = 'asked' and comment_id = (select comment_id from dm_jobs where account_id = $1 and person_id = $2 and status = 'asked' order by sent_at desc nulls first limit 1)
+     returning $3::text <> '' and email = $3::text as saved, (select name from dm_rules r where r.id = rule_id) as rule`, [a.id, m.from, email, m.username]);
+  if (answered) {
+    if (answered.saved) await saveLead(email, `Instagram: ${answered.rule ?? "auto DM"}`.slice(0, 120));
+  } else if (m.kind !== "other") await consider(a, { id: m.id, kind: m.kind, media: "", from: m.from, username: m.username, text: m.text, at: m.at }, rules);
+}
+
+/** A message Instagram told us about. */
+export async function onMessage(externalId: string, m: Message) {
+  const account = await accountBy(externalId);
+  if (account) await hear(account, m, await liveRules());
+}
+
+const turn = async (key: string, seconds: number) => (await query("insert into admin_state (key) values ($1) on conflict (key) do update set at = now() where admin_state.at < now() - make_interval(secs => $2::int) returning key", [key, seconds])).length > 0;
+const trouble = async (a: OpenAccount, error: unknown, what: string) => {
+  if (error instanceof SocialError && error.account) await setProblem(a.id, "Connect this account again.");
+  else console.error(`Instagram ${what} couldn't be read:`, (error as Error).message);
+};
+
+/** Looks for new comments and messages ourselves. This works without any special approval from Meta, so nothing is missed when its calls don't come. */
+export async function findPeople() {
+  // Nothing uses up its turn when there is nothing to look for, so a rule switched on a second later is looked at right away.
+  const rules = await liveRules(), asked = new Set((await query<{ account_id: string }>("select distinct account_id from dm_jobs where status = 'asked' and sent_at > now() - interval '1 day'")).map((r) => r.account_id));
+  if (!rules.length && !asked.size) return;
+  const comments = rules.some((r) => r.trigger === "comment" || r.trigger === "live") && (await turn("dm_look", 110)), talks = (asked.size > 0 || rules.some((r) => r.trigger !== "comment" && r.trigger !== "live")) && (await turn("dm_talk", 50));
+  if (!comments && !talks) return;
+  await Promise.all((await openAccounts()).filter((a) => a.platform === "instagram" && !a.problem).map(async (a) => {
+    const mine = rules.filter(isFor(a));
+    if (talks && (asked.has(a.id) || mine.some((r) => r.trigger !== "comment" && r.trigger !== "live")))
+      try { for (const m of await instagramMessages(a)) await hear(a, m, mine); } catch (error) { await trouble(a, error, "messages"); }
+    if (!comments) return;
     try {
-      const posts = new Set(mine.flatMap((r) => r.posts));
-      if (mine.some((r) => !r.posts.length)) for (const p of await instagramPosts(a, 8)) posts.add(p.id);
-      for (const post of [...posts].slice(0, 20))
-        for (const c of await instagramComments(a, post).catch((error: SocialError) => { if (error.account) throw error; return []; })) await consider(a, c, mine);
-    } catch (error) {
-      if (error instanceof SocialError && error.account) await setProblem(a.id, "Connect this account again.");
-      else console.error("Instagram comments couldn't be read:", (error as Error).message);
-    }
+      const latest = needsPosts(a, mine) ? await instagramPosts(a, 8) : [], on = mine.filter((r) => r.trigger === "comment");
+      await findNext(a, on, latest);
+      const posts = new Set(on.flatMap((r) => (r.scope === "chosen" ? r.posts : r.scope === "next" ? [r.found[a.id] ?? ""] : latest.map((p) => p.id))));
+      const look = async (post: string, kind: "comment" | "live") => { for (const c of await instagramComments(a, post).catch((error: SocialError) => { if (error.account) throw error; return []; })) await consider(a, { ...c, kind }, mine); };
+      for (const post of [...posts].filter(Boolean).slice(0, 20)) await look(post, "comment");
+      if (mine.some((r) => r.trigger === "live")) for (const live of await instagramLive(a)) await look(live, "live");
+    } catch (error) { await trouble(a, error, "comments"); }
+  }));
+}
+
+/** Instagram's picture links run out after some days, so the ones in the list are read again once a day. */
+export async function tidyDms() {
+  await query("delete from dm_heard where at < now() - interval '3 days'");
+  const rules = (await query<Live>(`select ${RULE}, r.since, r.found from dm_rules r where r.trigger = 'comment' and r.scope <> 'all'`));
+  if (!rules.length) return;
+  const posts = (await Promise.all((await openAccounts()).filter((a) => a.platform === "instagram" && !a.problem).map((a) => instagramPosts(a, 50).catch(() => [])))).flat();
+  for (const r of rules) {
+    const cover = posts.find((p) => p.picture && (r.scope === "chosen" ? r.posts.includes(p.id) : Object.values(r.found).includes(p.id)))?.picture;
+    if (cover) await query("update dm_rules set cover = $2 where id = $1", [r.id, cover.slice(0, 2000)]);
   }
 }
 
+/* ---------- Answering them ---------- */
+
 const HOURLY = 200; // Instagram allows 750 private replies an hour. Staying well below keeps an account out of trouble.
+const MOST_ASKS = 6;
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+type Job = { comment_id: string; account_id: string; kind: Trigger; code: string; person: string; person_id: string; stage: "start" | "check" | "email" | "again"; asks: number; messages: number; followed: boolean | null; email: string; replied: boolean; tries: number; rule: Rule | null };
+/** Either a question, after which we wait for an answer, or the message itself. */
+type Next = { text: string; buttons: DmButton[]; then: "check" | "email" | "sent" };
+
+/** What this person should get now. Returns a string when there is nothing more to send. */
+async function decide(a: OpenAccount, job: Job, rule: Rule): Promise<Next | string> {
+  const say = (ask: keyof typeof ASKS) => rule.texts[ask]?.trim() || ASKS[ask].text, save = (sql: string, ...values: unknown[]) => query(`update dm_jobs set ${sql} where comment_id = $1`, [job.comment_id, ...values]);
+  if (job.asks > MOST_ASKS) return "Stopped after asking several times.";
+  if (job.stage === "again") return { text: EMAIL_AGAIN, buttons: [], then: "email" };
+  // Instagram only says who follows, and only lets us write more, once the person has answered. So a comment gets one short message with a button first.
+  const byComment = job.kind === "comment" || job.kind === "live";
+  if (job.stage === "start" && byComment && (rule.ask_follow || rule.ask_email)) return { text: say("open"), buttons: [{ label: ASKS.open.button }], then: "check" };
+  if (!byComment || job.stage === "check") {
+    const person = !job.person || (rule.ask_follow && job.followed !== true) ? await instagramPerson(a, job.person_id) : {};
+    if (!job.person && person.username) { job.person = person.username; await save("person = $2", job.person); }
+    if (rule.ask_follow && job.followed !== true) {
+      if (person.is_user_follow_business === false) { await save("followed = false"); return { text: say("follow"), buttons: [{ label: `Open @${a.handle}`.slice(0, 20), url: `https://www.instagram.com/${a.handle}/` }, { label: ASKS.follow.button }], then: "check" }; }
+      // Only someone who wasn't following when we asked counts as gained. If Instagram doesn't say, they aren't kept waiting.
+      if (person.is_user_follow_business) await save(job.followed === false ? "followed = true, followed_at = now()" : "followed = true");
+    }
+    if (rule.ask_email && !job.email) {
+      const [known] = await query<{ email: string }>("select email from dm_jobs where account_id = $1 and person_id = $2 and email <> '' limit 1", [job.account_id, job.person_id]);
+      if (!known) return { text: say("email"), buttons: [], then: "email" };
+      await save("email = $2", known.email);
+    }
+  }
+  return { text: rule.message, buttons: rule.buttons.map((b, i) => ({ label: b.label, url: `${SITE}/go/${job.code}/${i}` })), then: "sent" };
+}
+
+async function answerJob(a: OpenAccount, job: Job) {
+  const set = (sql: string, ...values: unknown[]) => query(`update dm_jobs set ${sql} where comment_id = $1`, [job.comment_id, ...values]);
+  if (!job.rule) return set("status = 'failed', problem = 'The auto DM was deleted.'");
+  const fill = (text: string) => text.replaceAll("{account}", `@${a.handle}`).replaceAll("{name}", job.person ? `@${job.person}` : "there");
+  try {
+    const next = await decide(a, job, job.rule);
+    if (typeof next === "string") return set("status = 'failed', problem = $2", next);
+    const text = fill(next.text);
+    // An answer can come back within a second, so we are already waiting for it when the question goes out.
+    if (next.then !== "sent") await set("status = 'asked', stage = $2, sent_at = coalesce(sent_at, now())", next.then);
+    const to = job.messages === 0 && (job.kind === "comment" || job.kind === "live") ? { comment_id: job.comment_id } : { id: job.person_id };
+    const person = await directMessage(a, to, text, next.buttons);
+    await set(`messages = messages + 1, sent_at = coalesce(sent_at, now()), reply = $2, problem = '', person_id = case when $3 <> '' then $3 else person_id end${next.then === "sent" ? ", status = 'sent'" : ""}`, text, person);
+    const answer = pick(job.rule.replies);
+    if (answer && job.kind === "comment" && !job.replied) await publicReply(a, job.comment_id, fill(answer)).then(() => set("replied = true"), (error: Error) => set("problem = $2", `The message went out, but the public reply didn't: ${error.message}`.slice(0, 300)));
+  } catch (error) {
+    const known = error instanceof SocialError, again = known && error.again && job.tries < 5;
+    if (known && error.account) await setProblem(a.id, "Connect this account again.");
+    await set("status = $2, stage = $5, problem = $3, next_at = now() + make_interval(mins => $4::int)", again ? "waiting" : "failed", known ? error.message : "Something went wrong on our side.", 3 ** job.tries, job.stage);
+    if (!known) console.error("Auto DM:", error);
+  }
+}
 
 /** Sends what is waiting, a few at a time for each account. */
 export async function sendMessages() {
-  const jobs = await query<{ comment_id: string; account_id: string; person: string; replied: boolean; tries: number; message: string | null; buttons: Button[]; replies: string[] }>(
+  const jobs = await query<Job>(
     `with due as (select j.comment_id from dm_jobs j where j.status = 'waiting' and j.next_at <= now() and (select count(*) from dm_jobs s where s.account_id = j.account_id and s.sent_at > now() - interval '1 hour') < ${HOURLY} order by j.next_at limit 20 for update skip locked),
-       mine as (update dm_jobs j set next_at = now() + interval '5 minutes', tries = tries + 1 from due where j.comment_id = due.comment_id returning j.comment_id, j.account_id, j.person, j.rule_id, j.replied, j.tries)
-     select m.*, r.message, coalesce(r.buttons, '[]') as buttons, coalesce(r.replies, '[]') as replies from mine m left join dm_rules r on r.id = m.rule_id`);
+       mine as (update dm_jobs j set next_at = now() + interval '5 minutes', tries = tries + 1 from due where j.comment_id = due.comment_id returning j.*)
+     select m.comment_id, m.account_id, m.kind, m.code, m.person, m.person_id, m.stage, m.asks, m.messages, m.followed, m.email, m.replied, m.tries, to_jsonb(r) as rule from mine m left join dm_rules r on r.id = m.rule_id`);
   const accounts = new Map((jobs.length ? await openAccounts([...new Set(jobs.map((j) => j.account_id))]) : []).map((a) => [a.id, a]));
-  for (const job of jobs) {
-    const a = accounts.get(job.account_id)!, fill = (text: string) => text.replaceAll("{name}", job.person ? `@${job.person}` : "there").replace(/@there\b/, "there");
-    if (!job.message) { await query("update dm_jobs set status = 'failed', problem = 'The rule was deleted.' where comment_id = $1", [job.comment_id]); continue; }
-    const text = fill(job.message);
-    try {
-      await privateReply(a, job.comment_id, text, job.buttons);
-      await query("update dm_jobs set status = 'sent', sent_at = now(), reply = $2, problem = '' where comment_id = $1", [job.comment_id, text]);
-      const answer = pick(job.replies);
-      if (answer && !job.replied) await publicReply(a, job.comment_id, fill(answer)).then(() => query("update dm_jobs set replied = true where comment_id = $1", [job.comment_id]), (error: Error) => query("update dm_jobs set problem = $2 where comment_id = $1", [job.comment_id, `The message went out, but the public reply didn't: ${error.message}`.slice(0, 300)]));
-    } catch (error) {
-      const known = error instanceof SocialError, again = known && error.again && job.tries < 5;
-      if (known && error.account) await setProblem(a.id, "Connect this account again.");
-      await query("update dm_jobs set status = $2, problem = $3, next_at = now() + make_interval(mins => $4::int) where comment_id = $1", [job.comment_id, again ? "waiting" : "failed", known ? error.message : "Something went wrong on our side.", 3 ** job.tries]);
-      if (!known) console.error("Auto DM:", error);
-    }
-  }
+  for (const job of jobs) await answerJob(accounts.get(job.account_id)!, job);
   return jobs.length;
 }

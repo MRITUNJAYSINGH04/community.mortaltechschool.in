@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { appKeys, isApp } from "@/lib/apps";
-import { backTo, CONNECT_COOKIE, isConnect, originOf } from "@/lib/connect";
+import { backTo, CONNECT_COOKIE, fromOf, homeOf, isConnect, originOf } from "@/lib/connect";
 import { finishOutlook, MailProblem } from "@/lib/mailbox";
 import { finishConnect, SocialError, subscribe } from "@/lib/social-api";
 import { saveAccount } from "@/lib/social";
@@ -11,7 +11,7 @@ export const maxDuration = 60;
 /** Where a service sends the admin back to, with a code we swap for a key. */
 export async function GET(request: Request, { params }: { params: Promise<{ app: string }> }) {
   const { app } = await params, asked = new URL(request.url).searchParams, jar = await cookies();
-  const home = app === "outlook" ? "/admin/inbox" : "/admin/social/accounts";
+  const home = homeOf(app, fromOf(jar.get(CONNECT_COOKIE)?.value));
   /* A page of our own in between, because the admin's cookie isn't sent on a visit that began on another site. */
   const next = (query: Record<string, string>) => {
     const to = `${home}?${new URLSearchParams(query)}`.replaceAll("&", "&amp;");

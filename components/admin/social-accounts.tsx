@@ -1,16 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import type { FormEvent } from "react";
 import type { Account, Platform } from "@/lib/social";
+import { ConnectButton, type Door } from "./connect-button";
 import { Note } from "./note";
 import { Face, PlatformIcon } from "./platform";
 import { useAct } from "./use-act";
 
 type Row = Omit<Account, "expires_at"> & { expires_at: string | null; today: number; gained: number | null };
 const NAMES: Record<Platform, string> = { instagram: "Instagram", facebook: "Facebook Page", youtube: "YouTube", linkedin: "LinkedIn" };
+const ABOUT: Record<Platform, string> = { instagram: "Posts, reels and auto DMs. Needs a Business or Creator account.", facebook: "Posts to the Pages you manage.", youtube: "Uploads videos and shorts to your channel.", linkedin: "Posts to your own profile." };
 
-export function SocialAccounts({ accounts, platforms, owner }: { accounts: Row[]; platforms: { id: Platform; name: string; ready: boolean }[]; owner: boolean }) {
+export function SocialAccounts({ accounts, doors }: { accounts: Row[]; doors: Door[] }) {
   const { act, busy, note } = useAct();
   async function paste(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,18 +21,17 @@ export function SocialAccounts({ accounts, platforms, owner }: { accounts: Row[]
   const total = accounts.reduce((n, a) => n + (a.followers ?? 0), 0);
   return (
     <>
-      <section className="panel mb-8 p-5">
-        <h2 className="text-lg">Connect an account</h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{platforms.map((p) => (
-          <li key={p.id}>{p.ready ? <a className="btn w-full" href={`/api/admin/connect/${p.id}`}><PlatformIcon platform={p.id} />{p.name}</a>
-            : <div className="h-full border border-line p-3 text-sm"><span className="flex items-center gap-2 font-semibold"><PlatformIcon platform={p.id} />{p.name}</span><span className="mt-1 block text-muted">{owner ? <>Needs a free app once. <Link className="link text-ink" href="/admin/settings#connections">Set it up</Link></> : "The owner has to set it up first."}</span></div>}</li>
-        ))}</ul>
-        <p className="mt-4 text-sm text-low">To add another account of the same kind, press its button again and sign in with the other one.</p>
-        <details className="mt-4 border-t border-line pt-4"><summary className="link w-fit text-sm text-muted">Add Instagram with a key from Meta&apos;s dashboard</summary>
-          <form onSubmit={paste} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-0 flex-1 basis-72"><span className="label">Key</span><input name="token" type="password" required autoComplete="off" className="field font-mono" /></label><button className="btn" disabled={busy}>Add</button></form>
-          <p className="mt-2 text-sm text-muted">In your Meta app, open “API setup with Instagram login” and press “Generate token” next to the account. It is renewed here by itself once the Instagram app is set up.</p></details>
-        <div className="mt-3 empty:hidden"><Note note={note} /></div>
-      </section>
+      <ul className="mb-8 grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2">{doors.map((door) => {
+        const mine = accounts.filter((a) => a.platform === door.id);
+        return (
+          <li key={door.id} className="flex flex-col bg-surface p-5">
+            <h2 className="flex items-center gap-2.5 text-lg"><PlatformIcon platform={door.id} />{door.name}</h2>
+            <p className="mb-5 mt-1.5 text-sm text-muted">{mine.length ? `${mine.length} connected: ${mine.map((a) => (a.handle ? `@${a.handle.replace(/^@/, "")}` : a.name)).join(", ")}` : ABOUT[door.id]}</p>
+            <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2"><ConnectButton door={door} another={mine.length > 0} main={door.id === "instagram" || door.id === "youtube"} /></div>
+          </li>
+        );
+      })}</ul>
+      <div className="mb-5 empty:hidden"><Note note={note} /></div>
       {accounts.length === 0 ? <p className="text-muted">No accounts yet.</p> : (
         <>
           <p className="mb-4 text-muted">{accounts.length} {accounts.length === 1 ? "account" : "accounts"}, {total.toLocaleString("en-IN")} followers in all.</p>
@@ -48,7 +48,10 @@ export function SocialAccounts({ accounts, platforms, owner }: { accounts: Row[]
           ))}</ul>
         </>
       )}
-      <section className="mt-10 max-w-2xl"><h2 className="text-lg">How your accounts stay safe</h2><ul className="mt-3 grid list-disc gap-2 pl-5 text-muted marker:text-low"><li>Only the platforms&apos; official connections are used. Passwords are never asked for.</li><li>Posts to several accounts go out 20 seconds apart, and no account goes over its daily number.</li><li>Auto DMs only answer people who commented, one message each, well below Instagram&apos;s hourly limit.</li><li>There is no proxy. Hiding where posts come from looks like a fake account to Instagram and gets real ones blocked.</li></ul></section>
+      <details className="mt-8 border-t border-line pt-4"><summary className="link w-fit text-sm text-muted">Add Instagram with a key from Meta&apos;s dashboard</summary>
+        <form onSubmit={paste} className="mt-4 flex max-w-2xl flex-wrap items-end gap-3"><label className="min-w-0 flex-1 basis-72"><span className="label">Key</span><input name="token" type="password" required autoComplete="off" className="field font-mono" /></label><button className="btn" disabled={busy}>Add</button></form>
+        <p className="mt-2 max-w-2xl text-sm text-muted">In your Meta app, open “API setup with Instagram login” and press “Generate token” next to the account. It is renewed here by itself.</p></details>
+      <section className="mt-10 max-w-2xl"><h2 className="text-lg">How your accounts stay safe</h2><ul className="mt-3 grid list-disc gap-2 pl-5 text-muted marker:text-low"><li>Only the platforms&apos; official connections are used. Passwords are never asked for.</li><li>Posts to several accounts go out 20 seconds apart, and no account goes over its daily number.</li><li>Auto DMs only answer people who commented or wrote first, well below Instagram&apos;s hourly limit.</li><li>There is no proxy. Hiding where posts come from looks like a fake account to Instagram and gets real ones blocked.</li></ul></section>
     </>
   );
 }

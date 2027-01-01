@@ -1,87 +1,95 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import type { Button, Rule } from "@/lib/auto-dm";
-import type { Account } from "@/lib/social";
-import type { InstagramPost } from "@/lib/social-api";
-import { send } from "@/lib/send";
+import { useRef, useState } from "react";
+import type { Collected, RuleRow, Sent } from "@/lib/auto-dm";
+import { TRIGGERS } from "@/lib/dm-text";
+import { Dialog } from "../dialog";
+import { blank, Chooser, DmWizard, TriggerIcon, type Draft, type Mine } from "./dm-wizard";
 import { Note } from "./note";
-import { Face } from "./platform";
+import { StepBody, type SetupStep } from "./setup";
+import { minute, Table } from "./table";
 import { useAct } from "./use-act";
 
-type Mine = Pick<Account, "id" | "name" | "handle" | "avatar" | "platform">;
-type Draft = Omit<Rule, "id" | "active" | "words" | "replies"> & { id: string | null; words: string; replies: string };
-const EMPTY: Draft = { id: null, name: "", accounts: [], posts: [], words: "", replies: "Sent! Check your DMs, {name}", message: "Hi {name}! Here is the link you asked for.", buttons: [{ label: "Open the link", url: "" }] };
+type Props = { rules: RuleRow[]; sent: Sent[]; emails: Collected[]; accounts: Mine[]; faster: SetupStep | null };
+const SORTS = { new: "Newest first", runs: "Most runs", clicks: "Most button clicks", followers: "Most followers gained" } as const;
+type Sort = keyof typeof SORTS;
+const TABS = ["Automations", "Emails", "Activity", "Speed"] as const;
 
-export function AutoDm({ rules, accounts }: { rules: (Rule & { sent: number; waiting: number; failed: number })[]; accounts: Mine[] }) {
-  const { act, busy, note } = useAct();
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const edit = (r: Rule) => setDraft({ ...r, words: r.words.join(", "), replies: r.replies.join("\n") });
+/** Opens in Excel and Sheets. A cell that starts like a formula gets a quote in front, so it stays text. */
+function download(name: string, rows: (string | number)[][]) {
+  const cell = (v: string | number) => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`, a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function More({ name, onEdit, onCopy, onDelete }: { name: string; onEdit: () => void; onCopy: () => void; onDelete: () => void }) {
+  const box = useRef<HTMLDetailsElement>(null), item = "rounded px-3 py-2 text-left hover:bg-white/10";
+  const shut = (run: () => void) => () => { if (box.current) box.current.open = false; run(); };
   return (
-    <>
-      {draft ? <RuleForm key={draft.id ?? "new"} start={draft} accounts={accounts} onClose={() => setDraft(null)} /> : <button type="button" className="btn btn-main mb-6" onClick={() => setDraft(EMPTY)}>New auto DM</button>}
-      <div className="mb-3 empty:hidden"><Note note={note} /></div>
-      <ul className="grid gap-3">{rules.map((r) => (
-        <li key={r.id} className="panel flex flex-wrap items-center gap-x-6 gap-y-3 p-5">
-          <div className="min-w-0 flex-1 basis-72"><p className="font-semibold">{r.name}</p><p className="mt-0.5 text-sm text-muted">{r.words.length ? `When a comment has ${r.words.map((w) => `“${w}”`).join(" or ")}` : "On any comment"}, {r.posts.length ? `${r.posts.length} chosen ${r.posts.length === 1 ? "post" : "posts"}` : "every post"}, {r.accounts.length ? accounts.filter((a) => r.accounts.includes(a.id)).map((a) => `@${a.handle}`).join(", ") || "no connected account" : "every account"}</p><p className="mt-1 line-clamp-1 text-sm text-low">{r.message}</p></div>
-          <p className="text-sm text-muted"><span className="font-display text-xl font-semibold text-ink">{r.sent}</span> sent{r.waiting > 0 && `, ${r.waiting} waiting`}{r.failed > 0 && <span className="text-warn">, {r.failed} not sent</span>}</p>
-          <div className="flex flex-wrap gap-2"><button type="button" role="switch" aria-checked={r.active} className={`btn btn-small w-16 ${r.active ? "btn-main" : ""}`} disabled={busy} onClick={() => act("/api/admin/social/rules", { id: r.id, active: !r.active }, "PATCH")}><span className="sr-only">{r.name}: </span>{r.active ? "On" : "Off"}</button><button type="button" className="btn btn-small" onClick={() => { edit(r); scrollTo({ top: 0 }); }}>Edit<span className="sr-only"> {r.name}</span></button><button type="button" className="btn btn-small text-muted" disabled={busy} onClick={() => confirm(`Delete "${r.name}"?`) && act("/api/admin/social/rules", { id: r.id }, "DELETE")}>Delete<span className="sr-only"> {r.name}</span></button></div>
-        </li>
-      ))}</ul>
-      {rules.length === 0 && !draft && <p className="text-muted">None yet.</p>}
-    </>
+    <details ref={box} className="relative max-lg:-ml-3 max-lg:-mr-3" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+      <summary className="grid size-11 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink" aria-label={`More for ${name}`}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-5"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></summary>
+      <div className="absolute right-0 top-full z-10 grid w-40 rounded-lg border border-edge bg-raised p-1 text-sm shadow-2xl"><button type="button" className={item} onClick={shut(onEdit)}>Edit</button><button type="button" className={item} onClick={shut(onCopy)}>Make a copy</button><button type="button" className={item} onClick={shut(onDelete)}>Delete</button></div>
+    </details>
   );
 }
 
-function RuleForm({ start, accounts, onClose }: { start: Draft; accounts: Mine[]; onClose: () => void }) {
+export function AutoDm({ rules, sent, emails, accounts, faster }: Props) {
   const { act, busy, note } = useAct();
-  const [d, setD] = useState(start);
-  const [every, setEvery] = useState(start.posts.length === 0);
-  const [posts, setPosts] = useState<(InstagramPost & { account: string })[] | null>(null);
-  const [trouble, setTrouble] = useState("");
-  const set = (part: Partial<Draft>) => setD((old) => ({ ...old, ...part }));
-  const button = (i: number, part: Partial<Button>) => set({ buttons: d.buttons.map((b, n) => (n === i ? { ...b, ...part } : b)) });
-  const from = accounts.filter((a) => !d.accounts.length || d.accounts.includes(a.id));
-
-  async function load() {
-    setTrouble("Getting your posts…");
-    const replies = await Promise.all(from.map(async (a) => ({ a, reply: await send<InstagramPost[]>(`/api/admin/social/accounts?id=${a.id}`, undefined, "GET") })));
-    setPosts(replies.flatMap(({ a, reply }) => (reply.ok ? reply.data.map((p) => ({ ...p, account: a.handle })) : [])).sort((a, b) => b.at.localeCompare(a.at)));
-    setTrouble(replies.flatMap(({ a, reply }) => (reply.ok ? [] : [`@${a.handle}: ${reply.message}`])).join(" "));
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const reply = await act("/api/admin/social/rules", { id: d.id, name: d.name, accounts: d.accounts, posts: every ? [] : d.posts, words: d.words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean), replies: d.replies.split("\n").map((w) => w.trim()).filter(Boolean), message: d.message, buttons: d.buttons.filter((b) => b.url.trim() || b.label.trim()).filter((b) => b.url.trim()) });
-    if (reply.ok) onClose();
-  }
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState<Draft | null>(null), [round, setRound] = useState(0);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Automations"), [find, setFind] = useState(""), [sort, setSort] = useState<Sort>("new");
+  const open = (d: Draft | null) => { setDraft(d); setRound(round + 1); dialog.current?.showModal(); };
+  const edit = (r: RuleRow, copy = false) => open({ ...r, id: copy ? null : r.id, name: copy ? `${r.name} (copy)`.slice(0, 100) : r.name, words: r.words.join(", "), any: !r.words.length, replies: r.replies.join("\n") });
+  const where = (r: RuleRow) => (r.accounts.length ? accounts.filter((a) => r.accounts.includes(a.id)).map((a) => `@${a.handle}`).join(", ") || "No connected account" : "All accounts");
+  const what = (r: RuleRow) => (r.trigger !== "comment" ? { dm: "DM", story: "Story reply", live: "Live", share: "Shared post" }[r.trigger] : r.scope === "chosen" ? (r.posts.length > 1 ? `${r.posts.length} posts` : "Post or reel") : r.scope === "next" ? "Next post" : "Any post");
+  const needle = find.trim().toLowerCase();
+  const shown = rules.filter((r) => !needle || [r.name, r.message, ...r.words, where(r)].join("\n").toLowerCase().includes(needle)).sort((a, b) => (sort === "new" ? 0 : b[sort] - a[sort]));
+  const counts = { Automations: rules.length, Emails: emails.length, Activity: 0, Speed: 0 };
   return (
-    <form onSubmit={submit} className="panel mb-8 grid items-start gap-x-10 gap-y-6 p-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <div className="grid min-w-0 gap-6">
-        <label><span className="label">Name, only for you</span><input required maxLength={100} placeholder="Free PDF reel" className="field" value={d.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        {accounts.length > 1 && <fieldset><legend className="label">Accounts</legend><p className="mb-2 text-sm text-muted">{d.accounts.length ? `${d.accounts.length} chosen.` : "Every account, also ones you add later."}</p><div className="flex flex-wrap gap-2">{accounts.map((a) => <label key={a.id} className="flex cursor-pointer items-center gap-2.5 border border-line px-3 py-2 has-checked:border-signal"><input type="checkbox" className="size-4 accent-signal" checked={d.accounts.includes(a.id)} onChange={(e) => { set({ accounts: e.target.checked ? [...d.accounts, a.id] : d.accounts.filter((id) => id !== a.id) }); setPosts(null); }} /><Face {...a} /><span className="text-sm">@{a.handle}</span></label>)}</div></fieldset>}
-        <fieldset>
-          <legend className="label">Which posts</legend>
-          <div className="flex flex-wrap gap-x-6 gap-y-2"><label className="flex items-center gap-2.5"><input type="radio" name="which" className="size-4 accent-signal" checked={every} onChange={() => setEvery(true)} />Every post and reel</label><label className="flex items-center gap-2.5"><input type="radio" name="which" className="size-4 accent-signal" checked={!every} onChange={() => { setEvery(false); if (!posts) void load(); }} />Only the ones I choose{!every && d.posts.length > 0 && ` (${d.posts.length})`}</label></div>
-          {!every && <div className="mt-3">{trouble && <p role="status" className="mb-2 text-sm text-muted">{trouble}</p>}{posts?.length === 0 && !trouble && <p className="text-sm text-muted">No posts found.</p>}
-            {posts && posts.length > 0 && <ul className="thin-scroll grid max-h-96 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">{posts.map((p) => (
-              <li key={p.id}><label className="relative block cursor-pointer overflow-hidden rounded-md border-2 border-transparent has-checked:border-signal has-focus-visible:outline-2 has-focus-visible:outline-signal"><input type="checkbox" className="absolute left-2 top-2 size-4 accent-signal" checked={d.posts.includes(p.id)} onChange={(e) => set({ posts: e.target.checked ? [...d.posts, p.id] : d.posts.filter((id) => id !== p.id) })} />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.picture ? <img src={p.picture} alt="" referrerPolicy="no-referrer" className="aspect-square w-full object-cover" /> : <span className="grid aspect-square place-items-center bg-raised text-xs text-low">{p.kind === "VIDEO" ? "Reel" : "Post"}</span>}
-                <span className="block truncate px-1.5 py-1 text-xs text-muted">{p.caption || new Date(p.at).toLocaleDateString("en-GB")}</span></label></li>
-            ))}</ul>}</div>}
-        </fieldset>
-        <label><span className="label">Words in the comment</span><input className="field" placeholder="link, pdf, send" value={d.words} onChange={(e) => set({ words: e.target.value })} /><span className="mt-1 block text-sm text-low">Put commas between them. Leave it empty to answer every comment.</span></label>
-        <label><span className="label">Message</span><textarea required rows={4} maxLength={900} className="field" value={d.message} onChange={(e) => set({ message: e.target.value })} /><span className="mt-1 block text-sm text-low">{"{name}"} becomes their Instagram name.</span></label>
-        <fieldset><legend className="label">Buttons with a link (up to 3)</legend>
-          <ul className="grid gap-2">{d.buttons.map((b, i) => <li key={i} className="flex flex-wrap gap-2"><input aria-label={`Button ${i + 1}: words`} maxLength={20} placeholder="Open the link" className="field min-w-0 flex-1 basis-36" value={b.label} onChange={(e) => button(i, { label: e.target.value })} /><input aria-label={`Button ${i + 1}: link`} type="url" placeholder="https://" className="field min-w-0 flex-[2] basis-52" value={b.url} onChange={(e) => button(i, { url: e.target.value })} /><button type="button" className="btn" onClick={() => set({ buttons: d.buttons.filter((_, n) => n !== i) })}>Remove<span className="sr-only"> button {i + 1}</span></button></li>)}</ul>
-          {d.buttons.length < 3 && <button type="button" className="btn btn-small mt-3" onClick={() => set({ buttons: [...d.buttons, { label: "", url: "" }] })}>Add a button</button>}</fieldset>
-        <label><span className="label">Public reply under the comment (optional)</span><textarea rows={3} className="field" value={d.replies} onChange={(e) => set({ replies: e.target.value })} /><span className="mt-1 block text-sm text-low">Write one on each line. A different one is picked each time.</span></label>
-        <div className="flex flex-wrap items-center gap-4"><button className="btn btn-main" disabled={busy}>{d.id ? "Save" : "Save and turn on"}</button><button type="button" className="btn" onClick={onClose}>Cancel</button><Note note={note} /></div>
+    <>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-line">
+        <div role="tablist" aria-label="Auto DM" className="thin-scroll -mb-px flex min-w-0 overflow-x-auto">{TABS.filter((t) => t !== "Speed" || faster).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`whitespace-nowrap border-b-2 px-4 py-3 font-semibold ${tab === t ? "border-signal" : "border-transparent text-muted hover:text-ink"}`}>{t}{counts[t] > 0 && ` (${counts[t]})`}</button>)}</div>
+        <button type="button" className="btn btn-main mb-3" onClick={() => open(null)}>Create automation</button>
       </div>
-      <figure aria-label="What they will see" className="rounded-2xl border border-line bg-canvas p-4 lg:sticky lg:top-8"><figcaption className="mb-4 text-center text-sm text-low">What they will see</figcaption>
-        <div className="ml-auto w-fit max-w-[85%] rounded-2xl bg-white/10 px-3.5 py-2 text-sm">{d.words.split(",")[0]?.trim() || "Nice!"}</div>
-        <div className="mt-3 max-w-[90%] overflow-hidden rounded-2xl bg-raised text-sm"><p className="whitespace-pre-line break-words px-3.5 py-2.5">{d.message.replaceAll("{name}", "@asha")}</p>{d.buttons.filter((b) => b.label).map((b, i) => <p key={i} className="border-t border-line px-3.5 py-2.5 text-center font-semibold">{b.label}</p>)}</div>
-        <p className="mt-3 text-xs text-low">If Instagram doesn&apos;t allow buttons for this message, the links are sent as text.</p></figure>
-    </form>
+      <div className="mb-3 empty:hidden"><Note note={note} /></div>
+
+      {tab === "Automations" && (rules.length === 0 ? <div className="panel px-6 py-12 text-center"><h2 className="text-lg">No automations yet</h2><p className="mx-auto mt-2 max-w-md text-muted">Make one in three short steps: where it listens, which words start it, and what people get.</p><button type="button" className="btn btn-main mt-5" onClick={() => open(null)}>Create your first one</button></div> : <>
+        <div className="mb-4 flex flex-wrap gap-3"><input type="search" aria-label="Search automations" placeholder="Search by name, words or message" className="field min-w-0 flex-1 basis-60 sm:max-w-sm" value={find} onChange={(e) => setFind(e.target.value)} />
+          <select aria-label="Sort" className="field w-auto sm:ml-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{Object.entries(SORTS).map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select>
+          <button type="button" className="btn" onClick={() => download("auto-dms.csv", [["Name", "Account", "Starts with", "Words", "Followers gained", "Emails", "Runs", "Button clicks", "Status"], ...shown.map((r) => [r.name, where(r), what(r), r.words.join(" | "), r.followers, r.emails, r.runs, r.clicks, r.active ? "Active" : "Off"])])}>Export</button></div>
+        <div className="panel">
+          <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1fr)_8rem_4rem_7rem_6rem_2.75rem] gap-4 px-5 py-3 text-sm text-low lg:grid"><span>Automation</span><span>Followers gained</span><span>Runs</span><span>Button clicks</span><span>Status</span><span /></div>
+          <ul>{shown.map((r) => (
+            <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 border-t border-line px-5 py-3.5 max-lg:first:border-t-0 lg:grid-cols-[minmax(0,1fr)_8rem_4rem_7rem_6rem_2.75rem]">
+              <button type="button" className="group flex min-w-0 items-center gap-4 text-left" onClick={() => edit(r)}>
+                <span className="relative grid h-14 w-11 shrink-0 place-items-center overflow-hidden rounded-md bg-raised text-low"><TriggerIcon trigger={r.trigger} />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- it comes from Instagram, whose picture links run out */}
+                  {r.cover && <img src={r.cover} alt="" referrerPolicy="no-referrer" ref={(img) => { if (img?.complete && !img.naturalWidth) img.hidden = true; }} onError={(e) => { e.currentTarget.hidden = true; }} className="absolute inset-0 size-full object-cover [&[hidden]]:hidden" />}</span>
+                <span className="min-w-0"><span className="block truncate font-semibold group-hover:underline">{r.name}</span><span className="block truncate text-sm text-muted">{where(r)} · {what(r)}</span><span className="block truncate text-sm text-low">{r.words.length ? r.words.join(", ") : `Any ${TRIGGERS[r.trigger].say}`}{r.failed > 0 && <span className="text-warn"> · {r.failed} not sent</span>}</span></span>
+              </button>
+              <dl className="order-last col-span-3 flex flex-wrap gap-x-5 gap-y-1 text-sm lg:order-none lg:grid lg:grid-cols-[8rem_4rem_7rem] lg:gap-4">{([["Followers", r.followers], ["Runs", r.runs], ["Clicks", r.clicks]] as const).map(([name, n]) => <div key={name} className="flex gap-1.5"><dt className="text-low lg:sr-only">{name}</dt><dd className="font-semibold tabular-nums lg:text-base">{n.toLocaleString("en-IN")}</dd></div>)}</dl>
+              <button type="button" role="switch" aria-checked={r.active} aria-label={`${r.name}: on or off`} disabled={busy} onClick={() => act("/api/admin/social/rules", { id: r.id, active: !r.active }, "PATCH")} className="flex items-center gap-2 py-2 text-sm"><span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${r.active ? "bg-signal" : "bg-edge"}`}><span className={`absolute left-0.5 top-0.5 size-4 rounded-full transition-transform ${r.active ? "translate-x-4 bg-canvas" : "bg-ink"}`} /></span><span className="hidden sm:inline lg:inline">{r.active ? "Active" : "Off"}</span></button>
+              <More name={r.name} onEdit={() => edit(r)} onCopy={() => edit(r, true)} onDelete={() => { if (confirm(`Delete "${r.name}"?`)) void act("/api/admin/social/rules", { id: r.id }, "DELETE"); }} />
+            </li>
+          ))}</ul>
+          {shown.length === 0 && <p className="border-t border-line px-6 py-10 text-center text-muted">Nothing matches “{find.trim()}”.</p>}
+        </div>
+      </>)}
+
+      {tab === "Emails" && <>
+        {emails.length > 0 && <div className="mb-4 flex justify-end"><button type="button" className="btn" onClick={() => download("auto-dm-emails.csv", [["Email", "Person", "Account", "Automation", "Date"], ...emails.map((e) => [e.email, e.person && `@${e.person}`, `@${e.account}`, e.rule ?? "Deleted", new Date(e.at).toISOString()])])}>Export</button></div>}
+        <Table empty="Switch on “Ask for their email first” in an automation, and the emails people send show up here." head={["Email", "Person", "Account", "Automation", "Date"]} rows={emails.map((e) => ({ key: e.id, cells: [e.email, e.person && `@${e.person}`, `@${e.account}`, e.rule ?? "Deleted", <span key="d" className="whitespace-nowrap font-mono text-low">{minute(e.at)}</span>] }))} />
+      </>}
+
+      {tab === "Activity" && <Table empty="Nobody has started an automation yet." head={["When", "Account", "Person", "They wrote", "Automation", "Result"]} rows={sent.map((s) => ({ key: s.comment_id, cells: [<span key="w" className="whitespace-nowrap font-mono text-low">{minute(s.at)}</span>, `@${s.account}`, s.person && `@${s.person}`, <span key="b" className="line-clamp-2 max-w-64">{s.body || "No words"}</span>, s.rule ?? "Deleted", <span key="s" className={s.status === "sent" ? "text-ok" : s.status === "failed" ? "text-warn" : "text-muted"}>{s.status === "asked" ? (s.stage === "email" ? "Asked for their email" : "Waiting for their answer") : { sent: "Sent", failed: "Not sent", waiting: "Sending" }[s.status]}{s.problem && <span className="block max-w-72 text-sm text-muted">{s.problem}</span>}</span>] }))} />}
+
+      {tab === "Speed" && faster && <section className="panel max-w-3xl p-5"><h2 className="text-lg">{faster.title}</h2><StepBody step={faster} /></section>}
+
+      <Dialog ref={dialog} wide={Boolean(draft)} stay={Boolean(draft)} title={draft ? TRIGGERS[draft.trigger].when : "Start an auto DM when someone…"}>
+        {draft ? <DmWizard key={round} start={draft} accounts={accounts} onDone={() => { dialog.current?.close(); setTab("Automations"); }} /> : <Chooser onPick={(trigger) => setDraft(blank(trigger, accounts))} />}
+      </Dialog>
+    </>
   );
 }

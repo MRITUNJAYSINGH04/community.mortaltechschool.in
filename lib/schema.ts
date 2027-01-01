@@ -24,7 +24,7 @@ const QUEUE = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs".split(" ");
+const TABLES = "products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -234,6 +234,33 @@ create table if not exists social_stats (account_id uuid not null references soc
 create table if not exists dm_rules (id uuid primary key default gen_random_uuid(), name text not null, accounts jsonb not null default '[]', posts jsonb not null default '[]', words jsonb not null default '[]', replies jsonb not null default '[]', message text not null, buttons jsonb not null default '[]', active boolean not null default false, since timestamptz not null default now(), created_at timestamptz not null default now());
 create table if not exists dm_jobs (comment_id text primary key, rule_id uuid references dm_rules on delete set null, account_id uuid not null references social_accounts on delete cascade, media_id text not null default '', person text not null default '', body text not null default '', reply text not null default '', status text not null default 'waiting' check (status in ('waiting','sent','failed')), replied boolean not null default false, problem text not null default '', tries int not null default 0, next_at timestamptz not null default now(), created_at timestamptz not null default now(), sent_at timestamptz);
 create index if not exists dm_jobs_due on dm_jobs (next_at) where status = 'waiting';
+alter table dm_rules add column if not exists trigger text not null default 'comment' check (trigger in ('comment','dm','story','live','share'));
+alter table dm_rules add column if not exists scope text not null default 'all' check (scope in ('all','chosen','next'));
+update dm_rules set scope = 'chosen' where scope = 'all' and posts <> '[]'::jsonb;
+alter table dm_rules add column if not exists found jsonb not null default '{}';
+alter table dm_rules add column if not exists cover text not null default '';
+alter table dm_rules add column if not exists ask_follow boolean not null default false;
+alter table dm_rules add column if not exists ask_email boolean not null default false;
+alter table dm_rules add column if not exists texts jsonb not null default '{}';
+alter table dm_jobs add column if not exists code text not null default left(replace(gen_random_uuid()::text, '-', ''), 12);
+alter table dm_jobs add column if not exists kind text not null default 'comment';
+alter table dm_jobs add column if not exists person_id text not null default '';
+alter table dm_jobs add column if not exists stage text not null default 'start' check (stage in ('start','check','email','again'));
+alter table dm_jobs add column if not exists asks int not null default 0;
+alter table dm_jobs add column if not exists messages int not null default 0;
+alter table dm_jobs add column if not exists followed boolean;
+alter table dm_jobs add column if not exists followed_at timestamptz;
+alter table dm_jobs add column if not exists email text not null default '';
+alter table dm_jobs add column if not exists email_at timestamptz;
+alter table dm_jobs drop constraint if exists dm_jobs_status_check;
+alter table dm_jobs add constraint dm_jobs_status_check check (status in ('waiting','asked','sent','failed'));
+update dm_jobs set messages = 1 where messages = 0 and status = 'sent';
+create unique index if not exists dm_jobs_code on dm_jobs (code);
+create index if not exists dm_jobs_person on dm_jobs (account_id, person_id) where status = 'asked';
+create table if not exists dm_heard (id text primary key, account_id uuid not null references social_accounts on delete cascade, person text not null, mark text not null, at timestamptz not null);
+create index if not exists dm_heard_person on dm_heard (account_id, person, at);
+create table if not exists dm_clicks (comment_id text not null references dm_jobs on delete cascade, button int not null, at timestamptz not null default now());
+create index if not exists dm_clicks_job on dm_clicks (comment_id);
 ${QUEUE}
 ${POLICIES}
 `;
