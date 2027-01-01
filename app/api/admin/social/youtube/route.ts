@@ -3,7 +3,7 @@ import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { openAccounts, setProblem, type OpenAccount } from "@/lib/social";
 import { SocialError } from "@/lib/social-api";
 import { log } from "@/lib/store";
-import { youtubeComments, youtubeHide, youtubeReply, youtubeStart, youtubeVideos } from "@/lib/youtube";
+import { youtubeAll, youtubeComments, youtubeHide, youtubeReply, youtubeStart, youtubeVideos } from "@/lib/youtube";
 
 export const maxDuration = 60;
 
@@ -21,12 +21,13 @@ async function ask<T>(a: OpenAccount, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The channel's newest comments, or its latest videos. */
+/** The channel's newest comments, its latest videos, or all of its videos for the course editor. */
 export const GET = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin("social");
-    const asked = new URL(request.url).searchParams, a = await channel(uuid.parse(asked.get("id")));
-    return Response.json(await ask<unknown>(a, () => (asked.get("what") === "videos" ? youtubeVideos(a) : youtubeComments(a))), { headers: { "Cache-Control": "no-store" } });
+    const asked = new URL(request.url).searchParams, what = asked.get("what");
+    await requireAdmin(what === "all" ? "courses" : "social"); // every video, for the course editor
+    const a = await channel(uuid.parse(asked.get("id")));
+    return Response.json(await ask<unknown>(a, () => (what === "all" ? youtubeAll(a) : what === "videos" ? youtubeVideos(a) : youtubeComments(a))), { headers: { "Cache-Control": "no-store" } });
   });
 
 const comment = z.string().regex(/^[\w.-]{5,120}$/);

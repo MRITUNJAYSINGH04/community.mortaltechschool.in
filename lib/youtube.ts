@@ -49,27 +49,44 @@ export type Privacy = "public" | "unlisted" | "private";
 export type YtVideo = { id: string; title: string; picture: string; at: string; privacy: Privacy; publishAt: string | null; length: string; views: number; likes: number; comments: number };
 type Video = {
   id: string; contentDetails?: { duration?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
-  snippet: { title: string; publishedAt: string; thumbnails?: Record<string, { url?: string }> };
-  status: { privacyStatus: Privacy; publishAt?: string };
+  snippet: { title: string; description?: string; publishedAt: string; thumbnails?: Record<string, { url?: string }> };
+  status: { privacyStatus: Privacy; publishAt?: string; embeddable?: boolean };
 };
 const readVideos = async (token: string, ids: string[]) => (ids.length ? (await ask<{ items?: Video[] }>(`${API}/videos?${new URLSearchParams({ part: "snippet,status,statistics,contentDetails", id: ids.join(","), maxResults: "50" })}`, { token })).data.items ?? [] : []);
 
 /** "PT1H2M3S" becomes "1:02:03". */
 const clockTime = (iso = "") => { const [, d, h, m, s] = (iso.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/) ?? []).map(Number), hours = (d || 0) * 24 + (h || 0), two = (n: number) => String(n || 0).padStart(2, "0"); return hours ? `${hours}:${two(m!)}:${two(s!)}` : `${m || 0}:${two(s!)}`; };
 
+/** The IDs of the channel's videos, newest first, up to `most` of them. Each page of 50 costs one point. */
+async function uploadIds(token: string, most: number): Promise<string[]> {
+  const { data: channel } = await ask<{ items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }>(`${API}/channels?part=contentDetails&mine=true`, { token });
+  const uploads = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads, ids: string[] = [];
+  for (let page: string | undefined = ""; uploads && page !== undefined && ids.length < most;) {
+    const asked: string = page;
+    // A channel without a single video has no such list yet.
+    const { data }: { data: { items?: { contentDetails: { videoId: string } }[]; nextPageToken?: string } } = await ask<{ items?: { contentDetails: { videoId: string } }[]; nextPageToken?: string }>(`${API}/playlistItems?${new URLSearchParams({ part: "contentDetails", playlistId: uploads, maxResults: "50", ...(asked && { pageToken: asked }) })}`, { token }).catch((error: SocialError) => { if (error.again || error.account || asked) throw error; return { data: {} }; });
+    ids.push(...(data.items ?? []).map((i) => i.contentDetails.videoId));
+    page = data.nextPageToken;
+  }
+  return [...new Set(ids)];
+}
+
 /** The latest videos, private and scheduled ones too. */
 export async function youtubeVideos(a: OpenAccount): Promise<YtVideo[]> {
-  const token = await freshToken(a);
-  const { data: channel } = await ask<{ items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }>(`${API}/channels?part=contentDetails&mine=true`, { token });
-  const uploads = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
-  if (!uploads) return [];
-  // A channel without a single video has no such list yet.
-  const { data } = await ask<{ items?: { contentDetails: { videoId: string } }[] }>(`${API}/playlistItems?${new URLSearchParams({ part: "contentDetails", playlistId: uploads, maxResults: "50" })}`, { token }).catch((error: SocialError) => { if (error.again || error.account) throw error; return { data: { items: [] } }; });
-  const n = (text?: string) => Number(text ?? 0);
-  return (await readVideos(token, (data.items ?? []).map((i) => i.contentDetails.videoId))).map((v) => ({
+  const token = await freshToken(a), n = (text?: string) => Number(text ?? 0);
+  return (await readVideos(token, (await uploadIds(token, 50)).slice(0, 50))).map((v) => ({
     id: v.id, title: v.snippet.title, picture: v.snippet.thumbnails?.medium?.url ?? v.snippet.thumbnails?.default?.url ?? "", at: v.snippet.publishedAt, privacy: v.status.privacyStatus, publishAt: v.status.publishAt ?? null,
     length: clockTime(v.contentDetails?.duration), views: n(v.statistics?.viewCount), likes: n(v.statistics?.likeCount), comments: n(v.statistics?.commentCount),
   }));
+}
+
+/** What a course lesson needs from a video. `embeds` is false when YouTube won't play it on other sites. */
+export type YtPick = { id: string; title: string; about: string; at: string; privacy: Privacy; seconds: number; embeds: boolean };
+/** Every video on the channel, for filling a course. A channel with 1,000 videos costs about 40 of the day's 10,000 points. */
+export async function youtubeAll(a: OpenAccount): Promise<YtPick[]> {
+  const token = await freshToken(a), ids = await uploadIds(token, 2000);
+  const pages = await Promise.all(Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => readVideos(token, ids.slice(i * 50, i * 50 + 50))));
+  return pages.flat().map((v) => ({ id: v.id, title: v.snippet.title, about: (v.snippet.description ?? "").slice(0, 2000), at: v.snippet.publishedAt, privacy: v.status.privacyStatus, seconds: clockTime(v.contentDetails?.duration).split(":").reduce((n, part) => n * 60 + Number(part), 0), embeds: v.status.embeddable !== false }));
 }
 
 /** `publishAt` means YouTube itself makes it public then. `altered` says it looks real but was made or changed with AI. */
