@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
-import { instagramAccount, instagramPosts, SocialError, subscribe } from "@/lib/social-api";
+import { instagramAccounts, instagramPosts, SocialError, subscribe } from "@/lib/social-api";
 import { openAccounts, removeAccount, saveAccount, setLimit } from "@/lib/social";
 import { log } from "@/lib/store";
 
@@ -11,11 +11,10 @@ export const POST = (request: Request) =>
   answer(request, async () => {
     await requireAdmin("social");
     const { token } = await read(request, z.object({ token: z.string().trim().min(20, "Paste the whole key.").max(1000).regex(/^\S+$/, "There is a space in the key. Copy it again.") }));
-    const account = await instagramAccount(token).catch(said);
-    await saveAccount(account);
-    await subscribe(account.externalId, token);
-    await log(`Connected ${account.name}`, "instagram");
-    return Response.json({ name: account.name });
+    const found = await instagramAccounts(token).catch(said), name = found.map((a) => a.name).join(", ").slice(0, 200);
+    for (const a of found) { await saveAccount(a); await subscribe(a.externalId, token); }
+    await log(`Connected ${name}`, "instagram");
+    return Response.json({ name });
   });
 
 export const PATCH = (request: Request) =>

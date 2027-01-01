@@ -167,7 +167,7 @@ All of this is in `/admin`. Press **Connect** under **Accounts** or **Auto DM**.
 
 | What | What you need | Good to know |
 | --- | --- | --- |
-| Instagram | A free Meta app with your accounts added to it. Each account must be Business or Creator. | Any number of accounts. Instagram allows a limited number of posts a day for each. Your own accounts don't need Meta's app review. |
+| Instagram | A free Meta app that belongs to a business portfolio, with your accounts added to it. Each account must be Business or Creator. It uses Meta's “Unified login”, the only one new apps get. | Any number of accounts. Instagram allows a limited number of posts a day for each. Your own accounts don't need Meta's app review. |
 | Facebook Pages | The same Meta app, or another one. | Pages only. Facebook doesn't let any tool post to a personal profile. |
 | YouTube | A Google Cloud project with YouTube Data API v3. | While the Google app is in testing, the connection ends every 7 days. Google may keep uploads from an app it hasn't checked private. |
 | LinkedIn | A LinkedIn app. | Connect again every 60 days. |

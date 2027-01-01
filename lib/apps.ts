@@ -12,8 +12,16 @@ export const APPS = {
 export type AppId = keyof typeof APPS;
 export const isApp = (id: string): id is AppId => Object.hasOwn(APPS, id);
 
-export type AppKeys = { id: string; secret: string };
+/** `config` is the saved set of permissions that Instagram's login asks for. */
+export type AppKeys = { id: string; secret: string; config?: string };
 export async function appKeys(app: AppId): Promise<AppKeys | null> {
-  const [value, secret] = await Promise.all([readSetting<{ id?: string }>(`app_${app}`), readSecret(`app_${app}`)]);
-  return value?.id && secret ? { id: value.id, secret } : null;
+  const [value, secret] = await Promise.all([readSetting<{ id?: string; config?: string }>(`app_${app}`), readSecret(`app_${app}`)]);
+  return value?.id && secret && (app !== "instagram" || value.config) ? { ...value, id: value.id, secret } : null;
+}
+
+/** Meta's dashboard gives a ready-made login address, with the app's ID and the configuration's ID in it. Returns null if it isn't that. */
+export function readLoginUrl(text: string): { id: string; config: string; back: string } | null {
+  if (!URL.canParse(text)) return null;
+  const url = new URL(text), id = url.searchParams.get("client_id") ?? "", config = url.searchParams.get("config_id") ?? "";
+  return /(^|\.)facebook\.com$/.test(url.hostname) && /^\d+$/.test(id) && /^\d+$/.test(config) ? { id, config, back: url.searchParams.get("redirect_uri") ?? "" } : null;
 }
