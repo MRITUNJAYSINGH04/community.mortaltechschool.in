@@ -61,7 +61,7 @@ A button only shows on the site once its provider is on.
 4. In **Project Settings**, **Script Properties**, add `SHEET_ID`. It's the long ID in the middle of the Sheet's address.
 5. Choose `setup` at the top and press **Run**. Google asks you to allow it. It creates the six tabs and prints `SHEET_BRIDGE_SECRET` and `SHEET_URL`.
 6. Press **Deploy**, **New deployment**, **Web app**. Execute as **Me**, access **Anyone**. Every request is signed, so "Anyone" can reach it but only your site can use it. The address ending in `/exec` is `SHEET_BRIDGE_URL`.
-7. Set `CRON_SECRET` to any long random text.
+7. Start the minute clock (step 8), or set `CRON_SECRET` to any long random text. Either one runs the daily job.
 8. After the site is deployed, open **Settings** in `/admin` and press **Send everything again**.
 
 **How it behaves**
@@ -176,7 +176,7 @@ All of this is in `/admin`. **Settings**, **Connections** lists the steps and th
 | Telegram | A bot from @BotFather, made admin of your groups. | Messages go both ways between a channel and its group. |
 | WhatsApp | An invite link. | WhatsApp has no official way for a site to write in your groups. |
 
-**The minute clock.** Scheduled posts and auto DMs need something that wakes the site every minute. Press **Start** next to **Minute clock** in **Settings**. It uses Supabase's own scheduler. Until then they go out while the panel is open.
+**The minute clock.** Scheduled posts and auto DMs need something that wakes the site every minute. Press **Start** next to **Minute clock** in **Settings**. It uses Supabase's own scheduler, and runs the daily clean-up too. Until then they go out while the panel is open.
 
 **Auto DM.** When someone comments one of your words, they get one message. Instagram allows this within 7 days of the comment. The site looks at new comments every few minutes, and at once if you also set up the webhook shown in **Settings**.
 

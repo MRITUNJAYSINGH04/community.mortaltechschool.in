@@ -2,6 +2,7 @@ import "server-only";
 import { findComments, sendMessages } from "./auto-dm.ts";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
+import { sheetReady, syncSheet } from "./sheet.ts";
 import { SITE } from "./site-url.ts";
 import { freshToken, publish, readFollowers, SocialError, type Step } from "./social-api.ts";
 import { openAccounts, saveFollowers, setProblem } from "./social.ts";
@@ -65,8 +66,11 @@ export async function runDue(seconds = 240) {
   }
 }
 
-/** Once a day: counts followers, renews keys before they run out, and deletes videos that have been posted everywhere. */
+/** Once a day: clears old codes, sends anything the Sheet missed, counts followers, renews keys before they run out, and deletes videos that have been posted everywhere. */
 export async function daily() {
+  await query("delete from rate_limits where resets_at < now()");
+  await query("delete from login_codes where expires_at < now()");
+  if (sheetReady()) await syncSheet().catch((error: Error) => console.error("The Sheet couldn't be updated:", error.message));
   for (const a of await openAccounts()) {
     if (a.problem) continue;
     try { await freshToken(a); const n = await readFollowers(a); await query("update social_accounts set followers = coalesce($2, followers), checked_at = now() where id = $1", [a.id, n]); if (n !== null) await saveFollowers(a.id, n); }
@@ -83,7 +87,7 @@ export async function daily() {
 
 /** The password our own database uses to wake the site. */
 export const clockKey = () => keyedHash("clock");
-const JOB = "mts-clock";
+const JOB = "mts-clock", DAILY = "mts-daily";
 
 /**
  * Vercel's free plan only runs a job once a day, so Supabase wakes the site instead. It looks every minute, and only calls when something is due.
@@ -94,15 +98,17 @@ export async function startClock(): Promise<boolean> {
     await query("create extension if not exists pg_cron");
     await query("create extension if not exists pg_net");
     const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
-    const job = `select net.http_post(url := ${text(`${SITE}/api/cron/clock`)}, headers := jsonb_build_object('Authorization', ${text(`Bearer ${clockKey()}`)}, 'Content-Type', 'application/json'), body := '{}'::jsonb)
+    const call = (route: string) => `select net.http_post(url := ${text(SITE + route)}, headers := jsonb_build_object('Authorization', ${text(`Bearer ${clockKey()}`)}, 'Content-Type', 'application/json'), body := '{}'::jsonb)`;
+    const job = `${call("/api/cron/clock")}
       where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
          or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
          or (extract(minute from now())::int % 2 = 0 and exists (select 1 from public.dm_rules where active))`;
     await query("select cron.schedule($1, '* * * * *', $2)", [JOB, job]);
+    await query("select cron.schedule($1, '30 20 * * *', $2)", [DAILY, call("/api/cron/clock?daily=1")]); // 2 at night in India
     return true;
   } catch (error) {
     console.error("The clock couldn't be started:", (error as Error).message);
     return false;
   }
 }
-export const clockRuns = async (): Promise<boolean> => (await query("select 1 from cron.job where jobname = $1 and active", [JOB]).catch(() => [])).length > 0;
+export const clockRuns = async (): Promise<boolean> => (await query("select 1 from cron.job where jobname in ($1, $2) and active", [JOB, DAILY]).catch(() => [])).length === 2;
