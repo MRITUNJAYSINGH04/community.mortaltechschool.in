@@ -47,14 +47,14 @@ function Hero({ hero }: { hero: SiteContent["hero"] }) {
           <div className="absolute inset-x-0 bottom-0 h-32 bg-linear-to-t from-canvas to-transparent" />
         </div>
       )}
-      <div className={`wrap grid items-center gap-x-16 gap-y-12 pb-16 pt-12 lg:pb-24 lg:pt-20 ${hero.logo ? "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]" : ""}`}>
+      <div className={`wrap grid items-center gap-x-16 gap-y-12 pb-12 pt-9 sm:pb-16 sm:pt-12 lg:pb-24 lg:pt-20 ${hero.logo ? "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]" : ""}`}>
         <div>
           <h1 className="text-[clamp(2.6rem,1.3rem+5vw,5rem)] leading-[0.98] tracking-[-0.04em]">{hero.title}</h1>
           {hero.text && <p className="mt-6 max-w-xl text-lg text-muted">{hero.text}</p>}
-          <div className="mt-8 flex flex-wrap gap-3"><Cta {...hero.main} main /><Cta {...hero.second} /></div>
+          <div className="btn-row mt-8 flex flex-wrap gap-3"><Cta {...hero.main} main /><Cta {...hero.second} /></div>
           {hero.proof.length > 0 && (
-            <dl className="mt-12 grid max-w-xl grid-cols-3 gap-x-5">
-              {hero.proof.map(({ figure, label, href }) => <div key={label} className="flex flex-col-reverse justify-end border-t border-edge pt-3"><dt className={`text-sm ${hero.backdrop === "plain" ? "text-low" : "text-muted"}`}>{href ? <a href={href} target="_blank" rel="noopener" className="hover:text-ink hover:underline">{label}</a> : label}</dt><dd className="font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.03em]">{figure}</dd></div>)}
+            <dl className="mt-10 grid sm:mt-12 max-w-xl grid-cols-3 gap-x-5">
+              {hero.proof.map(({ figure, label, href }) => <div key={label} className="relative flex flex-col-reverse justify-end border-t border-edge pt-3"><dt className={`text-sm ${hero.backdrop === "plain" ? "text-low" : "text-muted"}`}>{href ? <a href={href} target="_blank" rel="noopener" className="after:absolute after:inset-0 hover:text-ink hover:underline">{label}</a> : label}</dt><dd className="font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.03em]">{figure}</dd></div>)}
             </dl>
           )}
         </div>
@@ -83,7 +83,7 @@ function Section({ id, content, products }: { id: SectionId; content: SiteConten
           <h2 className="h2">{content.open.title || title}</h2>
           <p className="mb-9 mt-3 max-w-2xl text-[1.05rem] text-muted">{content.open.text || (open && !picked.length ? "Every lesson is ready to watch today." : "")}</p>
           <div className={shown.length > 1 ? "grid gap-6 lg:grid-cols-2" : "max-w-2xl"}>{shown.map((p) => <Featured key={p.id} product={p} />)}</div>
-          {products.length > shown.length && <p className="mt-8 flex flex-wrap gap-3">{courses.length > 1 && <Link href="/courses" className="btn">See all {courses.length} courses</Link>}{products.length > courses.length && <Link href="/products" className="btn">See all products</Link>}</p>}
+          {products.length > shown.length && <p className="btn-row mt-8 flex flex-wrap gap-3">{courses.length > 1 && <Link href="/courses" className="btn">See all {courses.length} courses</Link>}{products.length > courses.length && <Link href="/products" className="btn">See all products</Link>}</p>}
         </div></section>
       );
     }
@@ -132,7 +132,7 @@ function Section({ id, content, products }: { id: SectionId; content: SiteConten
       return (
         <section className="section"><div className="wrap flex flex-wrap items-center justify-between gap-x-14 gap-y-6">
           <div className="max-w-2xl"><h2 className="h2">{content.community.title}</h2><p className="mt-3 text-[1.05rem] text-muted">{content.community.text}</p></div>
-          <Link href="/community" className="btn btn-main">{content.community.label}</Link>
+          <Link href="/community" className="btn btn-main max-sm:w-full">{content.community.label}</Link>
         </div></section>
       );
     case "faq":
@@ -164,12 +164,12 @@ function Featured({ product: p }: { product: Product }) {
   return (
     <article className="card flex flex-col">
       <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className="max-h-60 border-b border-line object-cover" />
-      <div className="flex flex-1 flex-col p-6 sm:p-7">
+      <div className="flex flex-1 flex-col p-5 sm:p-7">
         <Status tone={open ? "ok" : "agents"}>{!open ? "Opening soon" : isFree(p) ? "Free" : "Open now"}</Status>
         <h3 className="mt-2 text-[1.55rem] leading-tight">{p.title}</h3>
         <p className="mt-3 text-muted">{p.summary}</p>
         <p className="mt-4 text-sm text-low">{course ? [plural(p.lessons, "lesson"), ...(video ? [`${duration(video)} of video`] : []), "certificate"].join(", ") : kindName(p)}</p>
-        <div className="mt-auto flex flex-wrap items-center gap-4 pt-6"><Link href={`/courses/${p.slug}`} className="btn btn-main">{open && isFree(p) ? "Start for free" : course ? "See the course" : "See what's inside"}<span className="sr-only">: {p.title}</span></Link>{course && <Link href={`/courses/${p.slug}#syllabus`} className="link text-sm text-muted">See all lessons</Link>}</div>
+        <div className="btn-row mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-6"><Link href={`/courses/${p.slug}`} className="btn btn-main">{open && isFree(p) ? "Start for free" : course ? "See the course" : "See what's inside"}<span className="sr-only">: {p.title}</span></Link>{course && <Link href={`/courses/${p.slug}#syllabus`} className="link tap text-sm text-muted">See all lessons</Link>}</div>
       </div>
     </article>
   );

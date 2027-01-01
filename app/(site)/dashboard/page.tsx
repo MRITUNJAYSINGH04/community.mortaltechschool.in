@@ -29,7 +29,7 @@ export default async function Page() {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
   return (
-    <main className="wrap min-h-[70vh] py-12">
+    <main className="wrap min-h-[70vh] py-8 sm:py-12">
       <Suspense fallback={<div role="status" aria-label="Loading your learning" className="grid gap-5"><div className="skeleton h-12 max-w-md" /><div className="skeleton h-24" /><div className="grid gap-5 lg:grid-cols-2">{[1, 2].map((i) => <div key={i} className="skeleton h-72" />)}</div></div>}><Vault viewer={viewer} /></Suspense>
     </main>
   );
@@ -61,7 +61,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
           <div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="btn btn-main" href="/courses">See the courses</Link><Link className="btn" href="/login">Use another email</Link></div>
         </div>
       ) : (
-        <div className="grid gap-14">
+        <div className="grid gap-10 sm:gap-14">
           {learning.length > 0 && <section><h2 className="mb-5 text-2xl">Courses</h2><ul className="build grid gap-6 lg:grid-cols-2">{learning.map((c) => <li key={c.id} className="flex"><Learning course={c} who={instructor} /></li>)}</ul></section>}
           {learning.length > 0 && <section id="certificates"><h2 className="mb-5 text-2xl">Certificates</h2><ul className="build grid gap-px border border-line bg-line">{learning.map((c) => <CertificateRow key={c.id} course={c} />)}</ul></section>}
           {(vault.length > 0 || guides.length > 0) && (
@@ -71,7 +71,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
               {guides.length > 0 && <div className="border border-line bg-surface">{guides.map((c) => (
                 <details key={c.id} className="border-line [&+details]:border-t">
                   <summary className="flex min-h-16 items-center gap-4 px-5 py-3 transition-colors hover:bg-raised"><Icon name="file" className="size-5 text-low" /><span className="min-w-0 flex-1"><span className="block font-semibold leading-snug">{c.title}</span><span className="block text-sm text-low">{plural(c.guides.length, "study guide")} in PDF</span></span><Icon name="chevron" className="chevron size-[18px]" /></summary>
-                  <ul className="border-t border-line pb-2">{c.guides.map((g) => <li key={g.id} className="flex items-center gap-4 py-2 pl-14 pr-5"><span className="min-w-0 flex-1 text-[0.95rem] text-muted">{g.title}</span><a className="btn btn-small" href={`/api/guides/${g.id}`}>Download<span className="sr-only"> the study guide for {g.title}</span></a></li>)}</ul>
+                  <ul className="border-t border-line pb-2">{c.guides.map((g) => <li key={g.id} className="flex items-center gap-4 py-2 pl-5 pr-5 sm:pl-14"><span className="min-w-0 flex-1 text-[0.95rem] text-muted">{g.title}</span><a className="btn btn-small" href={`/api/guides/${g.id}`}>Download<span className="sr-only"> the study guide for {g.title}</span></a></li>)}</ul>
                 </details>
               ))}</div>}
               {study && study.downloads.length > 0 && <p className="mt-4 text-sm text-low">Last downloaded: {study.downloads[0]!.title}, {day(study.downloads[0]!.at)}.</p>}
@@ -80,10 +80,10 @@ async function Vault({ viewer }: { viewer: Viewer }) {
           {study && study.orders.length > 0 && <Orders orders={study.orders} />}
         </div>
       )}
-      <section className="mt-14">
+      <section className="mt-10 sm:mt-14">
         <h2 className="mb-5 text-2xl">{more.length ? "Recommended for you" : "Keep going"}</h2>
         {more.length > 0 && <More items={more} />}
-        <div className={`panel flex flex-wrap items-center justify-between gap-x-10 gap-y-4 p-5 sm:p-6 ${more.length ? "mt-5" : ""}`}><div className="max-w-xl"><p className="font-semibold">Learn with other people</p><p className="mt-0.5 text-muted">Ask questions, share what you broke in your lab, and hear about new lessons first.</p></div><Link href="/community" className="btn">Join the community</Link></div>
+        <div className={`panel flex flex-wrap items-center justify-between gap-x-10 gap-y-4 p-5 sm:p-6 ${more.length ? "mt-5" : ""}`}><div className="max-w-xl"><p className="font-semibold">Learn with other people</p><p className="mt-0.5 text-muted">Ask questions, share what you broke in your lab, and hear about new lessons first.</p></div><Link href="/community" className="btn max-sm:w-full">Join the community</Link></div>
       </section>
       {account && <AddPurchase />}
     </>
@@ -108,14 +108,14 @@ function Learning({ course: c, who }: { course: OwnedCourse; who: SiteContent["i
   const complete = c.lessons > 0 && c.done >= c.lessons, percent = percentDone(c.done, c.lessons), at = c.last ?? c.next, toGo = c.certificate ? 0 : lessonsToPass(c.lessons, c.passPercent) - c.done;
   return (
     <article className="card flex w-full flex-col">
-      <Cover slug={c.slug} kind={c.kind} track={c.track} thumbnail={c.thumbnail} className="h-44 w-full !aspect-auto border-b border-line object-cover" />
+      <Cover slug={c.slug} kind={c.kind} track={c.track} thumbnail={c.thumbnail} className="h-32 w-full !aspect-auto sm:h-44 border-b border-line object-cover" />
       <div className="flex min-w-0 flex-1 flex-col gap-4 p-5">
         <h3 className="text-[1.2rem] leading-snug">{c.title}</h3>
         <div className="max-sm:hidden"><Instructor who={who} /></div>
         {c.lessons > 0 && <div><p className="mb-2 flex justify-between text-sm text-muted"><span>{c.done} of {plural(c.lessons, "lesson")}</span><span className="font-mono">{percent}%</span></p><Progress done={c.done} total={c.lessons} label={`Progress in ${c.title}`} /></div>}
         {!complete && at && <p className="text-sm text-muted">{c.last ? "You were on" : "First up"}: <span className="text-ink">{at}</span></p>}
         {toGo > 0 && c.done > 0 && <p className="flex items-center gap-2 text-sm text-gold"><Icon name="award" className="size-4" />{plural(toGo, "lesson")} to your certificate</p>}
-        <Link href={`/learn/${c.slug}`} className={`btn mt-auto self-start ${complete ? "" : "btn-main"}`}>{complete ? "Review the course" : c.last || c.done ? "Resume learning" : "Start learning"}<span className="sr-only">: {c.title}</span></Link>
+        <Link href={`/learn/${c.slug}`} className={`btn mt-auto sm:self-start ${complete ? "" : "btn-main"}`}>{complete ? "Review the course" : c.last || c.done ? "Resume learning" : "Start learning"}<span className="sr-only">: {c.title}</span></Link>
       </div>
     </article>
   );

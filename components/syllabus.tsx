@@ -36,8 +36,9 @@ export function Syllabus({ product }: { product: Product }) {
             <details key={i} open={i === 0} className="border-b border-line last:border-0">
               <summary className="flex items-center gap-4 px-4 py-4 transition-colors hover:bg-raised sm:px-6">
                 <span className="w-6 shrink-0 self-start pt-[3px] font-mono text-[0.85rem] text-low">{i + 1}</span>
-                <h3 className="min-w-0 flex-1 text-[1.08rem] leading-snug">{module.title}</h3>
-                <span className="shrink-0 text-right text-sm text-low">{plural(module.lessons.length, isCourse ? "lesson" : "item")}{seconds > 0 && <span className="block">{duration(seconds)}</span>}</span>
+                {/* A phone has no room for a second column, so the count goes under the name. */}
+                <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4"><h3 className="min-w-0 flex-1 text-[1.08rem] leading-snug">{module.title}</h3>
+                <p className="mt-1 shrink-0 text-sm text-low sm:mt-0 sm:text-right">{plural(module.lessons.length, isCourse ? "lesson" : "item")}{seconds > 0 && <><span className="sm:hidden">, </span><span className="sm:block">{duration(seconds)}</span></>}</p></div>
                 <Icon name="chevron" className="chevron size-[18px]" />
               </summary>
               <div className="border-t border-line bg-canvas pb-2 text-[0.94rem] text-muted">
@@ -48,9 +49,9 @@ export function Syllabus({ product }: { product: Product }) {
                       {part.lessons.map((lesson, n) => (
                         <li key={lesson.id || n}>
                           {lesson.preview ? (
-                            <button type="button" onClick={() => preview(lesson)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-ink transition-colors hover:bg-raised sm:pl-[4.25rem] sm:pr-6">
-                              <Icon name={ICONS[lesson.kind]} className="size-[18px] text-ok" /><span className="min-w-0 flex-1">{lesson.title}</span>
-                              <span className="shrink-0 text-[0.82rem] font-semibold text-ok">Free preview</span><Length seconds={lesson.seconds} />
+                            <button type="button" onClick={() => preview(lesson)} className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-ink transition-colors hover:bg-raised sm:pl-[4.25rem] sm:pr-6">
+                              <Icon name={ICONS[lesson.kind]} className="size-[18px] text-ok" /><span className="min-w-0 flex-1">{lesson.title}<span className="block text-[0.82rem] font-semibold text-ok sm:hidden">Free preview</span></span>
+                              <span className="shrink-0 text-[0.82rem] max-sm:hidden font-semibold text-ok">Free preview</span><Length seconds={lesson.seconds} />
                             </button>
                           ) : (
                             <span className="flex items-center gap-3 px-4 py-2.5 sm:pl-[4.25rem] sm:pr-6">{isCourse && <Icon name={lesson.kind === "video" ? "lock" : ICONS[lesson.kind]} className="size-[17px] text-low" />}<span className="min-w-0 flex-1">{lesson.title}</span>{lesson.kind !== "video" && <span className="text-[0.82rem] text-low">{LESSON_NAMES[lesson.kind]}</span>}<Length seconds={lesson.seconds} /></span>

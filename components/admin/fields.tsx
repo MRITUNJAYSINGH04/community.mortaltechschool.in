@@ -48,8 +48,8 @@ export function Files({ files, onChange }: { files: EditorFile[]; onChange: (edi
 export function Arrows({ name, index, count, disabled, onMove }: { name: string; index: number; count: number; disabled?: boolean; onMove: (to: number) => void }) {
   return (
     <span className="flex">
-      <button type="button" className="size-9 rounded-lg text-muted hover:bg-raised hover:text-ink disabled:opacity-30" disabled={disabled || index === 0} onClick={() => onMove(index - 1)} aria-label={`Move ${name} up`}><Icon name="up" className="m-auto size-[18px]" /></button>
-      <button type="button" className="size-9 rounded-lg text-muted hover:bg-raised hover:text-ink disabled:opacity-30" disabled={disabled || index === count - 1} onClick={() => onMove(index + 1)} aria-label={`Move ${name} down`}><Icon name="chevron" className="m-auto size-[18px]" /></button>
+      <button type="button" className="size-10 rounded-lg lg:size-9 text-muted hover:bg-raised hover:text-ink disabled:opacity-30" disabled={disabled || index === 0} onClick={() => onMove(index - 1)} aria-label={`Move ${name} up`}><Icon name="up" className="m-auto size-[18px]" /></button>
+      <button type="button" className="size-10 rounded-lg lg:size-9 text-muted hover:bg-raised hover:text-ink disabled:opacity-30" disabled={disabled || index === count - 1} onClick={() => onMove(index + 1)} aria-label={`Move ${name} down`}><Icon name="chevron" className="m-auto size-[18px]" /></button>
     </span>
   );
 }

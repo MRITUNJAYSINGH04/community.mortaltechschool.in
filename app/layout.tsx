@@ -10,7 +10,7 @@ import "./globals.css";
 
 const display = Funnel_Display({ subsets: ["latin"], variable: "--font-funnel" });
 const sans = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", adjustFontFallback: false });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", adjustFontFallback: false, preload: false });
 const signature = Mrs_Saint_Delafield({ subsets: ["latin"], weight: "400", variable: "--font-signature", preload: false });
 
 export async function generateMetadata(): Promise<Metadata> {

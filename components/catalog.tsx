@@ -41,7 +41,7 @@ export function Catalog({ products }: { products: Product[] }) {
         <section key={title} className="mt-10">
           <h2 className="text-[1.6rem]">{title}</h2>
           <p className="mb-6 mt-1 text-muted">{note}</p>
-          <ul key={filter} className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-still={changed ? "" : undefined}>{list.map((p) => <li key={p.id} className="flex"><Card product={p} /></li>)}</ul>
+          <ul key={filter} className="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3" data-still={changed ? "" : undefined}>{list.map((p) => <li key={p.id} className="flex"><Card product={p} /></li>)}</ul>
         </section>
       ))}
       {shown.length === 0 && (
@@ -55,15 +55,17 @@ export function Catalog({ products }: { products: Product[] }) {
   );
 }
 
+/** On a phone, a course that isn't open yet gets a short row with a small picture, so what is open stays the biggest thing on the page. */
 function Card({ product: p }: { product: Product }) {
+  const row = !isOpen(p);
   return (
-    <article className="card flex w-full flex-col" style={{ "--mark": p.track ? MARKS[p.track] : undefined } as CSSProperties}>
-      <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className="border-b border-line" />
-      <div className="flex flex-1 flex-col gap-3 p-5">
+    <article className={`card flex w-full ${row ? "sm:flex-col" : "flex-col"}`} style={{ "--mark": p.track ? MARKS[p.track] : undefined } as CSSProperties}>
+      <Cover slug={p.slug} kind={p.kind} track={p.track} thumbnail={p.thumbnail} className={`border-line ${row ? "max-sm:!aspect-auto max-sm:!w-28 max-sm:shrink-0 max-sm:border-r sm:border-b" : "border-b"}`} />
+      <div className={`flex min-w-0 flex-1 flex-col ${row ? "gap-1.5 p-4 sm:gap-3 sm:p-5" : "gap-3 p-5"}`}>
         <p className="text-[0.85rem] text-low">{p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
-        <h3 className="text-[1.25rem] leading-[1.18]"><Link href={`/courses/${p.slug}`} className="after:absolute after:inset-0 after:z-10">{p.title}</Link></h3>
+        <h3 className={`leading-[1.18] ${row ? "text-[1.08rem] sm:text-[1.25rem]" : "text-[1.25rem]"}`}><Link href={`/courses/${p.slug}`} className="after:absolute after:inset-0 after:z-10">{p.title}</Link></h3>
         <p className="text-sm text-muted">{facts(p)}</p>
-        <div className="mt-auto flex min-h-12 items-end justify-between gap-4 pt-3"><LevelBadge level={p.level} />{isOpen(p) ? <Price product={p} className="text-xl font-semibold" /> : <Status tone="agents">Opening soon</Status>}</div>
+        <div className={`mt-auto flex items-end justify-between ${row ? "flex-wrap gap-x-4 gap-y-1 pt-1.5 sm:min-h-12 sm:pt-3" : "min-h-12 gap-4 pt-3"}`}><LevelBadge level={p.level} />{isOpen(p) ? <Price product={p} className="text-xl font-semibold" /> : <Status tone="agents">Opening soon</Status>}</div>
       </div>
     </article>
   );

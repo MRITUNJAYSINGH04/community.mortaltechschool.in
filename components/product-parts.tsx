@@ -22,7 +22,7 @@ export const Gallery = ({ p }: { p: Product }) => shows(p, "gallery") && p.page.
 /** Other things on sale, chosen in the admin panel. */
 export const More = ({ items }: { items: Product[] }) => (
   <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{items.map((m) => (
-    <li key={m.id}><Link href={`/courses/${m.slug}`} className="card block h-full"><Cover slug={m.slug} kind={m.kind} track={m.track} thumbnail={m.thumbnail} className="border-b border-line" /><span className="block p-5"><span className="block text-sm text-low">{kindName(m)}{m.lessons > 0 && `, ${plural(m.lessons, "lesson")}`}</span><span className="mt-1 block font-semibold">{m.title}</span>{!m.waitlist && <span className="mt-3 block"><Price product={m} className={isFree(m) ? "" : "font-semibold"} /></span>}</span></Link></li>
+    <li key={m.id}><Link href={`/courses/${m.slug}`} className="card flex h-full sm:flex-col"><Cover slug={m.slug} kind={m.kind} track={m.track} thumbnail={m.thumbnail} className="border-line max-sm:!aspect-auto max-sm:!w-28 max-sm:shrink-0 max-sm:border-r sm:border-b" /><span className="block min-w-0 p-4 sm:p-5"><span className="block text-sm text-low">{kindName(m)}{m.lessons > 0 && `, ${plural(m.lessons, "lesson")}`}</span><span className="mt-1 block font-semibold">{m.title}</span>{!m.waitlist && <span className="mt-3 block"><Price product={m} className={isFree(m) ? "" : "font-semibold"} /></span>}</span></Link></li>
   ))}</ul>
 );
 

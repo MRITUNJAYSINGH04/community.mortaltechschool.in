@@ -85,11 +85,11 @@ export default async function Page(props: Props) {
       {p.page.header && <img src={p.page.header} alt="" className="max-h-[22rem] w-full border-b border-line object-cover" />}
       <div className="wrap grid gap-x-14 lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:grid-rows-[auto_1fr]">
         {/* The band behind the heading runs the full width of the window. */}
-        <div className="relative min-w-0 pb-11 pt-9 before:absolute before:inset-y-0 before:-left-[100vw] before:-right-[100vw] before:border-b before:border-line before:bg-surface">
+        <div className="relative min-w-0 pb-7 pt-6 sm:pb-11 sm:pt-9 before:absolute before:inset-y-0 before:-left-[100vw] before:-right-[100vw] before:border-b before:border-line before:bg-surface">
           <div className="build relative">
             <p className="mb-5 text-sm text-low"><Link href={isCourse ? "/courses" : "/products"} className="hover:text-ink">{isCourse ? "Courses" : "Products"}</Link> / {p.kind === "course" && p.track ? TRACK_NAMES[p.track] : kindName(p)}</p>
             <h1 className="h1">{p.title}</h1>
-            <p className="mb-7 mt-4 max-w-2xl text-lg text-muted">{p.summary}</p>
+            <p className="mb-5 mt-4 max-w-2xl sm:mb-7 text-lg text-muted">{p.summary}</p>
             <div className="flex flex-wrap items-center gap-x-8 gap-y-3"><Instructor who={instructor} /><Readiness product={p} /><Joined p={p} /></div>
             {p.formerly && p.formerly !== p.title && <p className="mt-4 text-sm text-low">Previously sold as “{p.formerly}”.</p>}
             {shows(p, "highlights") && <dl className="mt-7 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
@@ -100,8 +100,8 @@ export default async function Page(props: Props) {
 
         <aside className="relative z-20 pt-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pb-16 lg:pt-9">
           <div className="overflow-hidden rounded-md border border-line bg-raised lg:sticky lg:top-[5.75rem]">
-            <Hero p={p} className={`border-b border-line ${p.page.video ? "" : "lg:[@media(max-height:760px)]:hidden"}`} />
-            <div className="build p-6">
+            <Hero p={p} className={`border-b border-line ${p.page.video ? "" : "max-lg:max-h-72 lg:[@media(max-height:760px)]:hidden"}`} />
+            <div className="build p-5 sm:p-6">
               {owned ? <p className="mb-4 font-semibold">You have this {p.kind}.</p> : p.waitlist ? <p className="mb-4"><strong className="block font-display text-xl font-semibold">Planned, not open yet</strong><span className="mt-1.5 block text-sm text-muted">There&apos;s no price or date so far. Join the waitlist and we&apos;ll write once, when it opens.</span></p> : <p className="mb-4"><Price product={p} className="text-[2.1rem] font-bold leading-none" /></p>}
               {action("mb-3 w-full")}
               {!owned && (p.ready || isPreorder(p)) && !isFree(p) && <UnderButton product={p} />}
@@ -127,9 +127,9 @@ export default async function Page(props: Props) {
           {isCourse && (
             <>
               {shows(p, "about") && <Part id="instructor" title="Your instructor">
-                <div className="panel flex flex-col gap-5 p-6 sm:flex-row">
+                <div className="panel flex flex-col gap-5 p-5 sm:flex-row sm:p-6">
                   <Avatar who={instructor} large />
-                  <div><h3 className="text-xl">{instructor.name}</h3><p className="text-sm text-low">{instructor.role}</p><p className="mt-3 text-muted">{instructor.bio}</p>{links.founder && <a className="link mt-3 inline-block text-sm" href={links.founder}>Instagram</a>}</div>
+                  <div><h3 className="text-xl">{instructor.name}</h3><p className="text-sm text-low">{instructor.role}</p><p className="mt-3 text-muted">{instructor.bio}</p>{links.founder && <a className="link tap text-sm lg:mt-3 lg:inline-block" href={links.founder}>Instagram</a>}</div>
                 </div>
               </Part>}
               {certified && <section id="certificate" className="pt-14"><CertificatePreview title={p.title} slug={p.slug} percent={p.passPercent} words={certificate} heading="text-[1.6rem]" /></section>}
@@ -140,14 +140,14 @@ export default async function Page(props: Props) {
       </div>
       {reviews.length > 0 && <div className="wrap pb-16"><Part id="reviews" title="What learners say"><Reviews reviews={reviews} /></Part></div>}
       {more.length > 0 && <div className="wrap pb-16"><Part id="more" title="You may also like"><More items={more} /></Part></div>}
-      <div className="sticky bottom-0 z-20 flex items-center justify-between gap-4 border-t border-edge bg-raised px-5 py-3 lg:hidden">
+      <div className="sticky bottom-0 z-20 flex items-center justify-between gap-4 border-t border-edge bg-raised px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 short:py-1.5 lg:hidden">
         {owned ? <span className="font-semibold max-sm:hidden">You have this {p.kind}.</span> : p.waitlist ? <span className="font-semibold">Planned</span> : <Price product={p} className="text-xl font-semibold" />}{action(owned ? "max-sm:w-full" : "")}
       </div>
     </main>
   );
 }
 
-const Part = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => <section id={id} className="scroll-mt-20 pt-12"><h2 className="mb-5 text-[1.6rem]">{title}</h2>{children}</section>;
+const Part = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => <section id={id} className="scroll-mt-20 pt-10 sm:pt-12"><h2 className="mb-5 text-[1.6rem]">{title}</h2>{children}</section>;
 
 /** Says how much of a course is really there today. */
 function Readiness({ product: p }: { product: Product }) {
