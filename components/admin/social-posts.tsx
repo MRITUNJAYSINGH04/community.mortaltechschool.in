@@ -105,7 +105,7 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
           </div>
         </div>
         <div className="grid min-w-0 gap-5">
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="label">Post to</legend>
             {accounts.length === 0 ? <p className="text-sm text-muted">Connect an account first.</p> : (
               <>
