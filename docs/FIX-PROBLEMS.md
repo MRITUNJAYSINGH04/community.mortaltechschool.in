@@ -83,7 +83,9 @@ flowchart TD
 | --- | --- |
 | A YouTube lesson doesn't play | On YouTube, the video must be **Public** or **Unlisted**, with **Allow embedding** on |
 | "We couldn't open this file" | The Drive link must be one file, not a folder, and shared as **Anyone with the link** |
-| Uploads fail | Settings, **File storage** must be on. One file can be up to 50 MB on Supabase's free plan |
+| Uploads fail | Settings, **File storage** must be on. A course file can be up to 50 MB on Supabase's free plan. A video for Social posts can be up to 500 MB |
+| "Turn on the Google Drive API" when uploading a big video | Open [this page](https://console.cloud.google.com/apis/library/drive.googleapis.com) in the Google project the site uses and press **Enable**. It is free. Until then, paste a Google Drive link |
+| A Google Drive link isn't accepted | In Google Drive press **Share** and choose **Anyone with the link**. It has to be one video or picture, not a folder |
 
 ## On your own computer
 

@@ -1,7 +1,7 @@
 /* Talks to Instagram, Facebook, YouTube and LinkedIn, only through their official APIs. */
 import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
-import { linkTo, type Media } from "./storage.ts";
+import { inDrive, linkTo, openMedia, type Media } from "./storage.ts";
 import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
 
 /**
@@ -18,13 +18,13 @@ export class SocialError extends Error {
 }
 
 type Json = Record<string, unknown>;
-export async function ask<T = Json>(url: string, options: { method?: string; token?: string; json?: unknown; form?: Record<string, string>; headers?: Record<string, string> } = {}): Promise<{ data: T; headers: Headers }> {
+export async function ask<T = Json>(url: string, options: { method?: string; token?: string; json?: unknown; form?: Record<string, string> | FormData; headers?: Record<string, string> } = {}): Promise<{ data: T; headers: Headers }> {
   let reply: Response;
   try {
     reply = await fetch(url, {
       method: options.method ?? (options.json || options.form ? "POST" : "GET"), cache: "no-store", signal: AbortSignal.timeout(45_000),
       headers: { ...(options.token && { Authorization: `Bearer ${options.token}` }), ...(options.json !== undefined && { "Content-Type": "application/json" }), ...options.headers },
-      body: options.json !== undefined ? JSON.stringify(options.json) : options.form ? new URLSearchParams(options.form) : undefined,
+      body: options.json !== undefined ? JSON.stringify(options.json) : options.form instanceof FormData ? options.form : options.form ? new URLSearchParams(options.form) : undefined,
     });
   } catch {
     throw new SocialError(`${new URL(url).hostname} didn't answer.`, true);
@@ -156,15 +156,21 @@ const instagram: Publish = async (a, token, work, step, save) => {
     if (data.status_code === "ERROR" || data.status_code === "EXPIRED") throw new SocialError(`Instagram couldn't use the file. ${data.status ?? ""}`.trim());
     return data.status_code;
   };
-  const source = async (m: Media) => (isVideo(m) ? { video_url: await linkTo(m, HOURS) } : { image_url: await linkTo(m, HOURS) });
+  const add = async (m: Media, more: Json) => {
+    if (!isVideo(m)) return make({ image_url: await linkTo(m, HOURS), ...more });
+    if (!inDrive(m)) return make({ video_url: await linkTo(m, HOURS), ...more });
+    const id = await make({ upload_type: "resumable", ...more });
+    await giveInstagram(id, token, m);
+    return id;
+  };
   if (!step.container) {
     if (work.media.length === 1) {
       const [m] = work.media as [Media];
-      return { wait: isVideo(m) ? 20 : 3, step: { container: await make({ ...(await source(m)), caption: work.caption, ...(isVideo(m) && { media_type: "REELS", share_to_feed: true }) }) } };
+      return { wait: isVideo(m) ? 20 : 3, step: { container: await add(m, { caption: work.caption, ...(isVideo(m) && { media_type: "REELS", share_to_feed: true }) }) } };
     }
     if (!step.children) {
       const children: string[] = [];
-      for (const m of work.media) children.push(await make({ ...(await source(m)), is_carousel_item: true, ...(isVideo(m) && { media_type: "VIDEO" }) }));
+      for (const m of work.media) children.push(await add(m, { is_carousel_item: true, ...(isVideo(m) && { media_type: "VIDEO" }) }));
       return { wait: work.media.some(isVideo) ? 20 : 3, step: { children } };
     }
     for (const child of step.children) if ((await state(child)) !== "FINISHED") return { wait: 20, step };
@@ -180,6 +186,12 @@ const instagram: Publish = async (a, token, work, step, save) => {
 const facebook: Publish = async (a, token, work, step, save) => {
   const page = `${GRAPH}/${a.external_id}`, out = (id: string) => ({ id, link: `https://www.facebook.com/${id}` });
   const video = work.media.find(isVideo);
+  if (video && inDrive(video)) {
+    const { session, id } = await giveFacebook(a.external_id, token, video);
+    await save({ sending: true });
+    await ask(`https://graph-video.facebook.com/${META}/${a.external_id}/videos`, { token, json: { upload_phase: "finish", upload_session_id: session, description: withLink(work), ...(work.title && { title: work.title }) } });
+    return out(id);
+  }
   if (video) {
     await save({ sending: true });
     return out((await ask<{ id: string }>(`${page}/videos`, { token, json: { file_url: await linkTo(video, HOURS), description: withLink(work), ...(work.title && { title: work.title }) } })).data.id);
@@ -195,11 +207,63 @@ const facebook: Publish = async (a, token, work, step, save) => {
   return out((await ask<{ id: string }>(`${page}/feed`, { token, json: { message: work.caption, ...(work.link && { link: work.link }), ...(photos.length && { message: withLink(work), link: undefined, attached_media: photos.map((id) => ({ media_fbid: id })) }) } })).data.id);
 };
 
-/** Streams the file from our storage, so a big video never has to fit in memory. */
+/** Streams the file from where it is kept, so a big video never has to fit in memory. */
 async function open(m: Media): Promise<ReadableStream<Uint8Array>> {
-  const link = await linkTo(m, HOURS), reply = await fetch(link.startsWith("/") ? `http://localhost:${process.env.PORT ?? 3000}${link}` : link).catch(() => null);
-  if (!reply?.ok || !reply.body) throw new SocialError("The uploaded file couldn't be read.", true);
-  return reply.body;
+  const found = await openMedia(m).catch(() => null);
+  if (!found) throw new SocialError("The file couldn't be read. If it is a Google Drive link, check that anyone with the link can open it.", true);
+  return found.body;
+}
+/** Takes a file apart in order, as many bytes at a time as asked for. Only one piece is in memory at a time. */
+export function cutter(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  let rest = new Uint8Array(0);
+  return {
+    async take(size: number): Promise<Uint8Array<ArrayBuffer>> {
+      const piece = new Uint8Array(size);
+      for (let filled = 0; filled < size; ) {
+        if (!rest.length) {
+          const { done, value } = await reader.read();
+          if (done) throw new SocialError("The file ended too early.", true);
+          rest = new Uint8Array(value);
+        }
+        const part = rest.subarray(0, size - filled);
+        piece.set(part, filled);
+        filled += part.length;
+        rest = rest.subarray(part.length);
+      }
+      return piece;
+    },
+    stop: () => void reader.cancel().catch(() => {}),
+  };
+}
+
+/** Sends a video that is kept on Google Drive straight to Instagram. Meta won't fetch it from our own address, and this also works for the biggest ones. */
+async function giveInstagram(container: string, token: string, m: Media) {
+  const reply = await fetch(`https://rupload.facebook.com/ig-api-upload/${META}/${container}`, {
+    method: "POST", headers: { Authorization: `OAuth ${token}`, offset: "0", file_size: String(m.size), "Content-Length": String(m.size), "Content-Type": "application/octet-stream" },
+    body: await open(m), duplex: "half", cache: "no-store", signal: AbortSignal.timeout(270_000),
+  } as RequestInit).catch(() => { throw new SocialError("Instagram stopped listening during the upload.", true); });
+  const data = (await reply.json().catch(() => ({}))) as { success?: boolean; debug_info?: { retriable?: boolean; message?: string } };
+  if (!reply.ok || !data.success) throw new SocialError(`Instagram didn't take the file. ${data.debug_info?.message ?? `Error ${reply.status}.`}`.slice(0, 280), data.debug_info?.retriable ?? reply.status >= 500, reply.status === 401);
+}
+
+/** The same for a Facebook Page, which says which part it wants next. Nothing is public until `finish`. */
+async function giveFacebook(page: string, token: string, m: Media): Promise<{ session: string; id: string }> {
+  type Turn = { upload_session_id?: string; video_id?: string; start_offset: string; end_offset: string };
+  const url = `https://graph-video.facebook.com/${META}/${page}/videos`;
+  let { data } = await ask<Turn>(url, { token, json: { upload_phase: "start", file_size: m.size } });
+  const session = data.upload_session_id ?? "", id = data.video_id ?? "", file = cutter(await open(m));
+  try {
+    for (let at = 0; Number(data.start_offset) < Number(data.end_offset); ) {
+      if (Number(data.start_offset) !== at) throw new SocialError("Facebook lost its place in the upload.", true);
+      const form = new FormData(), size = Number(data.end_offset) - at;
+      form.set("upload_phase", "transfer"); form.set("upload_session_id", session); form.set("start_offset", String(at));
+      form.set("video_file_chunk", new Blob([await file.take(size)]), "part.mp4");
+      ({ data } = await ask<Turn>(url, { token, form }));
+      at += size;
+    }
+  } finally { file.stop(); }
+  return { session, id };
 }
 
 const youtube: Publish = async (a, token, work, step, save) => {
@@ -229,8 +293,8 @@ const linkedin: Publish = async (a, token, work, step, save) => {
   let content: Json | undefined;
   if (video && !step.asset) {
     const { data: { value } } = await ask<{ value: { video: string; uploadToken: string; uploadInstructions: { uploadUrl: string; firstByte: number; lastByte: number }[] } }>(`${api}/videos?action=initializeUpload`, { token, headers, json: { initializeUploadRequest: { owner, fileSizeBytes: video.size, uploadCaptions: false, uploadThumbnail: false } } });
-    const file = new Uint8Array(await new Response(await open(video)).arrayBuffer()), tags: string[] = []; // 50 MB at most
-    for (const part of value.uploadInstructions) tags.push(await put(part.uploadUrl, file.slice(part.firstByte, part.lastByte + 1), part.lastByte + 1 - part.firstByte, false));
+    const parts = value.uploadInstructions.toSorted((x, y) => x.firstByte - y.firstByte), tags: string[] = [], file = cutter(await open(video));
+    try { for (const part of parts) { const piece = await file.take(part.lastByte + 1 - part.firstByte); tags.push(await put(part.uploadUrl, piece, piece.length, false)); } } finally { file.stop(); }
     await ask(`${api}/videos?action=finalizeUpload`, { token, headers, json: { finalizeUploadRequest: { video: value.video, uploadToken: value.uploadToken, uploadedPartIds: tags } } });
     return { wait: 30, step: { asset: value.video } };
   }
@@ -287,15 +351,57 @@ export const instagramLive = async (a: OpenAccount): Promise<string[]> =>
 
 /** `kind` is how the message came in: written to us, as a reply to a story, or with a post or reel in it. */
 export type Message = { id: string; from: string; username: string; text: string; at: Date; kind: "dm" | "story" | "share" | "other" };
-type Talk = { data?: { updated_time?: string; messages?: { data?: { id: string; created_time: string; from?: { id?: string; username?: string }; message?: string; story?: { mention?: unknown; reply_to?: unknown }; shares?: { data?: unknown[] } }[] } }[] };
+type Heard = { id: string; created_time: string; from?: { id?: string; username?: string }; message?: string; story?: { mention?: unknown; reply_to?: unknown }; shares?: { data?: unknown[] } };
+type Talk = { id?: string; updated_time?: string; messages?: { data?: Heard[] } };
+const WORDS = "id,created_time,from,message", DAY = 86_400_000;
 
-/** What people wrote to the account in the last day, oldest first. */
-export async function instagramMessages(a: OpenAccount): Promise<Message[]> {
-  const token = await freshToken(a), read = (extra: string) => ask<Talk>(`${GRAPH}/${a.external_id}/conversations?limit=25&fields=${encodeURIComponent(`updated_time,messages.limit(6){id,created_time,from,message${extra}}`)}`, { token });
-  // The story and the shared post aren't in every version of Instagram's answer. Without them, the plain messages still come.
-  const { data } = await read(",story,shares").catch((error: SocialError) => { if (error.again || error.account) throw error; return read(""); });
-  return (data.data ?? []).flatMap((t) => t.messages?.data ?? []).map((m): Message => ({ id: m.id, from: m.from?.id ?? "", username: m.from?.username ?? "", text: m.message ?? "", at: new Date(m.created_time), kind: m.story ? (m.story.mention ? "other" : "story") : m.shares?.data?.length ? "share" : "dm" }))
-    .filter((m) => m.from && m.from !== a.external_id && m.username !== a.handle && Date.now() - m.at.getTime() < 86_400_000).sort((x, y) => x.at.getTime() - y.at.getTime());
+/** Tries again with less each time Instagram says it was asked for too much, or just fails for a moment. */
+async function lighter<T>(sizes: number[], run: (size: number) => Promise<T>): Promise<T> {
+  for (let n = 0; ; n++) {
+    try { return await run(sizes[n]!); } catch (error) {
+      if (!(error instanceof SocialError) || !error.again || n === sizes.length - 1) throw error;
+      await new Promise((done) => setTimeout(done, 400 * (n + 1)));
+    }
+  }
+}
+/** The story and the shared post aren't in every version of Instagram's answer. Without them, the plain messages still come. */
+const withExtras = <T,>(run: (extra: string) => Promise<T>) => run(",story,shares").catch((error: SocialError) => { if (error.again || error.account) throw error; return run(""); });
+
+/**
+ * What people wrote since `since`, oldest first, and the moment to go on from next time.
+ * Asking for every conversation with its messages at once is often too much for Instagram. So we first ask only which conversations changed, and then read just those.
+ */
+export async function instagramMessages(a: OpenAccount, since: number): Promise<{ messages: Message[]; upTo: number }> {
+  const token = await freshToken(a), list = `${GRAPH}/${a.external_id}/conversations`, started = Date.now(), from = Math.max(since, started - DAY);
+  const changed: Talk[] = [];
+  for (let after = "", page = 0; page < 4; page++) {
+    const { data } = await lighter([25, 10, 5], (limit) => ask<{ data?: Talk[]; paging?: { next?: string; cursors?: { after?: string } } }>(`${list}?${new URLSearchParams({ fields: "id,updated_time", limit: String(limit), ...(after && { after }) })}`, { token }));
+    const fresh = (data.data ?? []).filter((t) => t.id && !(t.updated_time && new Date(t.updated_time).getTime() < from));
+    changed.push(...fresh);
+    after = data.paging?.cursors?.after ?? "";
+    if (!fresh.length || fresh.length < (data.data ?? []).length || !data.paging?.next || !after) break;
+  }
+  const heard: Heard[] = [], missed: number[] = [];
+  let refused = false, last: unknown;
+  // Two at a time, because Instagram allows two of these calls a second.
+  for (let n = 0; n < changed.length && !refused; n += 2)
+    await Promise.all(changed.slice(n, n + 2).map(async (t) => {
+      try {
+        const { data } = await lighter([8, 3, 1], (limit) => withExtras((extra) => ask<Talk>(`${GRAPH}/${t.id}?fields=${encodeURIComponent(`messages.limit(${limit}){${WORDS}${extra}}`)}`, { token })));
+        heard.push(...(data.messages?.data ?? []));
+      } catch (error) {
+        if (!(error instanceof SocialError) || error.account) throw error;
+        last = error;
+        if (error.again) missed.push(t.updated_time ? new Date(t.updated_time).getTime() : from); else refused = true;
+      }
+    }));
+  // An account whose conversations can't be opened one by one is read the other way, all in one.
+  if (refused) heard.push(...((await lighter([10, 5, 2], (limit) => withExtras((extra) => ask<{ data?: Talk[] }>(`${list}?limit=${limit}&fields=${encodeURIComponent(`updated_time,messages.limit(5){${WORDS}${extra}}`)}`, { token })))).data.data ?? []).flatMap((t) => t.messages?.data ?? []));
+  else if (missed.length && missed.length === changed.length) throw last;
+  const messages = heard.map((m): Message => ({ id: m.id, from: m.from?.id ?? "", username: m.from?.username ?? "", text: m.message ?? "", at: new Date(m.created_time), kind: m.story ? (m.story.mention ? "other" : "story") : m.shares?.data?.length ? "share" : "dm" }))
+    .filter((m) => m.from && m.from !== a.external_id && m.username !== a.handle && started - m.at.getTime() < DAY).sort((x, y) => x.at.getTime() - y.at.getTime());
+  // A little overlap, because Instagram's clock isn't ours. What we already heard is skipped.
+  return { messages, upTo: Math.min(started, ...missed) - 120_000 };
 }
 
 /** Instagram only tells us this about people who have written to the account. */

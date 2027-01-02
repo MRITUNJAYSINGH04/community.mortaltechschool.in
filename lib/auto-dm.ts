@@ -149,7 +149,12 @@ export async function findPeople() {
   await Promise.all((await openAccounts()).filter((a) => a.platform === "instagram" && !a.problem).map(async (a) => {
     const mine = rules.filter(isFor(a));
     if (talks && (asked.has(a.id) || mine.some((r) => r.trigger !== "comment" && r.trigger !== "live")))
-      try { for (const m of await instagramMessages(a)) await hear(a, m, mine); } catch (error) { await trouble(a, error, "messages"); }
+      try {
+        const key = `dm_since:${a.id}`, [seen] = await query<{ value: string }>("select value from admin_state where key = $1", [key]);
+        const { messages, upTo } = await instagramMessages(a, Number(seen?.value) || 0);
+        for (const m of messages) await hear(a, m, mine);
+        await query("insert into admin_state (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value, at = now()", [key, String(upTo)]);
+      } catch (error) { await trouble(a, error, "messages"); }
     if (!comments) return;
     try {
       const latest = needsPosts(a, mine) ? await instagramPosts(a, 8) : [], on = mine.filter((r) => r.trigger === "comment");

@@ -91,6 +91,34 @@ const access = async () => {
   return (await token({ grant_type: "refresh_token", refresh_token: refresh })).access_token;
 };
 
+// ---- Big videos, kept in the owner's Drive until they have been posted
+let driveToken: { value: string; until: number; account: string } | null = null;
+/** The Sheet's connection also lets this site keep its own files in the same Drive. It can't see any other file there. */
+export const driveReady = async () => Boolean(await readSecret("google_sheet"));
+async function drive(route: string, options: RequestInit & { headers?: Record<string, string> } = {}): Promise<Response> {
+  const account = (await readSecret("google_sheet")) ?? "";
+  if (driveToken?.account !== account || driveToken.until < Date.now()) driveToken = { value: await access(), until: Date.now() + 45 * 60_000, account };
+  const reply = await fetch(`https://www.googleapis.com/${route}`, { cache: "no-store", ...options, headers: { ...options.headers, Authorization: `Bearer ${driveToken.value}` } });
+  if (reply.ok || (reply.status === 404 && options.method === "DELETE")) return reply; // deleting what is already gone is fine
+  const why = ((await reply.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? "";
+  if (reply.status === 401) driveToken = null;
+  throw new GoogleProblem(/has not been used|is disabled/i.test(why) ? "Turn on the Google Drive API in Google Cloud first." : /quota|storage/i.test(why) ? "Your Google Drive is full. Make some room there first." : `Google Drive refused this (${reply.status}).`);
+}
+/** An address the browser sends one file to, in pieces, and the ID the file will have. */
+export async function startDrive(file: { name: string; type: string; size: number }, origin: string): Promise<{ id: string; url: string }> {
+  const { ids: [id] } = (await (await drive("drive/v3/files/generateIds?count=1", { signal: AbortSignal.timeout(15_000) })).json()) as { ids: [string] };
+  const reply = await drive("upload/drive/v3/files?uploadType=resumable&fields=id", {
+    method: "POST", signal: AbortSignal.timeout(15_000), headers: { "Content-Type": "application/json", "X-Upload-Content-Type": file.type, "X-Upload-Content-Length": String(file.size), Origin: origin },
+    body: JSON.stringify({ id, name: `Mortal Tech School post: ${file.name}`, mimeType: file.type }),
+  });
+  const url = reply.headers.get("location");
+  if (!url) throw new GoogleProblem("Google Drive didn't start the upload. Try again.");
+  return { id, url };
+}
+export const driveSize = async (id: string) => Number(((await (await drive(`drive/v3/files/${id}?fields=size`, { signal: AbortSignal.timeout(15_000) })).json()) as { size?: string }).size ?? 0);
+export const readDrive = (id: string, range?: string) => drive(`drive/v3/files/${id}?alt=media`, range ? { headers: { Range: range } } : {});
+export const deleteDrive = (id: string) => drive(`drive/v3/files/${id}`, { method: "DELETE", signal: AbortSignal.timeout(15_000) });
+
 /** A new Sheet in the owner's Drive. Nobody else can open it unless the owner shares it. */
 export async function makeSheet(key?: string): Promise<string> {
   const sheet = await api<{ spreadsheetId: string; properties: { title: string } }>(key ?? (await access()), "", { properties: { title: "Mortal Tech School: users and orders" } });

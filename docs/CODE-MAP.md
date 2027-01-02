@@ -101,6 +101,7 @@ In `app/api/admin/`. Each one checks who is asking.
 | [sheet/route.ts](../app/api/admin/sheet/route.ts) | `/api/admin/sheet` | Sends rows to the Google Sheet when the admin asks. |
 | [short-links/route.ts](../app/api/admin/short-links/route.ts) | `/api/admin/short-links` | Makes, edits or deletes short links. |
 | [social/accounts/route.ts](../app/api/admin/social/accounts/route.ts) | `/api/admin/social/accounts` | Adds, changes or removes a connected social account. |
+| [social/drive/route.ts](../app/api/admin/social/drive/route.ts) | `/api/admin/social/drive` | Adds a video or picture to a social post from a Google Drive link. |
 | [social/posts/route.ts](../app/api/admin/social/posts/route.ts) | `/api/admin/social/posts` | Saves, schedules, retries or deletes social posts. |
 | [social/rules/route.ts](../app/api/admin/social/rules/route.ts) | `/api/admin/social/rules` | Saves, switches or deletes an Instagram auto DM, with its follow-ups. |
 | [social/youtube/route.ts](../app/api/admin/social/youtube/route.ts) | `/api/admin/social/youtube` | Reads YouTube comments and videos, answers comments, and starts an upload. |
@@ -137,7 +138,7 @@ In `app/api/`.
 | [images/[id]/route.ts](../app/api/images/%5Bid%5D/route.ts) | `/api/images/[id]` | Cover pictures uploaded in the admin panel. They never change, so browsers and Vercel can keep them. |
 | [leads/route.ts](../app/api/leads/route.ts) | `/api/leads` | Saves an email on a waitlist. |
 | [lessons/[lessonId]/route.ts](../app/api/lessons/%5BlessonId%5D/route.ts) | `/api/lessons/[lessonId]` | With ?open, sends an enrolled student on to a lesson's lab or tool, so the address itself never appears in the page. Without it, returns the text of a free preview. |
-| [media/[id]/route.ts](../app/api/media/%5Bid%5D/route.ts) | `/api/media/[id]` | Serves an uploaded file on your own computer, through the same kind of short-lived address Supabase gives on the live site. |
+| [media/[id]/route.ts](../app/api/media/%5Bid%5D/route.ts) | `/api/media/[id]` | Hands out an uploaded file through an address that only works for a while: for Instagram and Facebook to fetch a picture that is on Google Drive, for the admin's preview of a Drive video, and for everything on your own computer. |
 | [notes/route.ts](../app/api/notes/route.ts) | `/api/notes` | Saves a student's note on a lesson. |
 | [payments/link/route.ts](../app/api/payments/link/route.ts) | `/api/payments/link` | Step 1 of paying on a payment link: makes the Razorpay order. |
 | [payments/razorpay/create-order/route.ts](../app/api/payments/razorpay/create-order/route.ts) | `/api/payments/razorpay/create-order` | Step 1 of buying: works out the price on the server and makes the Razorpay order. |
@@ -174,7 +175,7 @@ In `app/`.
 | [opengraph-image.tsx](../app/opengraph-image.tsx) |  | Draws the picture that shows when someone shares the site's link. |
 | [p/[slug]/page.tsx](../app/p/%5Bslug%5D/page.tsx) | `/p/[slug]` | A product on a page of its own, without the site's menu. Hidden products are sold this way. |
 | [pay/[slug]/page.tsx](../app/pay/%5Bslug%5D/page.tsx) | `/pay/[slug]` | A payment link's page. |
-| [robots.ts](../app/robots.ts) |  | Tells search engines which pages to leave out. |
+| [robots.ts](../app/robots.ts) |  | Tells search engines which pages to leave out. Meta also looks here before it fetches a picture for a post. |
 | [sitemap.ts](../app/sitemap.ts) |  | The list of pages for search engines. |
 
 ## Pieces of the admin panel
@@ -365,6 +366,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [sheet-names.ts](../lib/sheet-names.ts) | Writes countries, fields and contacts in plain words for the Sheet. |
 | [sheet.ts](../lib/sheet.ts) | Keeps the Google Sheet the same as the database, through the script in integrations/google-sheet. Database triggers put the ID of every changed row in sheet_queue. |
 | [short-links.ts](../lib/short-links.ts) | Short links. |
+| [shrink-video.ts](../lib/shrink-video.ts) | Makes a smaller copy of a video in the browser, for Instagram's 300 MB. Nothing is sent anywhere while it works. |
 | [signed-in.ts](../lib/signed-in.ts) | The last step after signing in with Google or GitHub. |
 | [site-content.ts](../lib/site-content.ts) | Everything that can be changed under Appearance, with what it says until someone changes it. |
 | [site-input.ts](../lib/site-input.ts) | Checks what Appearance sends before it is saved. |
@@ -376,7 +378,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [social-rules.ts](../lib/social-rules.ts) | What each platform accepts in a post. |
 | [social.ts](../lib/social.ts) | Connected accounts and posts. Keys are sealed, and never sent to a browser. |
 | [source.ts](../lib/source.ts) | Where a visitor came from: a tag we put on a shared link, or the site that sent them. Kept for this visit only, so a sale can be matched to it. |
-| [storage.ts](../lib/storage.ts) | Uploaded files, in Supabase's private storage, or a folder on your own computer. |
+| [storage.ts](../lib/storage.ts) | Uploaded files: in Supabase's private storage, in the owner's Google Drive when they are big, or in a folder on your own computer. |
 | [store.ts](../lib/store.ts) | Courses, lessons, orders, access, progress and certificates: the main questions the site asks its database. Whether someone may open something is decided here. |
 | [streak.ts](../lib/streak.ts) | Counts a study streak. |
 | [supabase.ts](../lib/supabase.ts) | Sign-in with Google or GitHub through Supabase. |
@@ -388,7 +390,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [who.ts](../lib/who.ts) | Which admin is making a change, for the log. |
 | [worker.ts](../lib/worker.ts) | Does the work that waits: posts, auto DMs, follow-ups, YouTube replies, and the nightly clean-up. The minute clock starts it. |
 | [youtube-player.ts](../lib/youtube-player.ts) | YouTube's own player script, loaded once and only when a video is needed. |
-| [youtube-upload.ts](../lib/youtube-upload.ts) | Sends a video from the browser straight to YouTube in pieces. If the connection drops, it asks YouTube how much arrived and goes on from there. |
+| [youtube-upload.ts](../lib/youtube-upload.ts) | Sends a file from the browser straight to YouTube or Google Drive in pieces. If the connection drops, it asks how much arrived and goes on from there. |
 | [youtube.ts](../lib/youtube.ts) | YouTube videos, comments and auto replies. |
 
 ## Checks
@@ -398,6 +400,7 @@ In `tests/`.
 | File | What it does |
 | --- | --- |
 | [app-secret.test.ts](../tests/app-secret.test.ts) | The secret that signs logins. |
+| [big-videos.test.ts](../tests/big-videos.test.ts) | Reading Instagram messages when Instagram says it is too much, and the sums behind big videos. |
 | [database-url.test.ts](../tests/database-url.test.ts) | The database address. |
 | [dm-text.test.ts](../tests/dm-text.test.ts) | Words that start an auto DM. |
 | [fake-sheet.mjs](../tests/fake-sheet.mjs) | Runs the real Apps Script against a pretend Google Sheet, so the script itself is tested and not a copy of it. |

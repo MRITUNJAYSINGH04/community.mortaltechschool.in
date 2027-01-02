@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Account, Platform, Post, PostMedia } from "@/lib/social";
-import { problemsFor } from "@/lib/social-rules";
+import { INSTAGRAM_MOST, problemsFor, TOO_BIG } from "@/lib/social-rules";
+import { shrinkVideo } from "@/lib/shrink-video";
 import { toJpeg } from "@/lib/social-picture";
-import { fileSize, uploadFile } from "@/lib/upload";
+import { addFromDrive, fileSize, uploadFile, type Uploaded } from "@/lib/upload";
 import { Note } from "./note";
 import { Face, PlatformIcon } from "./platform";
 import { useAct } from "./use-act";
@@ -25,7 +26,8 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
   const router = useRouter(), { act, busy, note, setNote } = useAct();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [uploading, setUploading] = useState("");
-  const [fit, setFit] = useState(true);
+  const [fit, setFit] = useState(true), [small, setSmall] = useState(true), [drive, setDrive] = useState("");
+  useEffect(() => { if (!uploading) return; const warn = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", warn); return () => removeEventListener("beforeunload", warn); }, [uploading]);
   const top = useRef<HTMLFormElement>(null);
   const set = (part: Partial<Draft>) => setDraft((d) => ({ ...d, ...part }));
   const platforms = (Object.keys(NAMES) as Platform[]).filter((p) => accounts.some((a) => a.platform === p));
@@ -39,13 +41,27 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
     event.target.value = "";
     setNote(null);
     for (const given of files) {
-      const file = given.type.startsWith("image/") ? await toJpeg(given, fit) : given;
+      let file = given;
+      if (given.type.startsWith("image/")) file = await toJpeg(given, fit);
+      else if (small && given.size > INSTAGRAM_MOST) {
+        const made = await shrinkVideo(given, INSTAGRAM_MOST, (n) => setUploading(`Making ${given.name} smaller: ${n}%. Keep this page open.`));
+        if (!made.ok) { setNote({ text: `${made.message} You can untick "Make bigger videos fit Instagram" to post it everywhere else.`, bad: true }); break; }
+        file = made.file;
+      }
       const reply = await uploadFile(file, "social", (n) => setUploading(`Uploading ${given.name}: ${n}%`));
       if (!reply.ok) { setNote({ text: reply.message, bad: true }); break; }
-      const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
-      setDraft((d) => ({ ...d, media: [...d.media, { ...reply.file, preview }] }));
+      keep(reply.file, file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined);
     }
     setUploading("");
+  }
+  const keep = (file: Uploaded, preview?: string) => setDraft((d) => ({ ...d, media: [...d.media, { ...file, preview }] }));
+  async function addDrive() {
+    if (!drive.trim() || uploading) return;
+    setNote(null); setUploading("Looking at the file on Google Drive…");
+    const reply = await addFromDrive(drive.trim());
+    setUploading("");
+    if (!reply.ok) return setNote({ text: reply.message, bad: true });
+    keep(reply.file); setDrive("");
   }
   async function save(asDraft: boolean) {
     const reply = await act("/api/admin/social/posts", { id: draft.id, title: draft.title, caption: draft.caption, link: draft.link, privacy: draft.privacy, media: draft.media.map((m) => m.id), accounts: draft.accounts, runAt: draft.at ? new Date(draft.at).toISOString() : null, draft: asDraft }, "POST",
@@ -74,7 +90,12 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
                 <button type="button" className="link mt-1 text-sm text-muted" onClick={() => set({ media: draft.media.filter((_, n) => n !== i) })}>Remove<span className="sr-only"> {m.name}</span></button></li>
             ))}</ul>}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><label className={`btn focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal ${uploading ? "pointer-events-none opacity-60" : ""}`}>Upload<input type="file" multiple accept="image/*,video/mp4,video/quicktime" disabled={Boolean(uploading)} className="sr-only" onChange={add} /></label>
-              <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={fit} onChange={(e) => setFit(e.target.checked)} />Trim pictures to fit Instagram</label><span role="status" className="text-sm text-muted">{uploading || "MP4 or MOV, up to 50 MB"}</span></div>
+              <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={fit} onChange={(e) => setFit(e.target.checked)} />Trim pictures to fit Instagram</label>
+              <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={small} onChange={(e) => setSmall(e.target.checked)} />Make bigger videos fit Instagram (300 MB)</label></div>
+            <p role="status" className="mt-2 text-sm text-muted">{uploading || "MP4 or MOV, up to 500 MB"}</p>
+            <div className="mt-4"><label className="label" htmlFor="from-drive">Or paste a Google Drive link</label>
+              <div className="flex flex-wrap gap-2"><input id="from-drive" type="url" maxLength={1000} placeholder="https://drive.google.com/file/d/…" className="field min-w-0 flex-1 basis-56" value={drive} onChange={(e) => setDrive(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addDrive(); } }} /><button type="button" className="btn" disabled={!drive.trim() || Boolean(uploading)} onClick={addDrive}>Add</button></div>
+              <span className="mt-1 block text-sm text-low">In Google Drive press Share, and choose Anyone with the link. Keep the file there until the post is out.</span></div>
           </div>
           <label><span className="label">Caption</span><textarea rows={7} maxLength={5000} className="field" value={draft.caption} onChange={(e) => set({ caption: e.target.value })} /><span className="mt-1 block text-right font-mono text-xs text-low">{draft.caption.length}</span></label>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -96,7 +117,7 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
             )}
           </fieldset>
           <label><span className="label">When</span><input type="datetime-local" className="field" value={draft.at} onChange={(e) => set({ at: e.target.value })} /><span className="mt-1 block text-sm text-low">Leave it empty to post now. This is your own local time.</span></label>
-          {problems.length > 0 && <ul className="grid gap-1.5 border-l-2 border-warn pl-3 text-sm">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+          {problems.length > 0 && <ul className="grid gap-1.5 border-l-2 border-warn pl-3 text-sm">{problems.map((p) => <li key={p}>{p}{p === TOO_BIG && " Upload the file here with \"Make bigger videos fit Instagram\" ticked, or untick Instagram."}</li>)}</ul>}
           <div className="flex flex-wrap gap-3"><button className="btn btn-main" disabled={busy || Boolean(uploading) || !chosen.length || problems.length > 0}>{draft.at ? "Schedule" : "Post now"}{chosen.length > 1 && ` to ${chosen.length}`}</button><button type="button" className="btn" disabled={busy || Boolean(uploading)} onClick={() => save(true)}>Save draft</button>{draft.id && <button type="button" className="btn" onClick={() => setDraft(EMPTY)}>Stop editing</button>}</div>
           <Note note={note} />
         </div>
