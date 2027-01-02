@@ -6,18 +6,14 @@ import { z } from "zod";
 import { DatabaseDown } from "./db.ts";
 import { currentAdmin, mayOpen } from "./admin.ts";
 import { isPhoneEmail } from "./phone.ts";
+import { Problem } from "./problem.ts";
 import { SECTIONS, type Admin, type Section } from "./sections.ts";
 import { readStudentToken, STUDENT_COOKIE } from "./session.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
 
-export const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address.")).refine((v) => !isPhoneEmail(v), "Enter a valid email address.");
+export { Problem };
 
-/** An error whose message is safe to show the visitor. */
-export class Problem extends Error {
-  constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}) {
-    super(message);
-  }
-}
+export const email = z.string().trim().toLowerCase().max(200).pipe(z.email("Enter a valid email address.")).refine((v) => !isPhoneEmail(v), "Enter a valid email address.");
 
 /** Stops other websites from using a visitor's cookies against our API. */
 function checkOrigin(request: Request) {

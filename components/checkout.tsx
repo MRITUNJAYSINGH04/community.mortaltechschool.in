@@ -4,6 +4,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isFree, isPreorder, type Product } from "@/lib/catalog";
+import { confirmPaid, pending, type Paid } from "@/lib/confirm-payment";
 import { format, lessPercent, plus } from "@/lib/pricing";
 import { loadRazorpay, type Receipt } from "@/lib/razorpay-window";
 import { trafficSource } from "@/lib/source";
@@ -23,15 +24,11 @@ type View =
   | { step: "busy"; message: string }
   | { step: "problem"; message: string }
   | { step: "switched"; order: Order; from: string }
-  | { step: "paid"; paymentId: string; url: string; thanks?: { text?: string; link?: string } }
+  | ({ step: "paid" } & Paid)
   | { step: "unconfirmed"; receipt: Receipt; message: string };
 
-/** Keeps an unconfirmed payment in this browser, so closing the tab at the wrong moment does not lose the purchase. */
-const pending = {
-  read: (slug: string): Receipt | null => { try { return JSON.parse(localStorage.getItem(`mts_pending_${slug}`) ?? "null"); } catch { return null; } },
-  save: (slug: string, receipt: Receipt) => { try { localStorage.setItem(`mts_pending_${slug}`, JSON.stringify(receipt)); } catch { /* storage is blocked */ } },
-  clear: (slug: string) => { try { localStorage.removeItem(`mts_pending_${slug}`); } catch { /* storage is blocked */ } },
-};
+/** Products whose payment is being confirmed right now. The page can hold two of these buttons, and only one should ask. */
+const confirming = new Set<string>();
 
 /**
  * One press opens Razorpay. Someone who isn't signed in does that first, in a window on this page, and Razorpay follows by itself.
@@ -87,7 +84,15 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
     const found = shared && !special && !free ? await tryCode(product, shared) : null;
     start(typeof found === "string" ? null : found);
   });
-  useEffect(() => { const soon = setTimeout(() => void comeBack()); return () => clearTimeout(soon); }, []); // once the window itself is on the page
+  /** A payment from an earlier visit that was never confirmed finishes by itself, with nothing to press. */
+  const finishEarlier = useEffectEvent(() => {
+    const receipt = pending.read(product.slug);
+    if (!me || !receipt || confirming.has(product.slug)) return false;
+    dialog.current?.showModal();
+    void confirmPayment(receipt);
+    return true;
+  });
+  useEffect(() => { const soon = setTimeout(() => { if (!finishEarlier()) void comeBack(); }); return () => clearTimeout(soon); }, []); // once the window itself is on the page
 
   const show = (next: View) => { setView(next); if (!dialog.current?.open) dialog.current?.showModal(); };
 
@@ -109,13 +114,16 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
   }
 
   async function confirmPayment(receipt: Receipt) {
+    confirming.add(product.slug);
     setView({ step: "busy", message: "Confirming your payment" });
-    const reply = await send<{ paymentId: string; url: string; thanks?: { text?: string; link?: string } }>("/api/payments/razorpay/verify", receipt);
+    const reply = await confirmPaid(product.slug, receipt);
+    confirming.delete(product.slug);
     if (reply.ok) {
-      pending.clear(product.slug);
-      return setView({ step: "paid", ...reply.data });
+      setView({ step: "paid", ...reply.data });
+      // Straight into the course, unless there is a message to read first.
+      if (!reply.data.thanks?.text && !reply.data.thanks?.link) setTimeout(() => location.assign(reply.data.url), 1200);
+      return;
     }
-    if (reply.status === 410) pending.clear(product.slug);
     setView({ step: "unconfirmed", receipt, message: reply.message });
   }
 
@@ -207,7 +215,7 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
           </div>
         ) : (
           <div role="alert">
-            <p>{view.message} If money left your account, don&apos;t pay again.</p>
+            <p>{view.message} If money left your account, don&apos;t pay again. We keep checking with Razorpay, and it opens by itself as soon as they confirm. You can close this page.</p>
             <button type="button" onClick={() => confirmPayment(view.receipt)} className="btn btn-main mt-4 w-full">Check again</button>
             <p className="mt-4 text-sm text-muted">Still stuck? Email <a className="link" href={`mailto:${SUPPORT}?subject=Payment ${view.receipt.razorpay_payment_id}`}>{SUPPORT}</a> with payment ID <span className="break-all font-mono text-ink">{view.receipt.razorpay_payment_id}</span>.</p>
           </div>

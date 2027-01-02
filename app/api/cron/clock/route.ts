@@ -2,7 +2,7 @@
 import { after } from "next/server";
 import { same } from "@/lib/session";
 import { sheetReady, syncSheet } from "@/lib/sheet";
-import { clockKey, daily, runDue } from "@/lib/worker";
+import { clockKey, daily, freshClock, runDue } from "@/lib/worker";
 
 export const maxDuration = 300;
 
@@ -12,6 +12,6 @@ export async function POST(request: Request) {
   const night = new URL(request.url).searchParams.has("daily");
   const tell = async () => { if (await sheetReady()) await syncSheet(); };
   // The Sheet goes first, and again at the end for what was sent in between.
-  after(async () => { await tell(); if (night) await daily(); await runDue(); await tell(); });
+  after(async () => { await tell(); if (night) await daily(); await runDue(); await tell(); await freshClock().catch((error: Error) => console.error("The clock couldn't be renewed:", error.message)); });
   return new Response("OK");
 }

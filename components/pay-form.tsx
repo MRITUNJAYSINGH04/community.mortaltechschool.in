@@ -2,13 +2,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { confirmPaid, pending, type Paid } from "@/lib/confirm-payment";
 import { format } from "@/lib/pricing";
 import { loadRazorpay, type Receipt } from "@/lib/razorpay-window";
 import { send } from "@/lib/send";
 
 type Link = { slug: string; amount: number | null; currency: string; askPhone: boolean; payer: { name?: string; email?: string; phone?: string } };
 type Order = { orderId: string; amount: number; currency: string; key: string; title: string; prefill: Record<string, string> };
-type Paid = { paymentId: string; thanks?: { text?: string; link?: string } };
 
 export function PayForm({ link }: { link: Link }) {
   const [amount, setAmount] = useState(""), [busy, setBusy] = useState(""), [problem, setProblem] = useState(""), [paid, setPaid] = useState<Paid | null>(null), [stuck, setStuck] = useState<Receipt | null>(null);
@@ -16,7 +16,7 @@ export function PayForm({ link }: { link: Link }) {
   async function confirm(receipt: Receipt) {
     setBusy("Checking your payment…");
     setProblem("");
-    const reply = await send<Paid>("/api/payments/razorpay/verify", receipt);
+    const reply = await confirmPaid(`link_${link.slug}`, receipt);
     setBusy("");
     if (reply.ok) { setStuck(null); setPaid(reply.data); } else { setStuck(receipt); setProblem(reply.message); }
   }
@@ -34,7 +34,7 @@ export function PayForm({ link }: { link: Link }) {
     let failure = "";
     const checkout = new window.Razorpay!({
       key: order.key, order_id: order.orderId, amount: order.amount, currency: order.currency, name: "Mortal Tech School", description: order.title, prefill: order.prefill, theme: { color: "#050507" },
-      handler: (receipt: Receipt) => void confirm(receipt),
+      handler: (receipt: Receipt) => { pending.save(`link_${link.slug}`, receipt); void confirm(receipt); },
       modal: { ondismiss: () => setProblem(failure ? `The payment didn't go through: ${failure}` : "Payment cancelled. You have not been charged.") },
     });
     checkout.on("payment.failed", (e) => { failure = e.error?.description ?? "your bank refused it"; });

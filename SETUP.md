@@ -82,7 +82,7 @@ A button only shows on the site once its provider is on.
 ## 4. Get Razorpay test keys
 
 1. In the Razorpay Dashboard, switch to **Test Mode**.
-2. Go to **Account & Settings**, then **API Keys**, and generate a key. These are `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+2. Go to **Account & Settings**, then **API Keys**, and generate a key. These are `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Razorpay can show several secrets for one key. Any active one works here, because the site asks Razorpay about each payment.
 
 To charge in dollars, euros and other currencies, ask Razorpay to turn on **International Payments** for your account. Until it is on, the site offers the buyer a rupee price instead and asks them to confirm it.
 
@@ -103,7 +103,7 @@ Vercel's free plan has rules about commercial use. Read its current fair use ter
 
 ## 6. Add the Razorpay webhook
 
-The webhook gives buyers access even if they close the tab right after paying.
+The webhook gives buyers access even if they close the tab right after paying, and closes a course after a refund.
 
 1. In Razorpay, go to **Account & Settings**, then **Webhooks**, and add `https://YOUR-SITE/api/payments/razorpay/webhook`.
 2. Make up a long random secret. Enter it there and in Vercel as `RAZORPAY_WEBHOOK_SECRET`.

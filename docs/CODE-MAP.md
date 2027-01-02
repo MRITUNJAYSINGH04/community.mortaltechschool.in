@@ -311,6 +311,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [certificate-files.tsx](../lib/certificate-files.tsx) | Finds certificates, and draws them as a PDF or a picture. |
 | [certificate-path.ts](../lib/certificate-path.ts) | Works out a certificate's address and number. |
 | [community.ts](../lib/community.ts) | The choices on the community form. The words on the left are what the original form sent, so old and new rows match. |
+| [confirm-payment.ts](../lib/confirm-payment.ts) | After paying: asks our server to confirm the payment, and keeps asking for a while before the buyer has to do anything. |
 | [connect.ts](../lib/connect.ts) | Keeps connecting an account safe while the admin is away on the other site. |
 | [content.ts](../lib/content.ts) | The site's own words and look, as visitors see them, or as an admin previews them. |
 | [coupons.ts](../lib/coupons.ts) | Discount codes. |
@@ -341,6 +342,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [phone.ts](../lib/phone.ts) | Phone numbers as a way to sign in. |
 | [picture.ts](../lib/picture.ts) | Sends a picture to the site's own storage. One over 1 MB, or wider than a large screen, is made smaller here first. |
 | [pricing.ts](../lib/pricing.ts) | All the sums about prices: countries, currencies, exchange rates, sales and discounts. Used on the server and in the browser, so both agree. |
+| [problem.ts](../lib/problem.ts) | An error whose message is safe to show the visitor. lib/http.ts turns it into the reply. |
 | [problems.ts](../lib/problems.ts) | What went wrong while connecting an account, in words for the admin. |
 | [pulse.ts](../lib/pulse.ts) | Makes the small notices from what really happened. |
 | [razorpay-window.ts](../lib/razorpay-window.ts) | Loads Razorpay's payment window in the browser. |
@@ -357,7 +359,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [send.ts](../lib/send.ts) | How the browser calls our own API. |
 | [session.ts](../lib/session.ts) | Who is signed in: cookies, passwords and signatures. |
 | [settings.ts](../lib/settings.ts) | Small settings kept in the database. |
-| [settle.ts](../lib/settle.ts) | Makes sure a payment is real, for the right order and amount, and collected. |
+| [settle.ts](../lib/settle.ts) | Makes sure a payment is real, for the right order and amount, and collected. Then it opens what was bought. |
 | [setup-checks.ts](../lib/setup-checks.ts) | The green and orange list under Settings. |
 | [sheet-fallback.ts](../lib/sheet-fallback.ts) | If the database is down, reads courses and lessons from the Google Sheet script instead. |
 | [sheet-names.ts](../lib/sheet-names.ts) | Writes countries, fields and contacts in plain words for the Sheet. |
@@ -404,6 +406,7 @@ In `tests/`.
 | [links.test.ts](../tests/links.test.ts) | Links that admins paste. |
 | [pricing.test.ts](../tests/pricing.test.ts) | Prices in every country. |
 | [session.test.ts](../tests/session.test.ts) | Logins, signatures and passwords. |
+| [settle.test.ts](../tests/settle.test.ts) | A real payment opens its course even when its signature can't be checked and nobody told us about it. A made-up one never does. |
 | [sheet.test.ts](../tests/sheet.test.ts) | The Google Sheet copy. |
 | [site-content.test.ts](../tests/site-content.test.ts) | The site's words and colours. |
 | [site-log.test.ts](../tests/site-log.test.ts) | The log of everything that happens. |
@@ -473,6 +476,7 @@ All of them are made by [lib/schema.ts](../lib/schema.ts). To look inside, open 
 | `coupons` | Discount codes |
 | `offers` | A price made for one person |
 | `pay_links` | Payment links |
+| `order_checks` | When the clock last asked Razorpay about an order that looks unpaid |
 
 ### Groups
 
