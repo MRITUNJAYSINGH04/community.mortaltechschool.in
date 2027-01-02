@@ -111,8 +111,8 @@ const wake = (route: string) => `select net.http_post(url := ${text(SITE + route
 const clockJob = () => `${wake("/api/cron/clock")}
   where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
      or exists (select 1 ${UNSURE})
-     or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
-     or exists (select 1 from public.dm_followups where status = 'waiting' and due_at <= now())
+     or exists (select 1 from public.dm_jobs j join public.social_accounts a on a.id = j.account_id and a.problem = '' where j.status = 'waiting' and j.next_at <= now())
+     or exists (select 1 from public.dm_followups f join public.dm_jobs j on j.comment_id = f.comment_id join public.social_accounts a on a.id = j.account_id and a.problem = '' where f.status = 'waiting' and f.due_at <= now())
      or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
      or exists (select 1 from public.yt_jobs where status = 'waiting' and next_at <= now())
      or (exists (select 1 from public.sheet_queue where queued_at < now() - interval '40 seconds') and exists (select 1 from public.settings where key = 'google_sheet')

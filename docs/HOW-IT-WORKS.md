@@ -240,6 +240,8 @@ sequenceDiagram
 
 **In the code.** `lib/auto-dm.ts` does everything. Instagram calls `app/api/social/webhook/route.ts` at once if it is set up, and `findPeople` looks by itself as well, so nothing is missed. `consider` picks the rule, `decide` picks the next message, `answerJob` sends it, and `sendFollowUps` sends the rest. Waiting people are in `dm_jobs`, follow-ups in `dm_followups`. It sends up to 200 an hour for each account, far below Instagram's own limit. Buttons go through `/go/...` so taps are counted. Instagram refuses big questions ("reduce the amount of data"), so `instagramMessages` first asks which conversations changed, reads only those, and asks for less when it is refused. Where it got to is kept in `admin_state` as `dm_since:...`, so a failed look is made up for next time.
 
+Comments on the newest 8 posts are read every two minutes. For older posts, `lookAtOlder` asks how many comments each one has and reads only those where the number changed: the newest 100 every two minutes, the rest (up to 1,000) every ten. If an account has to be connected again, its messages wait and go out afterwards, as long as Instagram still allows it.
+
 ## 10. Social posts and YouTube
 
 **In simple words.** Write a post once, tick the accounts, choose now or a time. Each account gets its own copy, and shows **posted** or why it failed. YouTube has its own page for big uploads, comments and auto replies.

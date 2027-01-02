@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { query } from "./db.ts";
 import { ASKS, EMAIL_AGAIN, emailIn, matches, type FollowUp, type Scope, type Texts, type Trigger } from "./dm-text.ts";
 import { SITE } from "./site-url.ts";
-import { directMessage, instagramComments, instagramLive, instagramMessages, instagramPerson, instagramPosts, publicReply, SocialError, type Comment, type DmButton, type InstagramPost, type Message } from "./social-api.ts";
+import { directMessage, instagramComments, instagramCounts, instagramLive, instagramMessages, instagramPerson, instagramPosts, publicReply, SocialError, type Comment, type DmButton, type InstagramPost, type Message } from "./social-api.ts";
 import { openAccounts, setProblem, type OpenAccount } from "./social.ts";
 import { saveLead } from "./store.ts";
 
@@ -30,8 +30,13 @@ export const saveRule = async (r: RuleInput) => {
          accounts=$4::jsonb, posts=$5::jsonb, cover = case when $3 = 'next' and scope = 'next' then cover else $6 end, words=$7::jsonb, replies=$8::jsonb, message=$9, buttons=$10::jsonb, ask_follow=$11, ask_email=$12, texts=$13::jsonb, followups=$14::jsonb where id = $15 returning id`
     : "insert into dm_rules (name, trigger, scope, accounts, posts, cover, words, replies, message, buttons, ask_follow, ask_email, texts, followups, active) values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7::jsonb,$8::jsonb,$9,$10::jsonb,$11,$12,$13::jsonb,$14::jsonb,true) returning id", r.id ? [...values, r.id] : values))[0]?.id ?? null;
 };
-/** Turning a rule on starts from now, so it never messages people about comments from before. */
-export const setRule = async (id: string, active: boolean) => (await query("update dm_rules set active = $2, since = case when $2 and not active then now() else since end where id = $1 returning id", [id, active])).length > 0;
+const OFF = "The auto DM was turned off.", RECONNECT = "Connect this account again.";
+/** Turning a rule on starts from now, so it never messages people about comments from before. Turning it off also stops what was about to go out. */
+export const setRule = async (id: string, active: boolean) => {
+  const known = await query("update dm_rules set active = $2, since = case when $2 and not active then now() else since end where id = $1 returning id", [id, active]);
+  if (!active) await query("update dm_jobs set status = 'failed', problem = $2 where rule_id = $1 and status = 'waiting'", [id, OFF]);
+  return known.length > 0;
+};
 export const removeRule = async (id: string) => (await query("delete from dm_rules where id = $1 returning id", [id])).length > 0;
 
 export type Sent = { comment_id: string; kind: Trigger; person: string; body: string; status: "waiting" | "asked" | "sent" | "failed"; stage: string; problem: string; at: Date; account: string; rule: string | null; more: { sent: number; next: string | null; problem: string } };
@@ -65,7 +70,7 @@ const isFor = (a: Pick<OpenAccount, "id">) => (r: Live) => !r.accounts.length ||
 type Who = Pick<OpenAccount, "id" | "external_id" | "handle">;
 type Event = { id: string; kind: Trigger; media: string; from: string; username: string; text: string; at: Date };
 
-/** Lines up a message if a rule fits. Someone who comments five times on one post, or writes the same word five times in a day, still gets one. */
+/** Lines up a message if a rule fits. Someone who comments five times on one post, or writes the same word five times in a day, still gets one. Someone who got none because the rule was off can ask again. */
 async function consider(a: Who, e: Event, rules: Live[]): Promise<boolean> {
   if (e.from === a.external_id || (e.username && e.username === a.handle)) return false; // our own reply
   if (Date.now() - e.at.getTime() > 6.5 * 86_400_000) return false;
@@ -74,8 +79,8 @@ async function consider(a: Who, e: Event, rules: Live[]): Promise<boolean> {
   const again = e.kind === "comment" || e.kind === "live" ? "media_id = $4" : "created_at > now() - interval '1 day'";
   return (await query(
     `insert into dm_jobs (comment_id, rule_id, account_id, media_id, person, person_id, body, kind, heard_at) select $1,$2,$3,$4::text,$5::text,$6::text,$7,$8,$9::timestamptz
-     where ($5 = '' and $6 = '') or not exists (select 1 from dm_jobs where rule_id = $2 and account_id = $3 and ${again} and (($5 <> '' and person = $5) or ($6 <> '' and person_id = $6))) on conflict do nothing returning 1`,
-    [e.id, rule.id, a.id, e.media, e.username, e.from, e.text.slice(0, 500), e.kind, e.kind === "comment" || e.kind === "live" ? null : e.at])).length > 0;
+     where ($5 = '' and $6 = '') or not exists (select 1 from dm_jobs where rule_id = $2 and account_id = $3 and problem <> $10 and ${again} and (($5 <> '' and person = $5) or ($6 <> '' and person_id = $6))) on conflict do nothing returning 1`,
+    [e.id, rule.id, a.id, e.media, e.username, e.from, e.text.slice(0, 500), e.kind, e.kind === "comment" || e.kind === "live" ? null : e.at, OFF])).length > 0;
 }
 
 /** Fixes each "next post" rule to the first post that came after it was switched on. */
@@ -134,10 +139,34 @@ export async function onMessage(externalId: string, m: Message) {
 }
 
 const turn = async (key: string, seconds: number) => (await query("insert into admin_state (key) values ($1) on conflict (key) do update set at = now() where admin_state.at < now() - make_interval(secs => $2::int) returning key", [key, seconds])).length > 0;
+/** The account's key has stopped working. What is waiting for it stays waiting, and goes out once it is connected again. */
+const lost = async (a: OpenAccount) => { a.problem = RECONNECT; await setProblem(a.id, RECONNECT); };
 const trouble = async (a: OpenAccount, error: unknown, what: string) => {
-  if (error instanceof SocialError && error.account) await setProblem(a.id, "Connect this account again.");
+  if (error instanceof SocialError && error.account) await lost(a);
   else console.error(`Instagram ${what} couldn't be read:`, (error as Error).message);
 };
+
+const ALWAYS = 20, MORE = 20;
+/**
+ * Older posts. Reading every post every two minutes would be too much for Instagram, so we ask how many comments each one has, and read only where that changed.
+ * The first look at an account only remembers the numbers and the time, so nobody gets a message about a comment from before it.
+ */
+async function lookAtOlder(a: OpenAccount, skip: Set<string>, wanted: (post: string) => boolean, look: (post: string, from: number) => Promise<boolean>) {
+  const key = `dm_counts:${a.id}`, [row] = await query<{ value: string }>("select value from admin_state where key = $1", [key]);
+  const seen = row ? (JSON.parse(row.value) as { from: number; posts: Record<string, number> }) : { from: Date.now(), posts: {} };
+  // The newest 100 every time, and everything before those every ten minutes.
+  const counts = await instagramCounts(a, !row || (await turn(`dm_deep:${a.id}`, 590)) ? 10 : 1);
+  let left = MORE;
+  try {
+    for (const [post, n] of counts) {
+      if (seen.posts[post] === n) continue;
+      if (row && n > 0 && !skip.has(post) && wanted(post) && (left-- <= 0 || !(await look(post, seen.from)))) continue; // its turn comes next time
+      seen.posts[post] = n;
+    }
+  } finally {
+    await query("insert into admin_state (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value, at = now()", [key, JSON.stringify(seen)]);
+  }
+}
 
 /** Looks for new comments and messages ourselves. This works without any special approval from Meta, so nothing is missed when its calls don't come. */
 export async function findPeople() {
@@ -160,8 +189,16 @@ export async function findPeople() {
       const latest = needsPosts(a, mine) ? await instagramPosts(a, 8) : [], on = mine.filter((r) => r.trigger === "comment");
       await findNext(a, on, latest);
       const posts = new Set(on.flatMap((r) => (r.scope === "chosen" ? r.posts : r.scope === "next" ? [r.found[a.id] ?? ""] : latest.map((p) => p.id))));
-      const look = async (post: string, kind: "comment" | "live") => { for (const c of await instagramComments(a, post).catch((error: SocialError) => { if (error.account) throw error; return []; })) await consider(a, { ...c, kind }, mine); };
-      for (const post of [...posts].filter(Boolean).slice(0, 20)) await look(post, "comment");
+      /** False means Instagram was only busy, so it is worth asking again. */
+      const look = async (post: string, kind: "comment" | "live", from = 0) => {
+        let found: Comment[];
+        try { found = await instagramComments(a, post); } catch (error) { if (!(error instanceof SocialError) || error.account) throw error; return !error.again; }
+        for (const c of found) if (c.at.getTime() >= from) await consider(a, { ...c, kind }, mine);
+        return true;
+      };
+      const all = [...posts].filter(Boolean), now = new Set(all.slice(0, ALWAYS)), every = on.some((r) => r.scope === "all");
+      for (const post of now) await look(post, "comment");
+      if (every || all.length > ALWAYS) await lookAtOlder(a, now, (post) => every || posts.has(post), (post, from) => look(post, "comment", from));
       if (mine.some((r) => r.trigger === "live")) for (const live of await instagramLive(a)) await look(live, "live");
     } catch (error) { await trouble(a, error, "comments"); }
   }));
@@ -170,6 +207,10 @@ export async function findPeople() {
 /** Instagram's picture links run out after some days, so the ones in the list are read again once a day. */
 export async function tidyDms() {
   await query("delete from dm_heard where at < now() - interval '3 days'");
+  // Nobody connected the account in time. Instagram gives us 24 hours after someone's message, and 7 days after a comment.
+  const late = "The account wasn't connected again in time.";
+  await query("update dm_jobs j set status = 'failed', problem = $1 from social_accounts a where a.id = j.account_id and a.problem <> '' and j.status = 'waiting' and coalesce(j.heard_at + interval '24 hours', j.created_at + interval '7 days') < now()", [late]);
+  await query("update dm_followups f set status = 'skipped', problem = $1 from dm_jobs j join social_accounts a on a.id = j.account_id where j.comment_id = f.comment_id and a.problem <> '' and f.status = 'waiting' and coalesce(j.heard_at, j.created_at) < now() - interval '24 hours'", [late]);
   const rules = (await query<Live>(`select ${RULE}, r.since, r.found from dm_rules r where r.trigger = 'comment' and r.scope <> 'all'`));
   if (!rules.length) return;
   const posts = (await Promise.all((await openAccounts()).filter((a) => a.platform === "instagram" && !a.problem).map((a) => instagramPosts(a, 50).catch(() => [])))).flat();
@@ -220,6 +261,9 @@ const linked = (buttons: Button[], code: string, first: number): DmButton[] => b
 async function answerJob(a: OpenAccount, job: Job) {
   const set = (sql: string, ...values: unknown[]) => query(`update dm_jobs set ${sql} where comment_id = $1`, [job.comment_id, ...values]);
   if (!job.rule) return set("status = 'failed', problem = 'The auto DM was deleted.'");
+  if (!job.rule.active) return set("status = 'failed', problem = $2", OFF);
+  const hold = () => set("status = 'waiting', stage = $2, problem = 'This goes out once the account is connected again.', tries = greatest(tries - 1, 0), next_at = now()", job.stage);
+  if (a.problem) return hold();
   try {
     const next = await decide(a, job, job.rule), fill = fillFor(a, job.person); // deciding can find out their name
     if (typeof next === "string") return set("status = 'failed', problem = $2", next);
@@ -235,7 +279,7 @@ async function answerJob(a: OpenAccount, job: Job) {
     if (answer && job.kind === "comment" && !job.replied) await publicReply(a, job.comment_id, fill(answer)).then(() => set("replied = true"), (error: Error) => set("problem = $2", `The message went out, but the public reply didn't: ${error.message}`.slice(0, 300)));
   } catch (error) {
     const known = error instanceof SocialError, again = known && error.again && job.tries < 5;
-    if (known && error.account) await setProblem(a.id, "Connect this account again.");
+    if (known && error.account) { await lost(a); return hold(); }
     await set("status = $2, stage = $5, problem = $3, next_at = now() + make_interval(mins => $4::int)", again ? "waiting" : "failed", known ? error.message : "Something went wrong on our side.", 3 ** job.tries, job.stage);
     if (!known) console.error("Auto DM:", error);
   }
@@ -244,7 +288,7 @@ async function answerJob(a: OpenAccount, job: Job) {
 /** Sends what is waiting, a few at a time for each account. */
 export async function sendMessages() {
   const jobs = await query<Job>(
-    `with due as (select j.comment_id from dm_jobs j where j.status = 'waiting' and j.next_at <= now() and (select count(*) from dm_jobs s where s.account_id = j.account_id and s.sent_at > now() - interval '1 hour') < ${HOURLY} order by j.next_at limit 20 for update skip locked),
+    `with due as (select j.comment_id from dm_jobs j join social_accounts c on c.id = j.account_id and c.problem = '' where j.status = 'waiting' and j.next_at <= now() and (select count(*) from dm_jobs s where s.account_id = j.account_id and s.sent_at > now() - interval '1 hour') < ${HOURLY} order by j.next_at limit 20 for update of j skip locked),
        mine as (update dm_jobs j set next_at = now() + interval '5 minutes', tries = tries + 1 from due where j.comment_id = due.comment_id returning j.*)
      select m.comment_id, m.account_id, m.kind, m.code, m.person, m.person_id, m.stage, m.asks, m.messages, m.followed, m.email, m.replied, m.tries, to_jsonb(r) as rule from mine m left join dm_rules r on r.id = m.rule_id`);
   const accounts = new Map((jobs.length ? await openAccounts([...new Set(jobs.map((j) => j.account_id))]) : []).map((a) => [a.id, a]));
@@ -264,7 +308,7 @@ type Follow = { comment_id: string; step: number; tries: number; account_id: str
 /** Sends the follow-ups whose time has come. They have an hourly limit of their own, so they never hold up a first answer. */
 export async function sendFollowUps() {
   const due = await query<Follow>(
-    `with due as (select f.comment_id, f.step from dm_followups f join dm_jobs j on j.comment_id = f.comment_id where f.status = 'waiting' and f.due_at <= now()
+    `with due as (select f.comment_id, f.step from dm_followups f join dm_jobs j on j.comment_id = f.comment_id join social_accounts c on c.id = j.account_id and c.problem = '' where f.status = 'waiting' and f.due_at <= now()
          and (select count(*) from dm_followups s join dm_jobs i on i.comment_id = s.comment_id where i.account_id = j.account_id and s.sent_at > now() - interval '1 hour') < ${HOURLY} order by f.due_at limit 20 for update of f skip locked),
        mine as (update dm_followups f set due_at = now() + interval '5 minutes', tries = tries + 1 from due where f.comment_id = due.comment_id and f.step = due.step returning f.comment_id, f.step, f.tries)
      select m.comment_id, m.step, m.tries, j.account_id, j.code, j.person, j.person_id, coalesce(j.heard_at > now() - interval '24 hours', false) as open, to_jsonb(r) as rule
@@ -277,15 +321,17 @@ export async function sendFollowUps() {
 async function followUp(a: OpenAccount, f: Follow) {
   const set = (sql: string, ...values: unknown[]) => query(`update dm_followups set ${sql} where comment_id = $1 and step = $2`, [f.comment_id, f.step, ...values]);
   const now = f.rule?.followups[f.step];
-  const stop = !f.rule ? "The auto DM was deleted." : !f.rule.active ? "The auto DM was turned off." : !now ? "This follow-up was removed." : !f.open ? "Instagram's 24 hours were over." : "";
+  const stop = !f.rule ? "The auto DM was deleted." : !f.rule.active ? OFF : !now ? "This follow-up was removed." : !f.open ? "Instagram's 24 hours were over." : "";
   if (stop || !f.rule || !now) return set("status = 'skipped', problem = $3", stop);
+  const hold = () => set("status = 'waiting', problem = '', tries = greatest(tries - 1, 0), due_at = now()");
+  if (a.problem) return hold();
   try {
     const text = fillFor(a, f.person)(now.message);
     await directMessage(a, { id: f.person_id }, text, linked(now.buttons, f.code, (f.step + 1) * 3));
     await set("status = 'sent', sent_at = now(), body = $3, problem = ''", text);
   } catch (error) {
     const known = error instanceof SocialError, again = known && error.again && f.tries < 5;
-    if (known && error.account) await setProblem(a.id, "Connect this account again.");
+    if (known && error.account) { await lost(a); return hold(); }
     if (!known) console.error("Auto DM follow-up:", error);
     return set("status = $3, problem = $4, due_at = now() + make_interval(mins => $5::int)", again ? "waiting" : "failed", known ? error.message : "Something went wrong on our side.", 3 ** f.tries);
   }

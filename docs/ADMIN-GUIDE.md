@@ -166,7 +166,9 @@ Then switch it to **Active**.
 - It works while your computer is off, as long as the **minute clock** is on in Settings. (On the practice copy in the picture it is off, so the page says so.)
 - Instagram gives you 24 hours from a person's last message. All follow-ups have to fit in that time
 - With follow-ups on, the first DM has a button to tap. Instagram doesn't let anyone write a second time before the person answers
-- Deleting an automation, or switching it off, also stops its waiting follow-ups
+- Deleting an automation, or switching it off, also stops everyone who is still waiting for a message from it. They can comment again once it is on
+- **Any post** really means any: older posts are checked too, not only the newest ones
+- If an account says **Log in again**, its messages wait and go out after you log in. Do it soon: Instagram allows 24 hours after a message, and 7 days after a comment
 - The **Activity** tab shows each message, and why one wasn't sent. **Emails** has every email collected
 
 ## YouTube

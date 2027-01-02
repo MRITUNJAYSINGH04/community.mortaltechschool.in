@@ -342,6 +342,18 @@ export async function instagramPosts(a: OpenAccount, limit: number): Promise<Ins
   return data.data.map((m) => ({ id: m.id, caption: (m.caption ?? "").slice(0, 160), kind: m.media_type, picture: m.thumbnail_url ?? (m.media_type === "VIDEO" ? "" : m.media_url ?? ""), permalink: m.permalink, at: m.timestamp, comments: m.comments_count ?? 0 }));
 }
 
+/** How many comments each post has, newest post first. One question covers 100 posts, so we can tell which ones are worth reading. */
+export async function instagramCounts(a: OpenAccount, pages: number): Promise<Map<string, number>> {
+  const token = await freshToken(a), counts = new Map<string, number>();
+  for (let after = "", page = 0; page < pages; page++) {
+    const { data } = await lighter([100, 50, 25], (limit) => ask<{ data?: { id: string; comments_count?: number }[]; paging?: { next?: string; cursors?: { after?: string } } }>(`${GRAPH}/${a.external_id}/media?${new URLSearchParams({ fields: "id,comments_count", limit: String(limit), ...(after && { after }) })}`, { token }));
+    for (const m of data.data ?? []) counts.set(m.id, m.comments_count ?? 0);
+    after = data.paging?.cursors?.after ?? "";
+    if (!data.paging?.next || !after) break;
+  }
+  return counts;
+}
+
 export async function instagramComments(a: OpenAccount, media: string): Promise<Comment[]> {
   const { data } = await ask<{ data: { id: string; text?: string; username?: string; from?: { id?: string; username?: string }; timestamp: string }[] }>(
     `${GRAPH}/${media}/comments?fields=id,text,username,from,timestamp&limit=50`, { token: await freshToken(a) });
