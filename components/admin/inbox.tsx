@@ -102,6 +102,7 @@ function Opened({ letter: l, file, onAnswer, onMark }: { letter: OpenLetter; fil
       <p className="text-sm text-low">To {l.to || "you"}, {new Date(l.at).toLocaleString("en-GB")}</p>
       <div className="my-4 flex flex-wrap gap-3"><button type="button" className="btn btn-small btn-main" onClick={onAnswer}>Reply</button><button type="button" className="btn btn-small" onClick={() => onMark("unread")}>Mark as unread</button><button type="button" className="btn btn-small text-muted" onClick={() => onMark("trash")}>Move to bin</button>{remote && !pictures && <button type="button" className="btn btn-small" onClick={() => setPictures(true)}>Show pictures</button>}</div>
       {l.files.length > 0 && <ul className="mb-4 flex flex-wrap gap-2">{l.files.map((f, n) => <li key={n}><a className="btn btn-small" href={file(n)} download>{f.name} <span className="text-low">{fileSize(f.size)}</span></a></li>)}</ul>}
+      {l.cut && <p role="status" className="mb-4 text-sm text-warn">This email is bigger than 12 MB, so some of it is missing here. Open it with your mail provider to get every file.</p>}
       {l.html ? <iframe title="Message" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={page} className="min-h-96 w-full flex-1 rounded-md bg-white" /> : <p className="whitespace-pre-wrap break-words">{l.text || "This message is empty."}</p>}
     </article>
   );

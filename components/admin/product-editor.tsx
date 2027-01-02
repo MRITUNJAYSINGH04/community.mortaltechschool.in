@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { driveLink, videoLink } from "@/lib/links";
 import type { Zones } from "@/lib/pricing";
 import { send } from "@/lib/send";
@@ -20,11 +20,14 @@ import { ProductSettings } from "./product-settings";
 export type Change = (edit: (draft: EditorProduct) => void) => void;
 
 /** The server stores bare IDs. Show them as links again, because links are what you paste in. */
-function withLinks(product: EditorProduct): EditorProduct {
+let keys = 0;
+/** A mark for a lesson in this window, so a slow upload still finds it after it has moved. It is never saved. */
+export const lessonKey = () => `k${++keys}`;
+function withLinks(product: EditorProduct, before?: EditorProduct): EditorProduct {
   const files = (list: EditorProduct["files"]) => list.map((f) => ({ ...f, link: /^(https:\/\/|upload:)/.test(f.link) ? f.link : driveLink(f.link) }));
   return {
     ...product, files: files(product.files), page: { ...product.page, ...(product.page.video && { video: videoLink(product.page.video) }) },
-    modules: product.modules.map((m) => ({ ...m, lessons: m.lessons.map((l) => ({ ...l, video: videoLink(l.video), files: files(l.files) })) })),
+    modules: product.modules.map((m, i) => ({ ...m, lessons: m.lessons.map((l, n) => ({ ...l, key: before?.modules[i]?.lessons[n]?.key ?? lessonKey(), video: videoLink(l.video), files: files(l.files) })) })),
   };
 }
 
@@ -36,7 +39,9 @@ export function ProductEditor({ initial, others, zones, channels, host, coupons,
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
 
+  const during = useRef<((draft: EditorProduct) => void)[] | null>(null);
   const change: Change = (edit) => {
+    during.current?.push(edit);
     setProduct((current) => {
       const draft = structuredClone(current);
       edit(draft);
@@ -56,13 +61,19 @@ export function ProductEditor({ initial, others, zones, channels, host, coupons,
   /** Saves everything. Publishing and hiding are saves too, with the page switched on or off. */
   async function save(published = product.published) {
     setBusy(true);
+    during.current = [];
     const { id, ...body } = { ...product, published };
     const reply = await send<EditorProduct>(`/api/admin/products/${id}`, body, "PUT");
     setBusy(false);
+    const later = during.current ?? [];
+    during.current = null;
     if (!reply.ok) return setMessage({ text: reply.message, bad: true });
-    setProduct(withLinks(reply.data));
+    // What was typed while it was saving isn't saved yet, so it goes back on top.
+    const next = withLinks(reply.data, product);
+    for (const edit of later) edit(next);
+    setProduct(next);
     setLive({ slug: reply.data.slug, published: reply.data.published });
-    setDirty(false);
+    setDirty(later.length > 0);
     setMessage(null);
   }
 

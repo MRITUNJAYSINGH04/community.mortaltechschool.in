@@ -116,7 +116,7 @@ export async function startDrive(file: { name: string; type: string; size: numbe
   return { id, url };
 }
 export const driveSize = async (id: string) => Number(((await (await drive(`drive/v3/files/${id}?fields=size`, { signal: AbortSignal.timeout(15_000) })).json()) as { size?: string }).size ?? 0);
-export const readDrive = (id: string, range?: string) => drive(`drive/v3/files/${id}?alt=media`, range ? { headers: { Range: range } } : {});
+export const readDrive = (id: string, range?: string) => drive(`drive/v3/files/${id}?alt=media`, { signal: AbortSignal.timeout(280_000), ...(range && { headers: { Range: range } }) });
 export const deleteDrive = (id: string) => drive(`drive/v3/files/${id}`, { method: "DELETE", signal: AbortSignal.timeout(15_000) });
 
 /** A new Sheet in the owner's Drive. Nobody else can open it unless the owner shares it. */
@@ -153,6 +153,8 @@ export async function sendGmail(to: string, subject: string, text: string): Prom
 }
 
 type Cell = string | number | boolean | null;
+/** Text stays text, so a name that starts with = can't become a formula. */
+const cellOf = (v: Cell) => (v === null || v === "" ? {} : { userEnteredValue: typeof v === "number" ? { numberValue: v } : typeof v === "boolean" ? { boolValue: v } : { stringValue: v } });
 export type Push = { newest?: boolean; hideKey?: boolean; name: string; headers: string[]; rows: Cell[][]; remove: string[] };
 /** A column's letters: 0 is A, 26 is AA. */
 export const letters = (n: number): string => (n < 26 ? "" : letters(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
@@ -186,22 +188,23 @@ export async function pushToGoogle(tabs: Push[]) {
     ]) });
   }
   const { valueRanges } = await api<{ valueRanges: { values?: string[][] }[] }>(key, `${at}/values:batchGet?majorDimension=COLUMNS&${tabs.map((t) => `ranges=${encodeURIComponent(`${q(t.name)}!A:A`)}`).join("&")}`);
-  const data: { range: string; values: Cell[][] }[] = [], removals: { deleteDimension: unknown }[] = [], openings: { insertDimension: unknown }[] = [];
+  const data: { updateCells: unknown }[] = [], removals: { deleteDimension: unknown }[] = [], openings: { insertDimension: unknown }[] = [];
   tabs.forEach((t, i) => {
-    const keys = valueRanges[i]?.values?.[0] ?? [], end = letters(t.headers.length - 1), sheetId = sheets.find((s) => s.properties.title === t.name)!.properties.sheetId;
+    const keys = valueRanges[i]?.values?.[0] ?? [], sheetId = sheets.find((s) => s.properties.title === t.name)!.properties.sheetId;
+    const put = (row: number, values: Cell[][]) => data.push({ updateCells: { start: { sheetId, rowIndex: row - 1, columnIndex: 0 }, rows: values.map((cells) => ({ values: cells.map(cellOf) })), fields: "userEnteredValue" } });
     const known = new Set(keys.slice(1).map(String)), top = t.newest && keys.length > 1 ? t.rows.filter((r) => !known.has(String(r[0]))) : [];
     // New rows at the top push the others down, so the others' places are worked out after that.
     const where = new Map(keys.map((k, n) => [String(k), n ? n + 1 + top.length : 1]));
     if (top.length) openings.push({ insertDimension: { range: { sheetId, dimension: "ROWS", startIndex: 1, endIndex: 1 + top.length }, inheritFromBefore: false } });
     top.toReversed().forEach((row, n) => where.set(String(row[0]), n + 2));
-    data.push({ range: `${q(t.name)}!A1:${end}1`, values: [t.headers] });
+    put(1, [t.headers]);
     let last = Math.max(1, keys.length + top.length);
     const fresh: Cell[][] = [], first = last + 1;
     for (const row of t.rows) {
       const n = where.get(String(row[0]));
-      if (n && n > 1) data.push({ range: `${q(t.name)}!A${n}:${end}${n}`, values: [row] }); else { fresh.push(row); last++; }
+      if (n && n > 1) put(n, [row]); else { fresh.push(row); last++; }
     }
-    if (fresh.length) data.push({ range: `${q(t.name)}!A${first}:${end}${last}`, values: t.newest ? fresh.toReversed() : fresh });
+    if (fresh.length) put(first, t.newest ? fresh.toReversed() : fresh);
     // From the bottom up, so taking one row out doesn't move the next one.
     for (const n of t.remove.map((k) => where.get(k) ?? 0).filter((n) => n > 1).sort((a, b) => b - a)) removals.push({ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: n - 1, endIndex: n } } });
   });
@@ -212,8 +215,6 @@ export async function pushToGoogle(tabs: Push[]) {
     const now = grid.find((s) => s.properties.sheetId === sheetId)!.properties.gridProperties, wide = tabs[i]!.headers.length;
     return [...(now.rowCount < need ? [{ appendDimension: { sheetId, dimension: "ROWS", length: need - now.rowCount + 500 } }] : []), ...(now.columnCount < wide ? [{ appendDimension: { sheetId, dimension: "COLUMNS", length: wide - now.columnCount } }] : [])];
   });
-  if (grow.length || openings.length) await api(key, `${at}:batchUpdate`, { requests: [...openings, ...grow] });
-  // RAW keeps text as text, so a name that starts with = can't become a formula.
-  await api(key, `${at}/values:batchUpdate`, { valueInputOption: "RAW", data });
-  if (removals.length) await api(key, `${at}:batchUpdate`, { requests: removals });
+  // All of it or none of it, so a dropped connection can't leave empty rows behind or write a person twice.
+  await api(key, `${at}:batchUpdate`, { requests: [...openings, ...grow, ...data, ...removals] });
 }

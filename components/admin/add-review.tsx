@@ -10,7 +10,7 @@ export function AddReview({ products, productId }: { products?: { id: string; ti
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const d = new FormData(event.currentTarget), text = (key: string) => String(d.get(key) ?? "");
-    if (await act("/api/admin/reviews", { productId: productId ?? text("productId"), name: text("name"), stars: Number(text("stars")), body: text("body"), source: text("source").trim(), real: d.get("real") === "on" })) form.current?.reset();
+    if ((await act("/api/admin/reviews", { productId: productId ?? text("productId"), name: text("name"), stars: Number(text("stars")), body: text("body"), source: text("source").trim(), real: d.get("real") === "on" })).ok) form.current?.reset();
   }
   if (!open) return <button type="button" className="btn btn-main" onClick={() => setOpen(true)}>Add a review</button>;
   return (

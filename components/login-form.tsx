@@ -61,7 +61,7 @@ export function LoginForm({ next, providers, codes, isNew, onDone }: Ways & { ne
     } else {
       const reply = way === "new" ? await send<{ ask: boolean }>("/api/auth/signup", { name: form.get("name"), who, password, website: form.get("website") })
         : way === "password" ? await send<{ ask: boolean }>("/api/auth/password", { who, password })
-        : await send<{ ask: boolean }>("/api/auth/login", { email: who, code: form.get("code"), name: form.get("name"), password });
+        : await send<{ ask: boolean }>("/api/auth/login", { email: who, code: form.get("code"), password });
       if (!reply.ok) setError(reply.message); else if (reply.data.ask && !onDone) go("about"); else return finish();
     }
     setBusy(false);

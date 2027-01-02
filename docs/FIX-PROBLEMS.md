@@ -37,6 +37,9 @@ flowchart TD
 | You forgot the admin password | In Vercel, delete `ADMIN_PASSWORD_HASH` and redeploy. `/admin/login` then shows the form that makes a new one. Do this quickly, and check `ADMIN_EMAIL` is still yours |
 | "Signed in with Google" but `/admin` is closed | That is normal. The panel has its own sign-in at `/admin/login` |
 | A student can't see what they bought | They joined with a password and the email isn't confirmed. They can enter the payment ID under **My learning**, use an emailed code, or you press **Confirm account** under **Learners** |
+| Someone was signed out everywhere | They chose a new password. That ends every older sign-in on purpose, so a stranger who was in is out |
+| "Too many tries" at `/admin/login` | Somebody is guessing. The browser you normally use still lets you in. On a new one, wait 10 minutes |
+| A student's password stopped working after they used Google | It was made before the email was confirmed, so it could have been anyone's. They press **Forgot your password?** once |
 | No **Continue with Google** button | Settings, **Google**, switch on **Sign up with Google** |
 | Google shows `redirect_uri_mismatch` | In Google Cloud, **Clients**, your client, add `https://www.mortaltechschool.in/auth/connect/youtube` under **Authorised redirect URIs** |
 | Codes or receipts don't arrive | Settings, **Email**: is something connected? Then look in spam. The log in the Sheet shows **Email sent** or **Email not sent** |
@@ -53,7 +56,9 @@ flowchart TD
 | Razorpay says the webhook fails | Razorpay, **Webhooks**: the address must be `https://www.mortaltechschool.in/api/payments/razorpay/webhook`, and its secret the same as `RAZORPAY_WEBHOOK_SECRET` in Vercel. Razorpay shows each call and the answer |
 | "The price was updated" | The price or exchange rate changed while the page was open. The buyer presses pay again |
 | Payment in dollars is refused | Ask Razorpay to turn on **International Payments**. Until then the site offers rupees |
-| A refund didn't close the course | The webhook needs the event `refund.processed`. Part refunds don't close a course, on purpose |
+| A refund didn't close the course | It closes at once if the webhook has the event `refund.processed`. Without it, the daily job finds the refund. Part refunds don't close a course, on purpose |
+| "This payment was refunded" or "didn't go through" | That is Razorpay's own answer for that payment. The buyer can pay again |
+| A product can't be changed to or from a bundle | People already have it, and they would lose what they bought. Make a new product |
 
 ## Auto DM and social media
 
@@ -67,6 +72,12 @@ flowchart TD
 | "We lost contact just as this was being posted" | Look at the account first. Only press **Try again** if the post isn't there, or it would be there twice |
 | YouTube connection ends every 7 days | In Google Cloud, **Audience**, press **Publish app** |
 | A YouTube upload is refused | Google's free limit for the day is used up. It starts again at midnight in California |
+
+## Certificates
+
+| What you see | What to do |
+| --- | --- |
+| "You've marked these lessons as done faster than they can be watched" | The message says when it opens. Want to give it now? **Certificates**, make one for them |
 
 ## Google Sheet
 

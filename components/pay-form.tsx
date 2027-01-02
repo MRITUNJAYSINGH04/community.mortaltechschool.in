@@ -1,8 +1,8 @@
 /* The form on a payment link. */
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { confirmPaid, pending, type Paid } from "@/lib/confirm-payment";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { confirmPaid, paidAfterAll, pending, type Paid } from "@/lib/confirm-payment";
 import { format } from "@/lib/pricing";
 import { loadRazorpay, type Receipt } from "@/lib/razorpay-window";
 import { send } from "@/lib/send";
@@ -18,15 +18,19 @@ export function PayForm({ link }: { link: Link }) {
     setProblem("");
     const reply = await confirmPaid(`link_${link.slug}`, receipt);
     setBusy("");
-    if (reply.ok) { setStuck(null); setPaid(reply.data); } else { setStuck(receipt); setProblem(reply.message); }
+    if (reply.ok) { setStuck(null); setPaid(reply.data); }
+    else { setStuck(reply.status === 404 || reply.status === 410 ? null : receipt); setProblem(reply.message); }
   }
+  /** A payment that wasn't confirmed before the page was closed or reloaded. */
+  const finishEarlier = useEffectEvent(() => { const receipt = pending.read(`link_${link.slug}`); if (receipt) void confirm(receipt); });
+  useEffect(() => { const soon = setTimeout(finishEarlier); return () => clearTimeout(soon); }, []);
 
   async function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget), text = (key: string) => String(data.get(key) ?? "").trim();
     setBusy("Opening the payment window…");
     setProblem("");
-    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/link", { slug: link.slug, name: text("name"), email: text("email"), phone: text("phone"), ...(link.amount === null && { amount: Number(amount) }) }), loadRazorpay()]);
+    const [reply, loaded] = await Promise.all([send<Order>("/api/payments/link", { slug: link.slug, name: text("name"), email: text("email"), phone: text("phone"), ...(link.amount === null ? { amount: Number(amount) } : { seen: `${link.amount} ${link.currency}` }) }), loadRazorpay()]);
     setBusy("");
     if (!reply.ok) return setProblem(reply.message);
     if (!loaded) return setProblem("The payment window was blocked. Check your connection or ad blocker, then try again. You have not been charged.");
@@ -35,7 +39,10 @@ export function PayForm({ link }: { link: Link }) {
     const checkout = new window.Razorpay!({
       key: order.key, order_id: order.orderId, amount: order.amount, currency: order.currency, name: "Mortal Tech School", description: order.title, prefill: order.prefill, theme: { color: "#050507" },
       handler: (receipt: Receipt) => { pending.save(`link_${link.slug}`, receipt); void confirm(receipt); },
-      modal: { ondismiss: () => setProblem(failure ? `The payment didn't go through: ${failure}` : "Payment cancelled. You have not been charged.") },
+      modal: { ondismiss: () => {
+        setProblem(failure ? `The payment didn't go through: ${failure}` : "The payment window was closed. If money already left your account, don't pay again: this page finds the payment by itself in a minute, and your receipt comes by email.");
+        void paidAfterAll(order.orderId).then((receipt) => { if (receipt) { pending.save(`link_${link.slug}`, receipt); void confirm(receipt); } });
+      } },
     });
     checkout.on("payment.failed", (e) => { failure = e.error?.description ?? "your bank refused it"; });
     checkout.open();

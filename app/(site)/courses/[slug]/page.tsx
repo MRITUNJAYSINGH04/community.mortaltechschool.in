@@ -15,6 +15,7 @@ import { Avatar, CheckItem, Instructor, Status } from "@/components/ui";
 import { access, coloured, Gallery, Hero, Joined, More, Skills } from "@/components/product-parts";
 import { isFree, isPreorder, kindName, levelName, plural, practiceHours, shows, TRACK_NAMES, videoSeconds, type Product } from "@/lib/catalog";
 import { getContent } from "@/lib/content";
+import { shareCard } from "@/lib/share";
 import { getViewer } from "@/lib/http";
 import { bumpOf, getCatalog, movedTo } from "@/lib/region";
 import { getReviews } from "@/lib/reviews";
@@ -34,7 +35,7 @@ const find = async ({ params }: Props) => {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const product = await find(props);
   if (!product) return {};
-  return { title: product.title, description: product.summary, alternates: { canonical: `/courses/${product.slug}` } };
+  return { title: product.title, description: product.summary, alternates: { canonical: `/courses/${product.slug}` }, openGraph: shareCard(product.title, product.summary, `/courses/${product.slug}`, product.thumbnail) };
 }
 
 /** People who already have it get a way in instead of a price. */
@@ -118,7 +119,7 @@ export default async function Page(props: Props) {
           <Part id="overview" title={!shows(p, "benefits") ? "Overview" : isCourse ? "What you'll learn" : "What it's for"}>
             {shows(p, "benefits") && p.outcomes.length > 0 && <ToolList tools={p.outcomes.map(titled)} />}
             {p.page.body && <div className="mt-9"><Markdown text={p.page.body} /></div>}
-            {p.includes.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">What&apos;s in the bundle</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug}><Link className="block px-6 py-4 font-semibold hover:bg-raised" href={`/courses/${i.slug}`}>{i.title}</Link></li>)}</ul></>}
+            {p.includes.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">What&apos;s in the bundle</h2><ul className="panel divide-y divide-line">{p.includes.map((i) => <li key={i.slug}>{i.open ? <Link className="block px-6 py-4 font-semibold hover:bg-raised" href={`/courses/${i.slug}`}>{i.title}</Link> : <span className="block px-6 py-4 font-semibold">{i.title}</span>}</li>)}</ul></>}
             {shows(p, "tools") && p.tools.length > 0 && <><h2 className="mb-5 mt-12 text-[1.6rem]">{isCourse ? "Tools you'll use" : "Tools covered"}</h2><ToolList tools={p.tools.map((name) => { const tool = toolNamed(name); return !tool ? { name } : owned ? tool : { name, about: tool.about }; })} />{!owned && !p.waitlist && <p className="mt-3 text-sm text-low">The official link and a guide for each tool open when you join.</p>}</>}
             <Skills p={p} />
             {p.needs.length > 0 && <><h2 className="mb-4 mt-12 text-[1.6rem]">What you need</h2><ul className="list-disc pl-5 text-muted marker:text-low">{p.needs.map((n) => <li key={n} className="py-1">{n}</li>)}</ul></>}

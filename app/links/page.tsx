@@ -4,12 +4,13 @@ import { notFound } from "next/navigation";
 import { Traffic } from "@/components/traffic";
 import { Icon, LogoMark } from "@/components/ui";
 import { getContent } from "@/lib/content";
+import { shareCard } from "@/lib/share";
 import { getLinkPage } from "@/lib/link-page";
 import { socials } from "@/lib/site-content";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { title, about, photo } = await getLinkPage();
-  return { title, description: about || undefined, robots: { index: false }, openGraph: { title, description: about || undefined, ...(photo && { images: [photo] }) } };
+  return { title, description: about || undefined, robots: { index: false }, openGraph: shareCard(title, about, "/links", photo) };
 }
 
 /** All links in one place, for a social media bio. */

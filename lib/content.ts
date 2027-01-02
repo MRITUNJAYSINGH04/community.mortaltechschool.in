@@ -3,7 +3,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { ADMIN_COOKIE, isAdminToken } from "./session.ts";
+import { currentAdmin, mayOpen } from "./admin.ts";
 import { complete, type SiteContent } from "./site-content.ts";
 import { readContent } from "./site-input.ts";
 import { getDraft, getPublished } from "./site-store.ts";
@@ -16,7 +16,7 @@ const published = unstable_cache(getPublished, ["site-content-v1"], { tags: [CON
 
 export const isPreview = cache(async () => {
   const jar = await cookies();
-  return jar.get(PREVIEW_COOKIE)?.value === "1" && (await isAdminToken(jar.get(ADMIN_COOKIE)?.value));
+  return jar.get(PREVIEW_COOKIE)?.value === "1" && mayOpen(await currentAdmin(), "site");
 });
 
 /** What the public pages say and look like. Falls back to the site's usual words if nothing is published or the database can't be reached. */

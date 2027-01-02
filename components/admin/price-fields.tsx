@@ -26,31 +26,35 @@ export function PricePreview({ product, zones }: { product: Priced; zones: Zones
 export function PriceFields({ product: p, change, zones }: { product: EditorProduct; change: (edit: (draft: EditorProduct) => void) => void; zones: Zones }) {
   const [country, setCountry] = useState("US");
   const off = p.saleInr && p.priceInr ? Math.round((1 - p.saleInr / p.priceInr) * 100) : 0;
+  // What was asked for, kept apart from what rounding makes of it, so typing a price doesn't change it digit by digit.
+  const [percent, setPercent] = useState(off);
   const discount = (d: EditorProduct, percent: number) => {
     const cut = (price: number, step: number) => Math.max(1, Math.round((price * (100 - percent)) / 100 / step) * step);
     d.saleInr = percent > 0 ? cut(d.priceInr, 1) : null;
     d.saleUsd = percent > 0 && !d.autoPrice ? cut(d.priceUsd, 0.5) : null;
   };
+  const again = (d: EditorProduct) => { if (d.saleInr !== null && percent > 0 && d.priceInr >= 1) discount(d, percent); };
   return (
     <div className="grid gap-6">
-      <Money label={p.page.anyPrice ? "The least they can pay (₹)" : "Price (₹)"} value={p.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; if (off) discount(d, off); })} />
+      <Money label={p.page.anyPrice ? "The least they can pay (₹)" : "Price (₹)"} value={p.priceInr} onChange={(v) => change((d) => { d.priceInr = v ?? 0; again(d); })} />
       {!p.page.anyPrice && (
-        <Switch title="Offer a discounted price" text="The full price is shown crossed out. Only use a full price you have really charged." on={p.saleInr !== null} onChange={(on) => change((d) => discount(d, on ? 20 : 0))}>
+        <Switch title="Offer a discounted price" text="The full price is shown crossed out. Only use a full price you have really charged." on={p.saleInr !== null} onChange={(on) => { setPercent(on ? 20 : 0); change((d) => discount(d, on ? 20 : 0)); }}>
           {p.saleInr !== null && <div className="grid items-end gap-5 sm:grid-cols-[1fr_1fr_auto]">
-            <Money label="Discounted price (₹)" value={p.saleInr} onChange={(v) => change((d) => { d.saleInr = v ?? 1; })} />
-            <label className="block"><span className="label">Discount (%)</span><input className="field font-mono" type="number" min={1} max={95} step={1} value={off || ""} onChange={(e) => change((d) => discount(d, Math.min(95, Math.max(1, Math.round(Number(e.target.value))))))} /></label>
-            <p className="min-h-11 self-end py-2.5 font-mono text-sm">₹{p.saleInr} <s className="text-low">₹{p.priceInr}</s> <span className="text-ok">({off}% off)</span></p>
+            <Money label="Discounted price (₹)" value={p.saleInr} onChange={(v) => { setPercent(v && p.priceInr ? Math.max(0, Math.round((1 - v / p.priceInr) * 100)) : 0); change((d) => { d.saleInr = v ?? 0; }); }} />
+            <label className="block"><span className="label">Discount (%)</span><input className="field font-mono" type="number" min={1} max={95} step={1} value={percent || ""} onChange={(e) => { const n = Math.min(95, Math.max(0, Math.round(Number(e.target.value)))); setPercent(n); if (n) change((d) => discount(d, n)); }} /></label>
+            <p className="min-h-11 self-end py-2.5 font-mono text-sm">₹{p.saleInr} <s className="text-low">₹{p.priceInr}</s> <span className={off > 90 ? "text-warn" : "text-ok"}>({off}% off)</span></p>
+            {off > 90 && <p role="alert" className="text-sm text-warn sm:col-span-3">That is almost free. Check the discounted price before you save.</p>}
           </div>}
         </Switch>
       )}
       <fieldset className="grid gap-3">
         <legend className="label">Prices outside India</legend>
         <label className="flex cursor-pointer gap-3"><input type="radio" name="abroad" className="mt-1 size-4 shrink-0 accent-signal" checked={p.autoPrice} onChange={() => change((d) => { d.autoPrice = true; d.saleUsd = null; })} /><span>Work them out for me<span className="block text-sm text-muted">From the Indian price, in that country&apos;s money.</span></span></label>
-        <label className="flex cursor-pointer gap-3"><input type="radio" name="abroad" className="mt-1 size-4 shrink-0 accent-signal" checked={!p.autoPrice} onChange={() => change((d) => { d.autoPrice = false; if (off) discount(d, off); })} /><span>I&apos;ll set a price in dollars<span className="block text-sm text-muted">Everyone outside India pays this, shown in their own money.</span></span></label>
+        <label className="flex cursor-pointer gap-3"><input type="radio" name="abroad" className="mt-1 size-4 shrink-0 accent-signal" checked={!p.autoPrice} onChange={() => change((d) => { d.autoPrice = false; again(d); })} /><span>I&apos;ll set a price in dollars<span className="block text-sm text-muted">Everyone outside India pays this, shown in their own money.</span></span></label>
       </fieldset>
       {!p.autoPrice && (
         <div className="grid items-start gap-5 sm:grid-cols-3">
-          <Money label="Everywhere else ($)" value={p.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; if (off) discount(d, off); })} />
+          <Money label="Everywhere else ($)" value={p.priceUsd} onChange={(v) => change((d) => { d.priceUsd = v ?? 0; again(d); })} />
           <Money label="Lower-income countries ($, optional)" value={p.pricePpp} onChange={(v) => change((d) => { d.pricePpp = v; })} />
           <Money label="After discount ($)" value={p.saleUsd} onChange={(v) => change((d) => { d.saleUsd = v; })} />
         </div>

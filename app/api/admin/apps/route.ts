@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { APPS, isApp, readLoginUrl } from "@/lib/apps";
 import { backTo, originOf } from "@/lib/connect";
-import { connectTelegram, TelegramError } from "@/lib/telegram";
+import { connectTelegram, forgetTelegram, TelegramError } from "@/lib/telegram";
 import { answer, Problem, read, requireAdmin } from "@/lib/http";
 import { dropSetting, saveSetting } from "@/lib/settings";
 import { log } from "@/lib/store";
@@ -36,7 +36,7 @@ export const DELETE = (request: Request) =>
   answer(request, async () => {
     await requireAdmin("owner");
     const { app } = await read(request, z.object({ app: z.string().refine((v) => isApp(v) || v === "telegram") }));
-    await dropSetting(app === "telegram" ? "telegram" : `app_${app}`);
+    await (app === "telegram" ? forgetTelegram() : dropSetting(`app_${app}`));
     await log(`Removed the keys for ${app}`, "");
     return Response.json({ ok: true });
   });

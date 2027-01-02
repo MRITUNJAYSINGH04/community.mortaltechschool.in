@@ -29,7 +29,7 @@ type Tab = {
 const IDS = "(select value from jsonb_array_elements_text($1::jsonb))";
 const at = (column: string) => `coalesce(to_char(${column} at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'), '')`;
 const owned = (test: string) =>
-  `coalesce((select string_agg(p.slug, ', ' order by p.position) from enrolments e join products p on p.id = e.product_id where e.email = u.email and e.revoked_at is null and ${test}), '')`;
+  `coalesce((select string_agg(p.slug, ', ' order by p.position) from enrolments e join products p on p.id = e.product_id where e.email = u.email and e.revoked_at is null and (e.expires_at is null or e.expires_at > now()) and ${test}), '')`;
 
 const india = (column: string) => `(${column} at time zone 'Asia/Kolkata')::date`;
 const count = (type: EventType, more = "") => `(select count(*) from events e where e.type = '${type}' and e.at >= d.d::timestamp at time zone 'Asia/Kolkata' and e.at < (d.d + 1)::timestamp at time zone 'Asia/Kolkata' ${more})`;
@@ -177,12 +177,13 @@ const alone = (sql: string, params: unknown[] = []) => tx(async (run) => { await
 /** Sends everything in the queue. Safe to call as often as you like: only one runs at a time, and a second one waits its turn. */
 export async function syncSheet(): Promise<{ sent: number; problem: string }> {
   if (!(await sheetReady())) return { sent: 0, problem: "The Google Sheet isn't connected." };
+  const run = crypto.randomUUID(); // so a slow run never takes away the lease of the one after it
   let sent = 0;
   try {
     for (let turn = 0; ; turn++) {
       if (!(await query("select 1 from sheet_queue limit 1")).length) return { sent, problem: "" };
       const [lease] = await query(
-        `insert into admin_state (key, value, at) values ('sheet-lease', '', now()) on conflict (key) do update set at = now() where admin_state.at < now() - interval '90 seconds' returning key`);
+        `insert into admin_state (key, value, at) values ('sheet-lease', $1, now()) on conflict (key) do update set at = now(), value = excluded.value where admin_state.at < now() - interval '90 seconds' returning key`, [run]);
       if (lease) break;
       if (turn >= 5) return { sent, problem: "" }; // whoever holds the lease is working through the queue
       await pause(1500);
@@ -197,11 +198,11 @@ export async function syncSheet(): Promise<{ sent: number; problem: string }> {
         // Rows that changed again while they were being sent have a new stamp, so they stay queued.
         await alone(
           "delete from sheet_queue q using jsonb_to_recordset($1::jsonb) as t(tab text, key text, stamp timestamptz) where q.tab = t.tab and q.key = t.key and q.queued_at = t.stamp", [JSON.stringify(queued)]);
-        await query("update admin_state set at = now() where key = 'sheet-lease'");
+        if (!(await query("update admin_state set at = now() where key = 'sheet-lease' and value = $1 returning key", [run])).length) break;
         sent += queued.filter((q) => q.tab !== "Daily_Summary").length;
       }
     } finally {
-      await query("delete from admin_state where key = 'sheet-lease'");
+      await query("delete from admin_state where key = 'sheet-lease' and value = $1", [run]);
     }
     await note("");
     return { sent, problem: "" };

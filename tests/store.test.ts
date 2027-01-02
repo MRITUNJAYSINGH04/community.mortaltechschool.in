@@ -153,6 +153,15 @@ test("certificates open at 75% of the whole course, and stop being valid if acce
   assert.equal(await claim("Asha Rao"), null, "half is not enough");
   assert.equal(await store.passedCourse(me("c@x.com"), lessons[0]!), null);
   await store.setDone(me("c@x.com"), lessons[2]!, true);
+  // Ticking lessons faster than anyone can watch them doesn't open the certificate yet.
+  const joined = (email: string, days: number) => db.query("update enrolments set created_at = now() - make_interval(days => $2) where email = $1", [email, days]);
+  const length = (seconds: number) => db.query("update lessons set seconds = $2 where id = any($1::uuid[])", [lessons, seconds]);
+  await joined("c@x.com", 0); await length(1000);
+  assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), null, "three long videos in a second");
+  assert.equal(await claim("Asha Rao"), null);
+  const opens = (await store.certificateOpens(me("c@x.com"), id))!;
+  assert.ok(Math.abs(+new Date(opens) - Date.now() - 1_200_000) < 60_000, "0.4 of 3,000 seconds after they joined");
+  await joined("c@x.com", 1);
   assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), id, "75% passes");
   const first = (await claim("Asha Rao"))!;
   assert.equal(await store.passedCourse(me("c@x.com"), lessons[2]!), null, "only once");
@@ -164,14 +173,14 @@ test("certificates open at 75% of the whole course, and stop being valid if acce
   const slug = (await store.listOwned(me("c@x.com"))).find((c) => c.id === id)!.slug, at = async (path: string) => (await store.getCertificateAt(path))?.id;
   assert.equal(await at(`asha-rao/${slug}`), first.id, "it has its own address");
   // Someone else with the same name gets an address of their own.
-  await store.grant("d@x.com", id);
+  await store.grant("d@x.com", id); await joined("d@x.com", 1);
   for (const lesson of lessons.slice(0, 3)) await store.setDone(me("d@x.com"), lesson, true);
   const second = (await store.issueCertificate(me("d@x.com"), id, "Asha Rao"))!;
   assert.equal((await store.getCertificate(second.id))!.path, `asha-rao-2/${slug}`);
   // The name is asked for once: a later certificate carries the same one, whatever is sent.
   const other = (await product("android")).id, all = (await store.getForEditing(other))!.modules.flatMap((m) => m.lessons).map((l) => l.id!);
   await db.query("update lessons set ready = true where id = any($1::uuid[])", [all]);
-  await store.grant("d@x.com", other);
+  await store.grant("d@x.com", other); await joined("d@x.com", 30);
   for (const lesson of all) await store.setDone(me("d@x.com"), lesson, true);
   const third = (await store.issueCertificate(me("d@x.com"), other, "Another Name"))!;
   assert.deepEqual([(await store.getCertificate(third.id))!.name, (await store.getCertificate(third.id))!.path], ["Asha Rao", "asha-rao-2/android"]);

@@ -58,7 +58,7 @@ export default function Page() {
           ))}</dl>
         </section>
       ))}
-      <p className="no-print mt-12 border-t border-line pt-6">Want to practise these properly? <Link className="link" href="/courses/bootcamp">The bootcamp starts with building the lab</Link>.</p>
+      <p className="no-print mt-12 border-t border-line pt-6">Want to practise these properly? <Link className="link" href="/courses">See the courses</Link>.</p>
     </main>
   );
 }

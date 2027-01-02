@@ -18,7 +18,7 @@ type Search = Promise<{ days?: string | string[]; closed?: string | string[] }>;
 export default async function Page({ searchParams }: { searchParams: Search }) {
   const admin = await adminPage("any"), length = await rangeFrom(searchParams), { closed } = await searchParams;
   const sales = allows(admin, "sales"), people = allows(admin, "people");
-  const [board, work, products, activity] = await Promise.all([getBoard(length), getWork(), listAllProducts(), people ? listActivity() : []]);
+  const [board, work, products, activity] = await Promise.all([getBoard(length), getWork(), listAllProducts(), people ? listActivity(sales) : []]);
   const now = board.days.slice(length), before = board.days.slice(0, length);
   const sum = (list: BoardDay[], key: Exclude<keyof BoardDay, "day">) => list.reduce((n, d) => n + d[key], 0), line = (key: Exclude<keyof BoardDay, "day">) => now.map((d) => ({ day: d.day, n: d[key] }));
   const missing = admin.owner ? (await checks()).filter((c) => !c.ok && !c.optional).length : 0;

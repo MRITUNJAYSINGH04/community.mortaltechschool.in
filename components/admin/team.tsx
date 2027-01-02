@@ -37,7 +37,7 @@ export function Team({ team, site }: { team: Member[]; site: string }) {
             <button type="button" className="btn btn-small" disabled={busy} onClick={() => act("/api/admin/team", { email: m.email, sections: m.sections, active: !m.active }, "PATCH")}>{m.active ? "Pause" : "Let back in"}<span className="sr-only"> {m.name}</span></button>
             <button type="button" className="btn btn-small" disabled={busy} onClick={() => confirm(`Make a new password for ${m.name}? The old one stops working.`) && give(m.email, m.name, m.sections)}>New password<span className="sr-only"> for {m.name}</span></button>
             <button type="button" className="btn btn-small text-muted" disabled={busy} onClick={() => confirm(`Remove ${m.name} from the team?`) && act("/api/admin/team", { email: m.email }, "DELETE")}>Remove<span className="sr-only"> {m.name}</span></button></div>
-          <Parts name={m.name} value={m.sections} onChange={(sections) => sections.length > 0 && act("/api/admin/team", { email: m.email, sections, active: m.active }, "PATCH")} />
+          <Parts name={m.name} value={m.sections} onChange={(sections) => sections.length > 0 && act("/api/admin/team", { email: m.email, sections, active: m.active }, "PATCH")} busy={busy} />
         </li>
       ))}</ul>}
       <form onSubmit={add} className="panel p-5">
@@ -49,6 +49,6 @@ export function Team({ team, site }: { team: Member[]; site: string }) {
   );
 }
 
-const Parts = ({ name, value, onChange }: { name: string; value: Section[]; onChange: (next: Section[]) => void }) => (
-  <fieldset className="mt-4"><legend className="sr-only">What {name} can open</legend><div className="flex flex-wrap gap-x-6 gap-y-2">{ALL.map((id) => <label key={id} className="flex cursor-pointer items-center gap-2.5 text-sm"><input type="checkbox" className="size-4 accent-signal" checked={value.includes(id)} onChange={(e) => onChange(e.target.checked ? [...value, id] : value.filter((v) => v !== id))} />{SECTIONS[id]}</label>)}</div></fieldset>
+const Parts = ({ name, value, onChange, busy }: { busy?: boolean; name: string; value: Section[]; onChange: (next: Section[]) => void }) => (
+  <fieldset className="mt-4" disabled={busy}><legend className="sr-only">What {name} can open</legend><div className="flex flex-wrap gap-x-6 gap-y-2">{ALL.map((id) => <label key={id} className="flex cursor-pointer items-center gap-2.5 text-sm"><input type="checkbox" className="size-4 accent-signal" checked={value.includes(id)} onChange={(e) => onChange(e.target.checked ? [...value, id] : value.filter((v) => v !== id))} />{SECTIONS[id]}</label>)}</div></fieldset>
 );

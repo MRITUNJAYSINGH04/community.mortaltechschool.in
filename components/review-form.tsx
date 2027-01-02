@@ -9,10 +9,14 @@ import { Icon } from "./ui";
 export function ReviewForm({ productId, title, name, mine }: { productId: string; title: string; name: string; mine: { stars: number; body: string; status: string } | null }) {
   const [stars, setStars] = useState(mine?.stars ?? 0);
   const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    setBusy(true);
     const form = new FormData(event.currentTarget);
     const reply = await send("/api/reviews", { productId, name: form.get("name"), stars, body: form.get("body") });
+    setBusy(false);
     setNote(reply.ok ? "Thank you. It will show on the course page once it's approved." : reply.message);
   }
   return (
@@ -24,7 +28,7 @@ export function ReviewForm({ productId, title, name, mine }: { productId: string
         ))}</div></fieldset>
         <label><span className="label">Name to show</span><input name="name" required minLength={2} maxLength={60} defaultValue={name} className="field max-w-sm" /></label>
         <label><span className="label">What should others know? (optional)</span><textarea name="body" rows={4} maxLength={1500} defaultValue={mine?.body} className="field" /></label>
-        <div className="flex flex-wrap items-center gap-4"><button className="btn btn-main" disabled={!stars}>Send review</button><p role="status" className="text-sm text-muted">{note || (mine && { waiting: "Yours is waiting for approval.", shown: "Yours is on the course page.", hidden: "" }[mine.status])}</p></div>
+        <div className="flex flex-wrap items-center gap-4"><button className="btn btn-main" disabled={!stars || busy}>{busy ? "Sending…" : "Send review"}</button><p role="status" className="text-sm text-muted">{note || (mine && { waiting: "Yours is waiting for approval.", shown: "Yours is on the course page.", hidden: "" }[mine.status])}</p></div>
       </form>
     </details>
   );

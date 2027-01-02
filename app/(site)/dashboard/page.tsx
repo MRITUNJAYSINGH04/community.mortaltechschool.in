@@ -40,7 +40,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
   // A session that came from a purchase hasn't proved the email is theirs, so it never sees that person's name, history or totals.
   const signedIn = hasAccount(viewer), account = accountOf(viewer);
   const [{ instructor }, all, courses, user, study] = await Promise.all([getContent(), getCatalog().catch(() => []), listOwned(viewer), signedIn ? getUser(viewer.email).catch(() => undefined) : undefined, signedIn ? getStudy(viewer).catch(() => undefined) : undefined]);
-  const learning = courses.filter((c) => c.kind === "course"), vault = courses.filter((c) => c.kind !== "course");
+  const learning = courses.filter((c) => c.kind === "course"), certified = learning.filter((c) => !c.noCertificate || c.certificate), vault = courses.filter((c) => c.kind !== "course");
   const guides = learning.filter((c) => c.guides.length > 0);
   // What they don't have yet: things like what they already study first, and what is open before what isn't.
   const near = (p: Product) => (learning.some((c) => c.track === p.track) ? 2 : 0) + (isOpen(p) ? 4 : 0) + (p.featured ? 1 : 0);
@@ -64,7 +64,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
       ) : (
         <div className="grid gap-10 sm:gap-14">
           {learning.length > 0 && <section><h2 className="mb-5 text-2xl">Courses</h2><ul className="build grid gap-6 lg:grid-cols-2">{learning.map((c) => <li key={c.id} className="flex"><Learning course={c} who={instructor} /></li>)}</ul></section>}
-          {learning.length > 0 && <section id="certificates"><h2 className="mb-5 text-2xl">Certificates</h2><ul className="build grid gap-px border border-line bg-line">{learning.map((c) => <CertificateRow key={c.id} course={c} />)}</ul></section>}
+          {certified.length > 0 && <section id="certificates"><h2 className="mb-5 text-2xl">Certificates</h2><ul className="build grid gap-px border border-line bg-line">{certified.map((c) => <CertificateRow key={c.id} course={c} />)}</ul></section>}
           {(vault.length > 0 || guides.length > 0) && (
             <section>
               <h2 className="mb-5 text-2xl">PDFs and downloads</h2>
@@ -86,7 +86,7 @@ async function Vault({ viewer }: { viewer: Viewer }) {
         {more.length > 0 && <More items={more} />}
         <div className={`panel flex flex-wrap items-center justify-between gap-x-10 gap-y-4 p-5 sm:p-6 ${more.length ? "mt-5" : ""}`}><div className="max-w-xl"><p className="font-semibold">Learn with other people</p><p className="mt-0.5 text-muted">Ask questions, share what you broke in your lab, and hear about new lessons first.</p></div><Link href="/community" className="btn max-sm:w-full">Join the community</Link></div>
       </section>
-      {account && <AddPurchase />}
+      {signedIn && <AddPurchase confirmed={!account} />}
     </>
   );
 }
@@ -106,7 +106,7 @@ function Stats({ study }: { study: Study }) {
 }
 
 function Learning({ course: c, who }: { course: OwnedCourse; who: SiteContent["instructor"] }) {
-  const complete = c.lessons > 0 && c.done >= c.lessons, percent = percentDone(c.done, c.lessons), at = c.last ?? c.next, toGo = c.certificate ? 0 : lessonsToPass(c.lessons, c.passPercent) - c.done;
+  const complete = c.lessons > 0 && c.done >= c.lessons, percent = percentDone(c.done, c.lessons), at = c.last ?? c.next, toGo = c.certificate || c.noCertificate ? 0 : lessonsToPass(c.lessons, c.passPercent) - c.done;
   return (
     <article className="card flex w-full flex-col">
       <Cover slug={c.slug} kind={c.kind} track={c.track} thumbnail={c.thumbnail} className="h-32 w-full !aspect-auto sm:h-44 border-b border-line object-cover" />

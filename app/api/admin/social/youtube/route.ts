@@ -3,6 +3,7 @@ import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { openAccounts, setProblem, type OpenAccount } from "@/lib/social";
 import { SocialError } from "@/lib/social-api";
+import { fitsYouTube, LONG_DESCRIPTION } from "@/lib/social-rules";
 import { log } from "@/lib/store";
 import { youtubeAll, youtubeComments, youtubeHide, youtubeReply, youtubeStart, youtubeVideos } from "@/lib/youtube";
 
@@ -34,7 +35,7 @@ export const GET = (request: Request) =>
 const comment = z.string().regex(/^[\w.-]{5,120}$/);
 const clean = (most: number, what: string) => z.string().trim().max(most, `The ${what} can be up to ${most.toLocaleString("en")} characters.`).regex(/^[^<>]*$/, `YouTube doesn't allow < or > in the ${what}.`);
 const Upload = z.object({
-  act: z.literal("upload"), id: uuid, title: clean(100, "title").min(1, "Give the video a title."), description: clean(5000, "description"),
+  act: z.literal("upload"), id: uuid, title: clean(100, "title").min(1, "Give the video a title."), description: clean(5000, "description").refine(fitsYouTube, LONG_DESCRIPTION),
   // YouTube counts a tag with a space in it as two longer, and a comma after each.
   tags: z.array(z.string().trim().min(1).max(100).regex(/^[^<>,]*$/)).max(60).refine((tags) => tags.reduce((n, t) => n + t.length + (t.includes(" ") ? 3 : 1), 0) <= 500, "The tags are too long together. YouTube allows 500 characters."),
   privacy: z.enum(["public", "unlisted", "private"]), altered: z.boolean(), notify: z.boolean(),

@@ -28,5 +28,9 @@ export const setPayLink = (id: string, active: boolean) => query("update pay_lin
 /** Payments already made stay under Orders. */
 export const removePayLink = async (id: string) => (await query<{ title: string }>("delete from pay_links where id = $1 returning title", [id]))[0];
 
+/** For a link that takes a fixed number of payments: whether other people who are paying right now would use up what is left. */
+export const linkIsTaken = async (l: PayLink, payer: string) =>
+  l.maxUses !== null && l.paid + (await query<{ n: number }>("select count(distinct email)::int as n from orders where link_id = $1 and status = 'created' and email <> $2 and created_at > now() - interval '15 minutes'", [l.id, payer]))[0]!.n >= l.maxUses;
+
 export const saveLinkOrder = (o: { id: string; linkId: string; title: string; email: string; name: string; phone: string; amount: number; currency: string; country: string | null }) =>
   query("insert into orders (id, link_id, title, email, name, phone, amount, currency, country) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [o.id, o.linkId, o.title, o.email, o.name, o.phone, o.amount, o.currency, o.country]);

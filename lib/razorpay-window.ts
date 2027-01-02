@@ -1,5 +1,5 @@
 /* Loads Razorpay's payment window in the browser. */
-export type Receipt = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
+export type Receipt = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature?: string; buyer?: string | null };
 type RazorpayWindow = { open: () => void; on: (event: "payment.failed", handler: (reply: { error?: { description?: string } }) => void) => void };
 declare global {
   interface Window { Razorpay?: new (options: Record<string, unknown>) => RazorpayWindow }

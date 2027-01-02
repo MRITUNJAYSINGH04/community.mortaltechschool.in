@@ -1,7 +1,7 @@
 /* Lists, opens, marks and sends email through a connected mailbox. */
 import { z } from "zod";
 import { answer, email, Problem, read, requireAdmin, uuid } from "@/lib/http";
-import { MailProblem, markLetter, readInbox, readLetter, sendFrom } from "@/lib/mailbox";
+import { guardMailbox, MailProblem, markLetter, readInbox, readLetter, sendFrom } from "@/lib/mailbox";
 import { log } from "@/lib/store";
 
 export const maxDuration = 60;
@@ -16,9 +16,10 @@ const Body = z.discriminatedUnion("act", [
 
 export const POST = (request: Request) =>
   answer(request, async () => {
-    await requireAdmin("inbox");
+    const { owner } = await requireAdmin("inbox");
     const body = await read(request, Body);
     try {
+      await guardMailbox(body.id, owner);
       if (body.act === "list") return Response.json(await readInbox(body.id, body.folder, body.search));
       if (body.act === "open") return Response.json(await readLetter(body.id, body.folder, body.uid));
       if (body.act === "mark") { await markLetter(body.id, body.folder, body.uid, body.as); return Response.json({ ok: true }); }

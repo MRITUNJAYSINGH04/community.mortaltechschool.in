@@ -11,7 +11,7 @@ type Search = Promise<{ problem?: string | string[]; connected?: string | string
 
 export default async function Page({ searchParams }: { searchParams: Search }) {
   const admin = await adminPage("inbox"), { problem, connected } = await searchParams;
-  const [boxes, outlook] = await Promise.all([listMailboxes(), appKeys("outlook")]);
+  const [all, outlook] = await Promise.all([listMailboxes(), appKeys("outlook")]), boxes = all.filter((b) => admin.owner || !b.sends);
   return (
     <>
       <PageHead title="Inbox" note={boxes.length ? undefined : "Connect a mailbox to read and answer your mail here. It stays with your mail provider, and no copy is kept."} />

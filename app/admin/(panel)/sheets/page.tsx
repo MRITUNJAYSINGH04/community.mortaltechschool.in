@@ -12,7 +12,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const admin = await adminPage("people"), { sheet: asked } = await searchParams;
   const mine = (Object.keys(SHEETS) as SheetId[]).filter((id) => allows(admin, "sales") || (id !== "orders" && id !== "unfinished"));
   const id = typeof asked === "string" && isSheet(asked) && mine.includes(asked) ? asked : "learners";
-  const [data, [counts]] = await Promise.all([getSheet(id, sheetNames), query<Record<SheetId, number>>("select (select count(*)::int from users) as learners, (select count(*)::int from community_members) as community, (select count(*)::int from orders where status <> 'created') as orders, (select count(*)::int from leads) as waitlists")]);
+  const [data, [counts]] = await Promise.all([getSheet(id, sheetNames, allows(admin, "sales")), query<Record<SheetId, number>>("select (select count(*)::int from users) as learners, (select count(*)::int from community_members) as community, (select count(*)::int from orders where status <> 'created') as orders, (select count(*)::int from leads) as waitlists")]);
   return (
     <>
       <PageHead title="Sheets" note="Everyone and everything in one place. Choose a category to see only those, select a column's name to sort, and a row's number to open it." />

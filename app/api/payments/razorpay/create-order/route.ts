@@ -12,7 +12,9 @@ import { offersFor } from "@/lib/offers";
 import { convert, isCurrency, lessPercent, offerPrice, plus, priceIn, toSubunits } from "@/lib/pricing";
 import { createOrder, keyId, RazorpayError } from "@/lib/razorpay";
 import { bumpOf, canSell, getRates, getRegion, getSellable } from "@/lib/region";
+import { paidEarlier } from "@/lib/settle";
 import { hasProduct, saveOrder } from "@/lib/store";
+import { getUser } from "@/lib/users";
 
 const Body = z.object({
   product: z.string().max(100),
@@ -20,7 +22,7 @@ const Body = z.object({
   /** Everything together, as the buyer saw it. */
   price: z.number(),
   /** What they chose to pay, where the buyer decides. */
-  chosen: z.number().min(1).max(10_000_000).optional(),
+  chosen: z.number().positive().max(10_000_000).optional(),
   bump: z.boolean().optional(),
   answers: z.array(z.string().trim().max(500)).max(10).optional(),
   email: email.optional(),
@@ -43,7 +45,11 @@ export const POST = (request: Request) =>
     const had = signedIn && (await hasProduct(signedIn, product.id));
     if (had) throw new Problem(409, had.theirs ? "You already have this. It's under My learning." : "This was already bought with your email. Add it under My learning with the payment ID from your receipt.");
 
-    const coupon = body.coupon ? await couponFor(body.coupon, product.id) : null;
+    if ((await getUser(buyer))?.status === "blocked") throw new Problem(403, "This account is closed. Write to us if you think that's a mistake. You have not been charged.");
+    const earlier = signedIn && (await paidEarlier(buyer, { product: product.id }, accountOf(signedIn)));
+    if (earlier) throw new Problem(409, "You already paid for this a moment ago.", { paid: { razorpay_order_id: earlier.order.id, razorpay_payment_id: earlier.payment.id } });
+
+    const coupon = body.coupon ? await couponFor(body.coupon, product.id, buyer) : null;
     if (body.coupon && !coupon) throw new Problem(409, "That code doesn't work any more. Take it off and try again.");
 
     const questions = product.page.questions ?? [], answers = questions.map((q, i) => ({ q: q.label, a: body.answers?.[i] ?? "" }));
@@ -58,7 +64,8 @@ export const POST = (request: Request) =>
       const usual = priceIn(product.price, region, currency, rates), price = offer ? offerPrice(offer, usual, currency, rates) : coupon ? lessPercent(usual, coupon.percent, currency) : usual;
       return product.page.anyPrice && body.chosen ? Math.max(price, convert(body.chosen, body.currency, currency, rates)) : price;
     };
-    const priceOf = (currency: string) => (extra ? plus(mainPrice(currency), lessPercent(priceIn(extra.price, region, currency, rates), product.page.bump!.percent, currency)) : mainPrice(currency));
+    const extraPrice = (currency: string) => { const usual = priceIn(extra!.price, region, currency, rates), own = offers[extra!.id]; return own ? offerPrice(own, usual, currency, rates) : usual; };
+    const priceOf = (currency: string) => (extra ? plus(mainPrice(currency), lessPercent(extraPrice(currency), product.page.bump!.percent, currency)) : mainPrice(currency));
     // Dollars are always allowed, because the checkout offers them when a bank refuses the local currency.
     if (body.currency !== region.currency && body.currency !== "USD") throw new Problem(409, "The price was updated. Check the new one before you pay.", { offer: { currency: region.currency, price: priceOf(region.currency) } });
     if (body.price !== priceOf(body.currency)) throw new Problem(409, "The price was updated. Check the new one before you pay.", { offer: { currency: body.currency, price: priceOf(body.currency) } });
@@ -74,7 +81,7 @@ export const POST = (request: Request) =>
           receipt: `mts_${randomUUID().slice(0, 18)}`,
           notes: { product: product.slug, buyer: contact(buyer) },
         });
-        await saveOrder({ id: order.id, productId: product.id, title, bumpId: extra?.id, answers, phone: answers[questions.findIndex((q) => q.kind === "phone")]?.a, email: buyer, amount: order.amount, currency, country: region.country, account: accountOf(signedIn), coupon: coupon?.code, source: body.source });
+        await saveOrder({ id: order.id, productId: product.id, title, bumpId: extra?.id, answers, phone: answers[questions.findIndex((q) => q.kind === "phone")]?.a, email: buyer, amount: order.amount, currency, country: region.country, account: accountOf(signedIn), coupon: offer ? null : coupon?.code, source: body.source });
         await record("CHECKOUT_INIT", { email: buyer, id: product.id, title, meta: { order: order.id, amount: priceOf(currency), currency, country: region.country } });
         return Response.json({ orderId: order.id, amount: order.amount, currency, price: priceOf(currency), key: keyId(), title, switched: currency !== body.currency, prefill: isPhoneEmail(buyer) ? { contact: contact(buyer) } : { email: buyer } });
       } catch (error) {

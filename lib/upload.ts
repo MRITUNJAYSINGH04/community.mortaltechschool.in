@@ -44,7 +44,12 @@ export async function uploadFile(file: File, purpose: "file" | "social", onProgr
   const sent = parts ? await sendParts(parts, part!, file, onProgress, signal)
     : pieces ? await uploadToYoutube(url, file, onProgress, signal, "Google Drive")
     : (await put(url, file, file.type, (n) => onProgress(Math.round((n / file.size) * 100)), signal)) ? { ok: true as const } : { ok: false as const, message: "The upload was cut off. Check your connection and try again." };
-  const ended = sent.ok && !signal.aborted ? await send<Uploaded>("/api/admin/uploads", { id }, "PATCH") : null;
+  let ended = sent.ok && !signal.aborted ? await send<Uploaded>("/api/admin/uploads", { id }, "PATCH") : null;
+  // Everything arrived, so one lost answer shouldn't throw it all away.
+  for (let n = 1; ended && !ended.ok && (ended.status === 0 || ended.status >= 500) && n < 4 && !signal.aborted; n++) {
+    await new Promise((done) => setTimeout(done, 1500 * n));
+    ended = await send<Uploaded>("/api/admin/uploads", { id }, "PATCH");
+  }
   if (ended?.ok) return { ok: true, file: ended.data };
   if (purpose === "social") void forgetFile(id); // so half a video doesn't take up room
   return signal.aborted ? STOPPED : ended ?? (sent as { ok: false; message: string });

@@ -4,7 +4,7 @@ import { clientIp, Problem, sendToSheet } from "@/lib/http";
 import { webhookSecret, type RazorpayPayment } from "@/lib/razorpay";
 import { afterPurchase } from "@/lib/receipt";
 import { isSigned } from "@/lib/session";
-import { askRazorpay, open } from "@/lib/settle";
+import { askRazorpay, open, paidAttempt } from "@/lib/settle";
 import { getOrder, refund } from "@/lib/store";
 
 type Event = { event: string; payload?: { payment?: { entity?: RazorpayPayment & { amount_refunded?: number } } } };
@@ -28,8 +28,14 @@ export async function POST(request: Request) {
   try {
     const { event } = message, payment = signed ? { ...told, ...(["order.paid", "payment.captured"].includes(event) && { status: "captured" }) } : await askRazorpay(id);
     const order = payment.order_id ? await getOrder(payment.order_id) : undefined;
-    if (payment.status === "refunded" || (signed && ((event === "refund.processed" && told.amount_refunded === told.amount) || event === "payment.dispute.lost"))) await refund(payment.order_id, id);
-    else if (order?.status === "created" && payment.status === "captured" && (await open(order, payment))) await afterPurchase(order, id);
+    if (!order && payment.status === "captured") console.error("A payment arrived for an order this site doesn't know:", id);
+    if (payment.status === "refunded" || (signed && ((event === "refund.processed" && told.amount_refunded === told.amount) || event === "payment.dispute.lost"))) {
+      // A buyer can have two attempts on one order. Giving back the first must not close what the second one paid for.
+      const other = order?.status === "created" ? await paidAttempt(order.id).catch(() => undefined) : undefined;
+      if (!other || other.id === id) await refund(payment.order_id, id);
+      else if (await open(order!, other)) await afterPurchase(order!, other.id);
+    }
+    else if (order?.status === "created" && ["captured", "authorized"].includes(payment.status) && (await open(order, payment))) await afterPurchase(order, id);
   } catch (error) {
     if (!(error instanceof Problem)) throw error;
     // Razorpay can't be reached, or is still collecting: an error reply brings the message back later.

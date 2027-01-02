@@ -2,13 +2,19 @@
 import type { Platform, PostMedia } from "./social.ts";
 
 /** What each platform accepts, so a mistake shows while writing and not after posting. Used in the browser and again on the server. */
-type Draft = { title: string; caption: string; media: Pick<PostMedia, "type" | "size" | "width" | "height" | "seconds">[] };
+type Draft = { title: string; caption: string; link?: string; media: Pick<PostMedia, "type" | "size" | "width" | "height" | "seconds">[] };
+/** The caption as it goes out: the link is added underneath when the text doesn't have it already. */
+export const withLink = ({ caption, link }: { caption: string; link?: string }) => [caption, link && !caption.includes(link) ? link : ""].filter(Boolean).join("\n\n");
 /** Instagram's own limit, the same for every app. */
 export const INSTAGRAM_MOST = 300 * 1024 * 1024;
 export const TOO_BIG = "Instagram takes videos up to 300 MB.";
 const isVideo = (m: { type: string }) => m.type.startsWith("video/");
 
-export function problemsFor(platform: Platform, { title, caption, media }: Draft): string[] {
+/** YouTube counts bytes, and a Hindi letter or an emoji takes three or four. */
+export const fitsYouTube = (text: string) => new TextEncoder().encode(text).length <= 5000;
+export const LONG_DESCRIPTION = "YouTube descriptions can be up to 5,000 characters, and Hindi letters count as three.";
+
+export function problemsFor(platform: Platform, { title, caption, link, media }: Draft): string[] {
   const out: string[] = [], videos = media.filter(isVideo), pictures = media.length - videos.length;
   if (platform === "instagram") {
     if (!media.length) out.push("Instagram needs a picture or a video.");
@@ -28,10 +34,11 @@ export function problemsFor(platform: Platform, { title, caption, media }: Draft
     if (videos.length !== 1 || pictures) out.push("YouTube takes one video and nothing else.");
     if (!title.trim()) out.push("YouTube needs a title.");
     if (title.length > 100) out.push("YouTube titles can be up to 100 characters.");
+    if (!fitsYouTube(withLink({ caption, link }))) out.push(LONG_DESCRIPTION);
   }
   if (platform === "linkedin") {
     if (!caption.trim()) out.push("Write something for LinkedIn.");
-    if (caption.length > 3000) out.push("LinkedIn posts can be up to 3,000 characters.");
+    if (withLink({ caption, link }).length > 3000) out.push("LinkedIn posts can be up to 3,000 characters, with the link.");
     if (videos.length && media.length > 1) out.push("LinkedIn takes one video, or several pictures, but not both.");
     if (pictures > 20) out.push("LinkedIn takes up to 20 pictures.");
   }

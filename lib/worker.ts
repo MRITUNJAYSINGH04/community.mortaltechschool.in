@@ -3,7 +3,7 @@ import "server-only";
 import { findPeople, sendFollowUps, sendMessages, tidyDms } from "./auto-dm.ts";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
-import { findPaid, UNSURE } from "./settle.ts";
+import { findPaid, findRefunds, UNSURE } from "./settle.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
 import { SITE } from "./site-url.ts";
 import { freshToken, publish, readFollowers, SocialError, type Step } from "./social-api.ts";
@@ -22,30 +22,37 @@ const take = () => query<Due>(
    from mine m join social_posts p on p.id = m.post_id`);
 
 const MAX_LOOKS = 40;
-async function work(job: Due) {
+const LOST = "We lost contact just as this was being posted. Look at the account first, and only try again if it isn't there.";
+const begun = (step: Step | undefined) => Boolean(step?.container || step?.children || step?.asset);
+/** `until` is when the server will be stopped, so an upload can give up in time to say so. */
+async function work(job: Due, until: number) {
   const save = (step: Step) => query("update social_targets set step = $2::jsonb where id = $1", [job.id, JSON.stringify(step)]);
   const fail = (problem: string) => query("update social_targets set status = 'failed', problem = $2 where id = $1", [job.id, problem.slice(0, 300)]);
   const later = (seconds: number, problem = "") => query("update social_targets set status = 'waiting', problem = $3, next_at = now() + make_interval(secs => $2::int) where id = $1", [job.id, seconds, problem.slice(0, 300)]);
   // The last attempt stopped after we asked the platform to post and before we heard back. Trying again could post it twice.
-  if (job.step.sending) return fail("We lost contact just as this was being posted. Look at the account first, and only try again if it isn't there.");
+  if (job.step.sending) return fail(LOST);
+  // Every try was cut short before anything came of it, so another one would be too.
+  if (job.tries > 7 && !begun(job.step)) return fail("It couldn't be sent, even after several tries. If it is a big video, make it smaller and try again.");
   const [account] = await openAccounts([job.account_id]);
   if (!account) return;
   if (job.media.some((m) => m.gone)) return fail("The file has been deleted from storage.");
-  if (!job.step.container && !job.step.children && !job.step.asset) {
+  if (!begun(job.step)) {
     const [{ n }] = (await query<{ n: number }>("select count(*)::int as n from social_targets where account_id = $1 and posted_at > now() - interval '24 hours'", [account.id])) as [{ n: number }];
     if (n >= account.daily_limit) { await query("update social_targets set tries = 0 where id = $1", [job.id]); return later(1800, `Waiting: this account has reached its ${account.daily_limit} posts for 24 hours.`); }
   }
   try {
-    const result = await publish(account, job, job.step, save);
+    const result = await publish(account, { ...job, until }, job.step, save);
     if ("wait" in result) { if (job.tries >= MAX_LOOKS) return fail("It was still being processed after a long wait."); await save(result.step); return later(result.wait); }
     await query("update social_targets set status = 'posted', external_id = $2, link = $3, problem = '', posted_at = now() where id = $1", [job.id, result.id, result.link]);
   } catch (error) {
-    if (!(error instanceof SocialError)) { console.error("A post failed:", error); return fail("Something went wrong on our side."); }
-    if (error.account) await setProblem(account.id, "Connect this account again.");
+    const known = error instanceof SocialError ? error : null, problem = known?.message ?? "Something went wrong on our side.";
+    if (!known) console.error("A post failed:", error);
+    if (known?.account) await setProblem(account.id, "Connect this account again.");
     const [now] = await query<{ step: Step }>("select step from social_targets where id = $1", [job.id]);
     // A refusal means it wasn't posted, so it is safe to go again. Silence after sending is not.
-    if (error.again && !now?.step.sending && job.tries < 6) return later(60 * job.tries, error.message);
-    await fail(error.again && now?.step.sending ? "We lost contact just as this was being posted. Look at the account first, and only try again if it isn't there." : error.message);
+    const again = known?.again ?? true, sending = Boolean(now?.step.sending);
+    if (again && !sending && job.tries < (begun(now?.step) ? MAX_LOOKS : 6)) return later(Math.min(300, 60 * job.tries), problem);
+    await fail(again && sending ? LOST : problem);
   }
 }
 
@@ -53,16 +60,17 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Posts what is due and answers people. Safe to start many times at once. It keeps going for a few minutes while something is nearly ready. */
 export async function runDue(seconds = 240) {
-  const end = Date.now() + seconds * 1000;
+  const end = Date.now() + seconds * 1000, until = Date.now() + 285_000;
   await findPaid().catch((error: Error) => console.error("Unpaid orders couldn't be checked:", error.message));
   try {
     await Promise.all([findPeople(), findComments()]);
-    for (;;) {
-      const jobs = await take();
-      await Promise.all([...jobs.map(work), sendMessages(), sendFollowUps(), sendReplies()]);
+    for (let first = true; ; first = false) {
+      // A big video needs minutes of its own, so late in a run new posts are left for the next one, a minute away.
+      const jobs = first || Date.now() < end - 120_000 ? await take() : [];
+      await Promise.all([...jobs.map((job) => work(job, until)), sendMessages(), sendFollowUps(), sendReplies()]);
       if (jobs.length) continue;
       const [next] = await query<{ wait: number | null }>("select extract(epoch from min(t.next_at) - now())::float8 as wait from social_targets t join social_posts p on p.id = t.post_id where p.status = 'queued' and t.status = 'waiting'");
-      if (next?.wait == null || next.wait > 45 || Date.now() + next.wait * 1000 > end - 30_000) return;
+      if (next?.wait == null || next.wait > 45 || Date.now() + next.wait * 1000 > end - 120_000) return;
       await sleep(Math.max(500, next.wait * 1000 + 200));
     }
   } catch (error) {
@@ -74,6 +82,9 @@ export async function runDue(seconds = 240) {
 export async function daily() {
   await query("delete from rate_limits where resets_at < now()");
   await query("delete from login_codes where expires_at < now()");
+  await findRefunds().catch((error: Error) => console.error("Refunds couldn't be checked:", error.message));
+  // Access that ran out changes what the Sheet should say about someone, and nothing else would send it.
+  await query("insert into sheet_queue (tab, key) select 'Users_Log', u.id::text from users u where exists (select 1 from enrolments e where e.email = u.email and e.expires_at between now() - interval '2 days' and now()) on conflict do nothing");
   if (await sheetReady()) await syncSheet().catch((error: Error) => console.error("The Sheet couldn't be updated:", error.message));
   for (const a of await openAccounts()) {
     if (a.problem) continue;
@@ -83,7 +94,7 @@ export async function daily() {
   await tidyDms().catch((error: Error) => console.error("The auto DMs couldn't be tidied:", error.message));
   await tidyReplies();
   const old = await unneeded(2);
-  for (const m of old) await removeMedia(m).catch((error: Error) => console.error("A file couldn't be deleted:", error.message));
+  for (const m of old) await removeMedia(m, 2).catch((error: Error) => console.error("A file couldn't be deleted:", error.message));
   if (await clockRuns()) await startClock(); // so a new version of the site also gets its new clock
   await query("delete from visitors where day < (now() at time zone 'Asia/Kolkata')::date - 400");
 }

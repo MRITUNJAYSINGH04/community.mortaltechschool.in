@@ -2,7 +2,7 @@
 import "server-only";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
-import { readSecret, readSetting, saveSetting } from "./settings.ts";
+import { dropSetting, readSecret, readSetting, saveSetting } from "./settings.ts";
 import { SITE } from "./site-url.ts";
 
 export class TelegramError extends Error {}
@@ -22,6 +22,12 @@ export async function connectTelegram(token: string): Promise<string> {
   await call(token, "setWebhook", { url: `${SITE}/api/telegram`, secret_token: telegramWord(), allowed_updates: ["message", "channel_post", "my_chat_member"] });
   await saveSetting("telegram", { username: me.username }, token);
   return me.username;
+}
+/** Telegram stops sending us what people write, and the key is forgotten. */
+export async function forgetTelegram() {
+  const token = await readSecret("telegram");
+  if (token) await call(token, "deleteWebhook").catch((error: Error) => console.error("Telegram wasn't told:", error.message));
+  await dropSetting("telegram");
 }
 export const telegramBot = async () => (await readSetting<{ username: string }>("telegram"))?.username ?? null;
 export const listChats = () => query<{ id: string; title: string }>("select id, title from telegram_chats where active order by title");

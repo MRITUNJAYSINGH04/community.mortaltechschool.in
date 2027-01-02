@@ -3,7 +3,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { TAKEN } from "./certificate-path.ts";
-import { query } from "./db.ts";
+import { allow, query } from "./db.ts";
 
 /** A long address behind a short one of ours, such as mortaltechschool.in/451. */
 export type ShortLink = { code: string; url: string; title: string; clicks: number; last_click: Date | null; created_at: Date };
@@ -29,11 +29,11 @@ export const editShortLink = async (from: string, link: z.infer<typeof ShortLink
   (await query("update short_links set code = $2, url = $3, title = $4 where code = $1 and ($1 = $2 or not exists (select 1 from short_links where code = $2)) returning code", [from, link.code || from, link.url, link.title])).length > 0;
 export const removeShortLink = async (code: string) => (await query<{ url: string }>("delete from short_links where code = $1 returning url", [code]))[0];
 
-/** Where a short address leads, or null. Link previews made by WhatsApp and others don't count as clicks. */
-export async function openShortLink(code: string, agent: string): Promise<string | null> {
+/** Where a short address leads, or null. Link previews made by WhatsApp and others don't count as clicks, and neither does one person pressing it again and again. */
+export async function openShortLink(code: string, agent: string, ip: string): Promise<string | null> {
   const name = code.toLowerCase();
   if (name.length > 40 || !CODE.test(name)) return null;
-  const real = !/bot|crawl|spider|preview|headless|facebookexternalhit|whatsapp|slurp/i.test(agent);
+  const real = !/bot|crawl|spider|preview|headless|facebookexternalhit|whatsapp|slurp/i.test(agent) && (await allow(`link:${ip}:${name}`, 5, 60));
   const [link] = await query<{ url: string }>(real ? "update short_links set clicks = clicks + 1, last_click = now() where code = $1 returning url" : "select url from short_links where code = $1", [name]);
   return link?.url ?? null;
 }

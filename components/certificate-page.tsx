@@ -51,7 +51,7 @@ export async function NoCertificate({ ended, wait }: { ended?: boolean; wait?: b
       <h1 className="h1 mb-3">{wait ? "That's a lot of checks" : ended ? "This certificate is no longer valid" : "There is no certificate here"}</h1>
       <p className="max-w-2xl text-muted">{wait ? "Please wait a few minutes, then try again." : ended ? "We issued it, but the course access behind it has since ended." : "We haven't issued this certificate. Check the number, and if it's right, don't rely on it as proof."} Questions? Email <a className="link" href={`mailto:${email}`}>{email}</a>.</p>
       {!wait && <div className="mt-8"><VerifyBox /></div>}
-      <p className="mt-8"><Link className="btn" href="/">Go to the home page</Link></p>
+      <p className="mt-8"><a className="btn" href={SITE}>Go to the home page</a></p>
     </main>
   );
 }

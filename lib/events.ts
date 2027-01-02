@@ -23,7 +23,8 @@ export async function record(type: EventType, { email = "", id = "", title = "",
 
 export type Activity = { id: string; at: Date; email: string; type: EventType; target_title: string; meta: Detail["meta"] };
 /** Visits and changes in the admin panel are left out: there are too many of one, and the other has its own list under Settings. */
-export const listActivity = (limit = 40) => query<Activity>("select id, at, email, type, target_title, meta from events where type not in ('VISIT', 'ADMIN') order by at desc limit $1", [limit]);
+/** Amounts are left out for a team member who can't open Sales. */
+export const listActivity = (money: boolean, limit = 40) => query<Activity>(`select id, at, email, type, target_title, ${money ? "meta" : "meta - 'amount' - 'currency' as meta"} from events where type not in ('VISIT', 'ADMIN') order by at desc limit $1`, [limit]);
 
 export type Numbers = {
   users: number; newUsers: number; loginsToday: number; enrolments: number; learners: number; lessonsDone: number;

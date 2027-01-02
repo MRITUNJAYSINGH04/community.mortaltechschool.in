@@ -1,7 +1,7 @@
 /* Where Instagram, Google, LinkedIn and Microsoft send people back to after they allow something. */
 import { cookies } from "next/headers";
 import { appKeys, isApp } from "@/lib/apps";
-import { backTo, CONNECT_COOKIE, fromOf, homeOf, isConnect, originOf } from "@/lib/connect";
+import { backTo, CONNECT_COOKIE, connectCookie, fromOf, homeOf, isConnect, originOf } from "@/lib/connect";
 import { allow } from "@/lib/db";
 import { finishGoogle, finishMail, finishSheet, GoogleProblem } from "@/lib/google";
 import { clientIp, Problem, sendToSheet } from "@/lib/http";
@@ -26,15 +26,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ app:
   }
   const home = homeOf(app, fromOf(jar.get(CONNECT_COOKIE)?.value));
   const next = (query: Record<string, string>) => backPage(home, query);
-  const allowed = isApp(app) && isConnect(app, jar.get(CONNECT_COOKIE)?.value, asked.get("state") ?? "");
-  jar.delete(CONNECT_COOKIE);
+  const cookie = jar.get(CONNECT_COOKIE)?.value, state = asked.get("state") ?? "", owner = app === "outlook" && isConnect("outlook-owner", cookie, state);
+  const allowed = isApp(app) && (owner || isConnect(app, cookie, state));
+  jar.set(CONNECT_COOKIE, "", { ...connectCookie, maxAge: 0 });
   if (!allowed) return next({ problem: "expired" });
   const code = asked.get("code");
   if (!code) return next({ problem: "declined" });
   try {
     const back = backTo(app, originOf(request));
     if (app === "outlook") {
-      const address = await finishOutlook(code, back);
+      const address = await finishOutlook(code, back, owner);
       await log(`Connected the mailbox ${address}`, "", undefined, "");
       return next({ connected: address });
     }
@@ -85,7 +86,7 @@ async function signInWithGoogle(request: Request, asked: URLSearchParams, jar: J
 async function connectGoogle(request: Request, asked: URLSearchParams, jar: Jar): Promise<Response | null> {
   const cookie = jar.get(CONNECT_COOKIE)?.value, state = asked.get("state") ?? "", mail = isConnect("gmail", cookie, state), own = isConnect("own-sheet", cookie, state);
   if (!mail && !own && !isConnect("sheets", cookie, state)) return null;
-  jar.delete(CONNECT_COOKIE);
+  jar.set(CONNECT_COOKIE, "", { ...connectCookie, maxAge: 0 });
   const code = asked.get("code");
   if (!code) return backPage("/admin/settings", { google: "declined" });
   try {

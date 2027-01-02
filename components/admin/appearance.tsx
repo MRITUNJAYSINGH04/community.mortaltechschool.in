@@ -25,7 +25,9 @@ export function AppearanceEditor({ initial, hasDraft, versions: first }: { initi
   const [stamp, setStamp] = useState(0);
   const [versions, setVersions] = useState(first);
 
+  const during = useRef<((draft: SiteContent) => void)[] | null>(null);
   const change: Change = (edit) => {
+    during.current?.push(edit);
     setContent((current) => { const next = structuredClone(current); edit(next); return next; });
     setDirty(true);
     setNote(null);
@@ -42,10 +44,13 @@ export function AppearanceEditor({ initial, hasDraft, versions: first }: { initi
 
   async function preview() {
     setBusy("preview");
+    during.current = [];
     const reply = await send("/api/admin/appearance", { content }, "PUT");
     setBusy("");
+    const later = during.current ?? [];
+    during.current = null;
     if (!reply.ok) return setNote({ text: reply.message, bad: true });
-    setDirty(false);
+    setDirty(later.length > 0);
     setDraft(true);
     setNote({ text: "Draft saved. Only you can see it, in the preview and on the site." });
     setView((v) => ({ n: (v?.n ?? 0) + 1, path: v?.path ?? SHOWS[tab], phone: v?.phone ?? false }));
@@ -54,11 +59,15 @@ export function AppearanceEditor({ initial, hasDraft, versions: first }: { initi
   async function publish() {
     if (!confirm("Publish these changes to the live site? Every visitor will see them straight away.")) return;
     setBusy("publish");
+    during.current = [];
     const reply = await send<{ content: SiteContent }>("/api/admin/appearance", { content });
     setBusy("");
+    const later = during.current ?? [], next = structuredClone(reply.ok ? reply.data.content : content);
+    during.current = null;
     if (!reply.ok) return setNote({ text: reply.message, bad: true });
-    setContent(reply.data.content);
-    setDirty(false);
+    for (const edit of later) edit(next); // typed while it was publishing
+    setContent(next);
+    setDirty(later.length > 0);
     setDraft(false);
     setVersions((list) => [{ id: "", at: new Date().toISOString(), title: reply.data.content.hero.title }, ...list].slice(0, 10));
     setNote({ text: "Published. The live site has your changes now." });

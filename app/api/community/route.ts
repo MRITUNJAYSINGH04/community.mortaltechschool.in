@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { FIELDS, PROFESSIONS, type Field, type Profession } from "@/lib/community";
 import { allow } from "@/lib/db";
-import { answer, clientIp, email, Problem, read } from "@/lib/http";
+import { answer, clientIp, email, getViewer, Problem, read } from "@/lib/http";
 import { saveMember } from "@/lib/store";
 
 const Body = z.object({
@@ -18,6 +18,7 @@ export const POST = (request: Request) =>
     const { website, ...member } = await read(request, Body);
     if (website) return Response.json({ ok: true }); // a hidden field that only bots fill in
     if (!(await allow(`community:${clientIp(request)}`, 10, 60))) throw new Problem(429, "Too many sign-ups from here. Try again later.");
-    await saveMember(member);
+    const viewer = await getViewer();
+    await saveMember(member, Boolean(viewer && !viewer.orderId && viewer.email === member.email));
     return Response.json({ ok: true });
   });

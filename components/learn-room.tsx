@@ -7,6 +7,7 @@ import { send } from "@/lib/send";
 import { LESSON_NAMES, lessonsToPass, parts, percentDone, plural } from "@/lib/catalog";
 import { toolsIn } from "@/lib/tools";
 import type { IssuedCertificate, LearnFile, LearnLesson, LearnPage } from "@/lib/store";
+import { glide } from "@/lib/glide";
 import { clock } from "@/lib/time";
 import { Claim } from "./claim";
 import { LiveClasses } from "./live-classes";
@@ -33,8 +34,9 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
   const [certificate, setCertificate] = useState(page.certificate);
   const [celebrate, setCelebrate] = useState(false);
   const list = useRef<HTMLElement>(null);
-  const player = useRef<PlayerHandle>(null);
+  const player = useRef<PlayerHandle>(null), opened = useRef(0);
 
+  const certifies = page.kind === "course" && (!page.noCertificate || Boolean(certificate));
   const current = playable.find((l) => l.id === currentId);
   const at = current ? playable.indexOf(current) : -1;
   const [previous, next] = [playable[at - 1], playable[at + 1]];
@@ -53,11 +55,14 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
   function open(id: string) {
     setCurrentId(id);
     setAutoplay(true);
-    scrollTo({ top: 0, behavior: "smooth" });
+    opened.current = Date.now();
+    scrollTo({ top: 0, behavior: glide() });
   }
 
   function advance() {
-    const earns = page.kind === "course" && !certificate && toGo === 1 && !done.has(current!.id);
+    // A double click would finish the next lesson too, because its button is in the same place.
+    if (Date.now() - opened.current < 600) return;
+    const earns = certifies && !certificate && toGo === 1 && !done.has(current!.id);
     if (!done.has(current!.id)) void mark(current!.id, true);
     // Passing the mark opens the certificate window, so stay here instead of starting the next video behind it.
     if (earns) player.current?.pause(); else if (next) open(next.id);
@@ -73,7 +78,7 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
     if (reply.data.passed) setCelebrate(true);
   }
 
-  const claim = page.kind === "course" && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} percent={page.passPercent} certificate={certificate} onIssued={setCertificate} celebrate={celebrate} />;
+  const claim = certifies && <Claim productId={page.id} title={page.title} name={name} done={done.size} total={lessons.length} percent={page.passPercent} certificate={certificate} onIssued={setCertificate} celebrate={celebrate} />;
 
   return (
     <>
@@ -139,7 +144,7 @@ export function LearnRoom({ page, name, who }: { page: LearnPage; name: string; 
             <div className="border-b border-line p-5">
               <div className="mb-2.5 flex items-baseline justify-between gap-4"><h2 className="text-base">Course content</h2><p className="text-sm text-low">{done.size} of {lessons.length}</p></div>
               <Progress done={done.size} total={lessons.length} label="Lessons completed" />
-              {page.kind === "course" && !certificate && toGo > 0 && <p className="mt-3 text-sm text-low">{plural(toGo, "more lesson")} until you get your certificate.</p>}
+              {certifies && !certificate && toGo > 0 && <p className="mt-3 text-sm text-low">{plural(toGo, "more lesson")} until you get your certificate.</p>}
             </div>
             {page.modules.map((module, i) => (
               <details key={i} open={module.lessons.some((l) => l.id === currentId)} className="border-b border-line">

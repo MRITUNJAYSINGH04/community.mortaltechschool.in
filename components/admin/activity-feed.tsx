@@ -14,7 +14,7 @@ const SAYS: Partial<Record<Activity["type"], (row: Row) => string>> = {
   LESSON_COMPLETE: (r) => `finished ${r.target_title}`,
   PRODUCT_DOWNLOAD: (r) => `opened ${r.target_title}`,
   CHECKOUT_INIT: (r) => `started paying for ${r.target_title}`,
-  PURCHASE_SUCCESS: (r) => `bought ${r.target_title} for ${r.meta?.currency} ${r.meta?.amount}`,
+  PURCHASE_SUCCESS: (r) => `bought ${r.target_title}${r.meta?.amount ? ` for ${r.meta.currency} ${r.meta.amount}` : ""}`,
   CERTIFICATE_ISSUED: (r) => `earned the certificate for ${r.target_title}`,
   FREE_ENROLL: (r) => `enrolled free in ${r.target_title}`,
 };

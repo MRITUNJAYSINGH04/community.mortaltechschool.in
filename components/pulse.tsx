@@ -32,7 +32,9 @@ export function PulseNotices() {
       if (document.hidden || document.querySelector("dialog[open]")) return later();
       if (!queue.current) {
         const reply = await fetch("/api/pulse").then((r) => r.json() as Promise<{ notices: Notice[] }>, () => null).catch(() => null);
-        const seen = new Set((sessionStorage.getItem("mts_seen") ?? "").split(" "));
+        let had = "";
+        try { had = sessionStorage.getItem("mts_seen") ?? ""; } catch { /* storage is blocked */ }
+        const seen = new Set(had.split(" "));
         queue.current = (reply?.notices ?? []).filter((n) => !seen.has(n.id));
       }
       const item = queue.current.shift();
