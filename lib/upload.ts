@@ -25,32 +25,50 @@ export const measureVideo = (address: string): Promise<Measured> =>
   });
 
 /** Adds a file that is already on Google Drive, from its link. */
-export async function addFromDrive(link: string): Promise<{ ok: true; file: Uploaded } | { ok: false; message: string }> {
+export async function addFromDrive(link: string): Promise<{ ok: true; file: Uploaded; look: string } | { ok: false; message: string }> {
   const reply = await send<{ file: Uploaded; look: string }>("/api/admin/social/drive", { link });
   if (!reply.ok) return reply;
   const { file, look } = reply.data, seen = file.type.startsWith("video/") ? await measureVideo(look) : {};
   if (seen.seconds || seen.width) await send("/api/admin/social/drive", { id: file.id, ...seen }, "PATCH");
-  return { ok: true, file: { ...file, width: seen.width ?? null, height: seen.height ?? null, seconds: seen.seconds ?? null } };
+  return { ok: true, look, file: { ...file, width: seen.width ?? null, height: seen.height ?? null, seconds: seen.seconds ?? null } };
 }
 
+type Sent = { ok: true; file: Uploaded } | { ok: false; message: string };
+type Place = { id: string; url: string; pieces?: boolean; parts?: string[]; part?: number };
+const STOPPED = { ok: false as const, message: "The upload was stopped." };
 /** Sends a file to the site's storage and reports how far it has got, from 0 to 100. */
-export async function uploadFile(file: File, purpose: "file" | "social", onProgress: (percent: number) => void = () => {}): Promise<{ ok: true; file: Uploaded } | { ok: false; message: string }> {
-  const started = await send<{ id: string; url: string; pieces?: boolean }>("/api/admin/uploads", { name: file.name, type: file.type || "application/octet-stream", size: file.size, purpose, ...(await measure(file)) });
+export async function uploadFile(file: File, purpose: "file" | "social", onProgress: (percent: number) => void = () => {}, signal = new AbortController().signal): Promise<Sent> {
+  const started = await send<Place>("/api/admin/uploads", { name: file.name, type: file.type || "application/octet-stream", size: file.size, purpose, ...(await measure(file)) });
   if (!started.ok) return started;
-  if (started.data.pieces) {
-    const sent = await uploadToYoutube(started.data.url, file, onProgress, new AbortController().signal, "Google Drive");
-    if (!sent.ok) return sent;
-  } else if (!(await put(started.data.url, file, onProgress))) return { ok: false, message: "The upload was cut off. Check your connection and try again." };
-  const ended = await send<Uploaded>("/api/admin/uploads", { id: started.data.id }, "PATCH");
-  return ended.ok ? { ok: true, file: ended.data } : ended;
+  const { id, url, pieces, parts, part } = started.data;
+  const sent = parts ? await sendParts(parts, part!, file, onProgress, signal)
+    : pieces ? await uploadToYoutube(url, file, onProgress, signal, "Google Drive")
+    : (await put(url, file, file.type, (n) => onProgress(Math.round((n / file.size) * 100)), signal)) ? { ok: true as const } : { ok: false as const, message: "The upload was cut off. Check your connection and try again." };
+  const ended = sent.ok && !signal.aborted ? await send<Uploaded>("/api/admin/uploads", { id }, "PATCH") : null;
+  if (ended?.ok) return { ok: true, file: ended.data };
+  if (purpose === "social") void forgetFile(id); // so half a video doesn't take up room
+  return signal.aborted ? STOPPED : ended ?? (sent as { ok: false; message: string });
 }
-const put = (address: string, file: File, onProgress: (percent: number) => void) =>
+export const forgetFile = (id: string) => send("/api/admin/uploads", { id }, "DELETE");
+
+/** A big video goes up in parts. A part that fails is sent again, and what already arrived stays. */
+export async function sendParts(addresses: string[], size: number, file: File, onProgress: (percent: number) => void, signal: AbortSignal, wait = 1000): Promise<{ ok: true } | { ok: false; message: string }> {
+  const show = (bytes: number) => onProgress(Math.min(100, Math.floor((bytes / file.size) * 100)));
+  for (let n = 0, failures = 0; n < addresses.length; ) {
+    if (signal.aborted) return STOPPED;
+    if (await put(addresses[n]!, file.slice(n * size, (n + 1) * size), "application/octet-stream", (sent) => show(n * size + sent), signal)) { n++; failures = 0; show(n * size); continue; }
+    if (++failures > 7) return { ok: false, message: "The connection was lost for too long. Press Try again." };
+    if (!signal.aborted) await new Promise((done) => setTimeout(done, Math.min(20_000, wait * 2 ** (failures - 1))));
+  }
+  return { ok: true };
+}
+const put = (address: string, body: Blob, type: string, onBytes: (n: number) => void, signal: AbortSignal) =>
   new Promise<boolean>((done) => {
-    const request = new XMLHttpRequest();
+    const request = new XMLHttpRequest(), stop = () => request.abort();
     request.open("PUT", address);
-    request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    request.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    request.onload = () => done(request.status >= 200 && request.status < 300);
-    request.onerror = () => done(false);
-    request.send(file);
+    request.setRequestHeader("Content-Type", type || "application/octet-stream");
+    request.upload.onprogress = (e) => onBytes(e.loaded);
+    request.onloadend = () => { signal.removeEventListener("abort", stop); done(request.status >= 200 && request.status < 300); };
+    signal.addEventListener("abort", stop);
+    request.send(body);
   });

@@ -16,6 +16,21 @@ const { cutter, instagramMessages } = await import("../lib/social-api.ts");
 const { problemsFor, TOO_BIG } = await import("../lib/social-rules.ts");
 const { bitrateFor, sizeFor } = await import("../lib/shrink-video.ts");
 
+test("parts go up in order, and only a part that failed is sent again", async () => {
+  const { sendParts } = await import("../lib/upload.ts"), sent: string[] = [], percents: number[] = [];
+  let bad = 2;
+  class Fake { upload: { onprogress?: (e: { loaded: number }) => void } = {}; onloadend?: () => void; status = 0; to = ""; open(_: string, to: string) { this.to = to; } setRequestHeader() {} abort() { this.status = 0; this.onloadend?.(); }
+    send(body: Blob) { sent.push(`${this.to}:${body.size}`); this.status = this.to === "b" && bad-- > 0 ? 500 : 200; queueMicrotask(() => this.onloadend?.()); } }
+  (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = Fake;
+  const file = new File([new Uint8Array(25)], "a.mp4"), go = (signal = new AbortController().signal) => sendParts(["a", "b", "c"], 10, file, (n) => percents.push(n), signal, 1);
+  assert.deepEqual(await go(), { ok: true });
+  assert.deepEqual(sent, ["a:10", "b:10", "b:10", "b:10", "c:5"]);
+  assert.equal(percents.at(-1), 100);
+  bad = 99;
+  assert.equal((await go()).ok, false);
+  assert.equal((await go(AbortSignal.abort())).ok, false);
+});
+
 const account = { id: "a", platform: "instagram", external_id: "100", handle: "school", name: "School", token: "t", refresh: "", expires_at: null } as unknown as Parameters<typeof instagramMessages>[0];
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const tooMuch: Reply = { status: 500, body: { error: { code: 1, message: "Please reduce the amount of data you're asking for, then retry your request" } } };

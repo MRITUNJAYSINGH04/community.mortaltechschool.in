@@ -216,6 +216,7 @@ In `components/admin/`.
 | [payments.tsx](../components/admin/payments.tsx) | Admin: who paid, who pressed pay and stopped, and who was refunded. |
 | [picture.tsx](../components/admin/picture.tsx) | Admin: a field for a picture. |
 | [platform.tsx](../components/admin/platform.tsx) | The logo of a social platform, and an account's picture. |
+| [post-media.tsx](../components/admin/post-media.tsx) | Admin: one picture or video in a post that is being written. It shows at once, while it is still uploading. |
 | [price-fields.tsx](../components/admin/price-fields.tsx) | Admin: a product's price in each part of the world. |
 | [product-editor.tsx](../components/admin/product-editor.tsx) | Admin: the editor for a product, in four steps. Each step is a file of its own: product-page, curriculum, product-price and product-settings. |
 | [product-list.tsx](../components/admin/product-list.tsx) | Admin: the list of courses or products, with their buttons. |
@@ -378,7 +379,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [social-rules.ts](../lib/social-rules.ts) | What each platform accepts in a post. |
 | [social.ts](../lib/social.ts) | Connected accounts and posts. Keys are sealed, and never sent to a browser. |
 | [source.ts](../lib/source.ts) | Where a visitor came from: a tag we put on a shared link, or the site that sent them. Kept for this visit only, so a sale can be matched to it. |
-| [storage.ts](../lib/storage.ts) | Uploaded files: in Supabase's private storage, in the owner's Google Drive when they are big, or in a folder on your own computer. |
+| [storage.ts](../lib/storage.ts) | Uploaded files: in Supabase's private storage, big videos in several parts there or in the owner's Google Drive, or in a folder on your own computer. |
 | [store.ts](../lib/store.ts) | Courses, lessons, orders, access, progress and certificates: the main questions the site asks its database. Whether someone may open something is decided here. |
 | [streak.ts](../lib/streak.ts) | Counts a study streak. |
 | [supabase.ts](../lib/supabase.ts) | Sign-in with Google or GitHub through Supabase. |

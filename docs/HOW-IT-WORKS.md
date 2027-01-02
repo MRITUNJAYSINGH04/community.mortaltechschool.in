@@ -244,10 +244,10 @@ Where a file for a post is kept (`lib/storage.ts`):
 | File | Kept in | Deleted |
 | --- | --- | --- |
 | Up to 50 MB | Supabase | Two days after it is posted everywhere |
-| A video of 50 to 500 MB | Your own Google Drive, through the Google Sheets connection | The same |
+| A video of 50 to 500 MB | Supabase, in parts of 20 MB, because it takes no bigger file. If the Google Drive API is switched on, your own Google Drive instead | The same, or sooner when a new video needs the room |
 | A Google Drive link you pasted | Stays where it is, and is read when the post goes out | Never by the site |
 
-Videos on Google Drive are sent to each platform in a stream, so they never have to fit in memory. Instagram takes up to 300 MB, so `lib/shrink-video.ts` first makes bigger ones smaller, in the browser.
+A video over 50 MB is sent to each platform in a stream, so it never has to fit in memory. The server first makes one copy on its own disk, so Supabase hands the video out once and not once for each account: the free plan allows 5 GB of that a month. Instagram takes up to 300 MB, so `lib/shrink-video.ts` first makes bigger ones smaller, in the browser.
 
 Connecting an account always happens on the platform's own login page. The site never asks for a social media password. The keys it gets back are encrypted in `social_accounts`.
 
