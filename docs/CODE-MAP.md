@@ -405,6 +405,7 @@ In `tests/`.
 | File | What it does |
 | --- | --- |
 | [app-secret.test.ts](../tests/app-secret.test.ts) | The secret that signs logins. |
+| [auto-dm.test.ts](../tests/auto-dm.test.ts) | Auto DMs: comments on older posts, switching one off, and an account that has to be connected again. |
 | [big-videos.test.ts](../tests/big-videos.test.ts) | Reading Instagram messages when Instagram says it is too much, and the sums behind big videos. |
 | [database-url.test.ts](../tests/database-url.test.ts) | The database address. |
 | [dm-text.test.ts](../tests/dm-text.test.ts) | Words that start an auto DM. |
