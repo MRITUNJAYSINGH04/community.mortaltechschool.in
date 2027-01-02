@@ -231,13 +231,23 @@ sequenceDiagram
 - After their last message, you have **24 hours**. Follow-ups after that are not sent, and the history says so.
 - Instagram only says who follows you after that person has written to you.
 
-**In the code.** `lib/auto-dm.ts` does everything. Instagram calls `app/api/social/webhook/route.ts` at once if it is set up, and `findPeople` looks by itself as well, so nothing is missed. `consider` picks the rule, `decide` picks the next message, `answerJob` sends it, and `sendFollowUps` sends the rest. Waiting people are in `dm_jobs`, follow-ups in `dm_followups`. It sends up to 200 an hour for each account, far below Instagram's own limit. Buttons go through `/go/...` so taps are counted.
+**In the code.** `lib/auto-dm.ts` does everything. Instagram calls `app/api/social/webhook/route.ts` at once if it is set up, and `findPeople` looks by itself as well, so nothing is missed. `consider` picks the rule, `decide` picks the next message, `answerJob` sends it, and `sendFollowUps` sends the rest. Waiting people are in `dm_jobs`, follow-ups in `dm_followups`. It sends up to 200 an hour for each account, far below Instagram's own limit. Buttons go through `/go/...` so taps are counted. Instagram refuses big questions ("reduce the amount of data"), so `instagramMessages` first asks which conversations changed, reads only those, and asks for less when it is refused. Where it got to is kept in `admin_state` as `dm_since:...`, so a failed look is made up for next time.
 
 ## 10. Social posts and YouTube
 
 **In simple words.** Write a post once, tick the accounts, choose now or a time. Each account gets its own copy, and shows **posted** or why it failed. YouTube has its own page for big uploads, comments and auto replies.
 
-**In the code.** A post is one row in `social_posts` and one row for each account in `social_targets`. `lib/worker.ts` takes those that are due and `lib/social-api.ts` talks to each platform. If contact is lost while posting, it stops and asks you to look first, so nothing is posted twice. Big YouTube videos go from the browser straight to YouTube (`lib/youtube-upload.ts`).
+**In the code.** A post is one row in `social_posts` and one row for each account in `social_targets`. `lib/worker.ts` takes those that are due and `lib/social-api.ts` talks to each platform. If contact is lost while posting, it stops and asks you to look first, so nothing is posted twice. On the YouTube page, videos go from the browser straight to YouTube (`lib/youtube-upload.ts`).
+
+Where a file for a post is kept (`lib/storage.ts`):
+
+| File | Kept in | Deleted |
+| --- | --- | --- |
+| Up to 50 MB | Supabase | Two days after it is posted everywhere |
+| A video of 50 to 500 MB | Your own Google Drive, through the Google Sheets connection | The same |
+| A Google Drive link you pasted | Stays where it is, and is read when the post goes out | Never by the site |
+
+Videos on Google Drive are sent to each platform in a stream, so they never have to fit in memory. Instagram takes up to 300 MB, so `lib/shrink-video.ts` first makes bigger ones smaller, in the browser.
 
 Connecting an account always happens on the platform's own login page. The site never asks for a social media password. The keys it gets back are encrypted in `social_accounts`.
 

@@ -3,6 +3,9 @@ import type { Platform, PostMedia } from "./social.ts";
 
 /** What each platform accepts, so a mistake shows while writing and not after posting. Used in the browser and again on the server. */
 type Draft = { title: string; caption: string; media: Pick<PostMedia, "type" | "size" | "width" | "height" | "seconds">[] };
+/** Instagram's own limit, the same for every app. */
+export const INSTAGRAM_MOST = 300 * 1024 * 1024;
+export const TOO_BIG = "Instagram takes videos up to 300 MB.";
 const isVideo = (m: { type: string }) => m.type.startsWith("video/");
 
 export function problemsFor(platform: Platform, { title, caption, media }: Draft): string[] {
@@ -14,6 +17,7 @@ export function problemsFor(platform: Platform, { title, caption, media }: Draft
     if ((caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).length > 30) out.push("Instagram allows up to 30 hashtags.");
     if (media.some((m) => m.type.startsWith("image/") && m.type !== "image/jpeg")) out.push("Instagram only takes JPEG pictures.");
     if (media.some((m) => !isVideo(m) && m.width && m.height && (m.width / m.height < 0.795 || m.width / m.height > 1.92))) out.push("Instagram pictures have to be between 4:5 (tall) and 1.91:1 (wide). Crop it first.");
+    if (videos.some((v) => v.size > INSTAGRAM_MOST)) out.push(TOO_BIG);
     if (videos.some((v) => v.seconds && (v.seconds < 3 || v.seconds > 900))) out.push("Instagram reels have to be between 3 seconds and 15 minutes.");
   }
   if (platform === "facebook") {

@@ -1,15 +1,16 @@
 /* Gives the browser a place to upload a file, then checks it arrived. */
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
-import { MAX_FILE, finishUpload, startUpload, storageReady } from "@/lib/storage";
+import { GoogleProblem } from "@/lib/google";
+import { MAX_FILE, MAX_VIDEO, finishUpload, startUpload, storageReady } from "@/lib/storage";
 
 const whole = z.number().int().min(1).max(1_000_000).nullable().optional();
 const Body = z.object({
   name: z.string().trim().min(1).max(200).regex(/^[^\\/\x00-\x1f]+$/, "Rename the file first."),
   type: z.string().max(100).regex(/^[\w.+-]+\/[\w.+-]+$/).catch("application/octet-stream"),
-  size: z.number().int().min(1, "That file is empty.").max(MAX_FILE, "Files can be up to 50 MB. For a bigger one, put it on Google Drive and paste its link."),
+  size: z.number().int().min(1, "That file is empty."),
   width: whole, height: whole, seconds: whole, purpose: z.enum(["file", "social"]),
-});
+}).refine((f) => f.size <= (f.purpose === "social" && f.type.startsWith("video/") ? MAX_VIDEO : MAX_FILE), { error: (issue) => (issue.input as { purpose: string }).purpose === "social" ? "Videos can be up to 500 MB, and pictures up to 50 MB." : "Files can be up to 50 MB. For a bigger one, put it on Google Drive and paste its link." });
 
 /** Gives the browser somewhere to send a file, then PATCH checks that it arrived. */
 export const POST = (request: Request) =>
@@ -17,7 +18,7 @@ export const POST = (request: Request) =>
     const body = await read(request, Body);
     await requireAdmin(body.purpose === "social" ? "social" : "courses");
     if (!storageReady()) throw new Problem(503, "File storage isn't connected. Connect Supabase in Vercel first, or paste a Google Drive link.");
-    return Response.json(await startUpload(body).catch((error: Error) => { console.error(error.message); throw new Problem(502, "The file storage didn't answer. Try again in a minute."); }));
+    return Response.json(await startUpload(body, new URL(request.headers.get("origin") ?? request.url).origin).catch((error: Error) => { if (error instanceof Problem) throw error; if (error instanceof GoogleProblem) throw new Problem(409, error.message); console.error(error.message); throw new Problem(502, "The file storage didn't answer. Try again in a minute."); }));
   });
 
 export const PATCH = (request: Request) =>

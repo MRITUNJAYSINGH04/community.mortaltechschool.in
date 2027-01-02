@@ -83,7 +83,7 @@ export async function daily() {
   await tidyDms().catch((error: Error) => console.error("The auto DMs couldn't be tidied:", error.message));
   await tidyReplies();
   const old = await query<Media>(
-    `select m.* from media m where m.purpose = 'social' and m.ready and not m.gone and m.created_at < now() - interval '2 days'
+    `select m.* from media m where m.purpose = 'social' and (m.ready or m.path like 'drive:%') and not m.gone and m.path not like 'link:%' and m.created_at < now() - interval '2 days'
        and not exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '2 days')))) limit 50`);
   for (const m of old) await removeMedia(m).catch((error: Error) => console.error("A file couldn't be deleted:", error.message));
   if (await clockRuns()) await startClock(); // so a new version of the site also gets its new clock
