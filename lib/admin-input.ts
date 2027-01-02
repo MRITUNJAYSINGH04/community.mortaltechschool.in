@@ -9,7 +9,7 @@ const id = z.uuid().nullable();
 const price = z.number("Enter a price, or 0 for free.").min(0, "Prices can't be below 0.").max(1_000_000).multipleOf(0.01, "Use at most two decimal places.");
 const sale = price.min(1, "Sale prices start at 1. To give something away, set both prices to 0.").nullable();
 const picture = z.string().trim().max(500).refine((v) => v === "" || /^\/api\/images\/[\da-f-]{36}$/.test(v) || (URL.canParse(v) && new URL(v).protocol === "https:"), "Pictures must be an https:// link, or one you upload here.");
-const lines = z.array(z.string().trim().min(1).max(200)).max(30);
+const lines = z.array(z.string().trim().min(1).max(200, "One of the lines is too long. Keep each under 200 letters.")).max(30, "A list can have up to 30 lines. Take a few out.");
 
 /** Turns a pasted link into the short form we store, or explains what is wrong with it. */
 const link = (parse: (value: string) => string | null, problem: string) =>

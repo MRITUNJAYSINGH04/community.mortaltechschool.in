@@ -1,6 +1,7 @@
 /* Does the work that waits: posts, auto DMs, follow-ups, YouTube replies, and the nightly clean-up. The minute clock starts it. */
 import "server-only";
 import { findPeople, sendFollowUps, sendMessages, tidyDms } from "./auto-dm.ts";
+import type { Extras } from "./carousel.ts";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
 import { findPaid, findRefunds, UNSURE } from "./settle.ts";
@@ -11,13 +12,13 @@ import { openAccounts, saveFollowers, setProblem } from "./social.ts";
 import { removeMedia, unneeded, type Media } from "./storage.ts";
 import { findComments, sendReplies, tidyReplies } from "./youtube.ts";
 
-type Due = { id: string; account_id: string; step: Step; tries: number; title: string; caption: string; link: string; privacy: string; media: Media[] };
+type Due = { id: string; account_id: string; step: Step; tries: number; title: string; caption: string; link: string; privacy: string; media: Media[]; extras: Extras };
 
 /** Takes posts whose time has come. A post being worked on is hidden from other workers for a while, and comes back if its worker stopped half-way. */
 const take = () => query<Due>(
   `with due as (select t.id from social_targets t join social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now() order by t.next_at limit 4 for update of t skip locked),
      mine as (update social_targets t set status = 'working', tries = tries + 1, next_at = now() + interval '6 minutes' from due where t.id = due.id returning t.id, t.account_id, t.post_id, t.step, t.tries)
-   select m.id, m.account_id, m.step, m.tries, p.title, p.caption, p.link, p.privacy,
+   select m.id, m.account_id, m.step, m.tries, p.title, p.caption, p.link, p.privacy, p.extras,
      coalesce((select jsonb_agg(to_jsonb(x) order by o.n) from jsonb_array_elements_text(p.media) with ordinality o(id, n) join media x on x.id = o.id::uuid), '[]') as media
    from mine m join social_posts p on p.id = m.post_id`);
 
