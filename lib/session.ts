@@ -86,13 +86,14 @@ export async function readAdminToken(token: string | undefined): Promise<{ email
 export const isAdminToken = async (token: string | undefined) => Boolean(await readAdminToken(token));
 
 export const makeStudentToken = (viewer: Viewer) =>
-  new SignJWT({ ...viewer }).setProtectedHeader({ alg: "HS256" }).setAudience("student").setExpirationTime(`${STUDENT_DAYS}d`).sign(secret());
+  new SignJWT({ ...viewer }).setProtectedHeader({ alg: "HS256" }).setAudience("student").setIssuedAt().setExpirationTime(`${STUDENT_DAYS}d`).sign(secret());
 
-export async function readStudentToken(token: string | undefined): Promise<Viewer | null> {
+/** `since` is when they signed in, in seconds. */
+export async function readStudentToken(token: string | undefined): Promise<(Viewer & { since: number }) | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { audience: "student", algorithms: ["HS256"] });
-    return { email: String(payload.email), orderId: typeof payload.orderId === "string" ? payload.orderId : null };
+    return { email: String(payload.email), orderId: typeof payload.orderId === "string" ? payload.orderId : null, since: payload.iat ?? 0 };
   } catch {
     return null;
   }
@@ -100,6 +101,8 @@ export async function readStudentToken(token: string | undefined): Promise<Viewe
 
 const cookie = (sameSite: "strict" | "lax", maxAge: number) => ({ httpOnly: true, secure: true, sameSite, path: "/", maxAge }) as const;
 export const adminCookie = cookie("strict", ADMIN_HOURS * 3600);
+/** Says this browser has been signed in to the panel before. It opens nothing by itself. */
+export const KNOWN_COOKIE = "__Host-mts_known";
 /** Lax, so that a student following the link in our email arrives signed in. */
 export const studentCookie = cookie("lax", STUDENT_DAYS * 86_400);
 /** Lives only while someone is away signing in with Google or GitHub. */

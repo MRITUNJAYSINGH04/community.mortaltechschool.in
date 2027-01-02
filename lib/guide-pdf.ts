@@ -53,7 +53,7 @@ export async function guidePdf(guide: Guide): Promise<Uint8Array> {
       if (w.lineBreak) { lines.push([]); used = 0; continue; }
       const gap = w.space && lines.at(-1)!.length ? regular.widthOfTextAtSize(" ", w.size) : 0, size = long(w);
       if (used + gap + size > width) {
-        if (size > width) {
+        if (size > width && w.text.length > 1) {
           let cut = w.text.length;
           while (cut > 1 && w.font.widthOfTextAtSize(w.text.slice(0, cut), w.size) > width) cut--;
           queue.unshift({ ...w, text: w.text.slice(0, cut), space: false }, { ...w, text: w.text.slice(cut), space: false });

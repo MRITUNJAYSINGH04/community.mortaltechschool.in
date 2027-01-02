@@ -42,7 +42,8 @@ export async function openDriveFile(id: string, range?: string): Promise<Downloa
 }
 
 async function open(url: string, headers: Record<string, string> = {}): Promise<Download | null> {
-  const reply = await fetch(url, { headers, cache: "no-store" });
+  // With a time limit Next hands the file through. Without one it keeps a second copy in memory.
+  const reply = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(280_000) });
   const type = reply.headers.get("content-type") ?? "application/octet-stream";
   // A web page here means Drive is asking someone to sign in or saying the file is gone.
   if (!reply.ok || !reply.body || (type.startsWith("text/html") && !reply.headers.get("content-disposition"))) {

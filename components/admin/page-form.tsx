@@ -57,7 +57,7 @@ export function PageForm({ products, zones, site }: { products: { id: string; ti
     const form = new FormData(event.currentTarget), title = String(form.get("title"));
     setBusy(true); setError("");
     const pack = kind === "pack", reply = await send<Made>("/api/admin/pages", {
-      id: null, title, format: pack ? null : kind, pack, thumbnail: cover, summary: form.get("summary"), page: { body: String(form.get("body")).trim() || undefined, button: String(form.get("button")).trim() || undefined },
+      title, format: pack ? null : kind, pack, thumbnail: cover, summary: form.get("summary"), page: { body: String(form.get("body")).trim() || undefined, button: String(form.get("button")).trim() || undefined },
       priceInr: price, saleInr: sale, files: pack ? [] : files.filter((f) => f.link.trim()).map((f) => ({ id: null, title: f.title.trim() || title, link: f.link.trim() })), includes: pack ? includes : [], hidden: !shop,
     });
     setBusy(false);

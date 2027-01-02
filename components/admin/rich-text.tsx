@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ChangeEvent } from "react";
+import { useEffect, useRef, type ChangeEvent } from "react";
 import { uploadPicture } from "@/lib/picture";
 
 /** What each button puts before and after the chosen text, whether it works on whole lines, and what it writes when nothing is chosen. */
@@ -11,9 +11,11 @@ const TOOLS: [name: string, sign: string, look: string, before: string, after: s
 
 /** A text box with buttons for the usual formatting. It writes Markdown, which the page draws safely. */
 export function RichText({ label, value, max, onChange }: { label: string; value: string; max: number; onChange: (value: string) => void }) {
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null), now = useRef(value);
+  useEffect(() => { now.current = value; }); // a picture can take a while to upload, and the text may have changed by then
   function put(before: string, after = "", wholeLines = false, sample = "text") {
-    const el = box.current!;
+    const el = box.current, value = now.current;
+    if (!el) return alert("The picture was ready after you left the description. Add it again.");
     let { selectionStart: from, selectionEnd: to } = el;
     if (wholeLines) { from = value.lastIndexOf("\n", from - 1) + 1; const end = value.indexOf("\n", to); to = end < 0 ? value.length : end; }
     const chosen = value.slice(from, to) || sample;

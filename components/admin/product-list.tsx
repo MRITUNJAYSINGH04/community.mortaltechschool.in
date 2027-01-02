@@ -39,6 +39,7 @@ export function ProductList({ site, products, courses }: { site: string; product
   }
 
   function move(index: number, to: number) {
+    if (busy) return;
     const ids = products.map((p) => p.id);
     ids.splice(to, 0, ...ids.splice(index, 1));
     void act(send("/api/admin/products/reorder", { ids }));
@@ -46,11 +47,13 @@ export function ProductList({ site, products, courses }: { site: string; product
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    setBusy(true);
     const form = new FormData(event.currentTarget);
     const [kind, format] = String(form.get("type")).split(":");
     const reply = await send<{ id: string }>("/api/admin/products", { kind, format: format ?? null, title: form.get("title") });
     if (reply.ok) router.push(`${base}/${reply.data.id}`);
-    else { setError(reply.message); dialog.current?.close(); }
+    else { setBusy(false); setError(reply.message); dialog.current?.close(); }
   }
 
   return (

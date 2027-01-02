@@ -43,10 +43,16 @@ export async function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", csp); // Next.js reads the code from here and adds it to its own scripts
   const label = request.headers.get("host")?.toLowerCase().match(OWN_ADDRESS)?.[1];
   const own = label && label !== "www" ? ownAddress(label, pathname) : "pass";
-  if (own === "main") return NextResponse.redirect(new URL(pathname + request.nextUrl.search, "https://www.mortaltechschool.in"));
+  if (own === "main") {
+    // Set piece by piece, so an address that starts with two slashes can't send anyone to another site.
+    const to = new URL("https://www.mortaltechschool.in");
+    to.pathname = pathname;
+    to.search = request.nextUrl.search;
+    return NextResponse.redirect(to);
+  }
   const response = own === "pass" ? NextResponse.next({ request: { headers } }) : NextResponse.rewrite(new URL(own.show, request.url), { request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }
 
-export const config = { matcher: ["/((?!api/|_next/static|_next/image|icon.svg|robots.txt|sitemap.xml|opengraph-image).*)", "/api/admin/:path*"] };
+export const config = { matcher: ["/((?!api/|_next/static|_next/image|icon\\.svg$|robots\\.txt$|sitemap\\.xml$|opengraph-image).*)", "/api/admin/:path*"] };

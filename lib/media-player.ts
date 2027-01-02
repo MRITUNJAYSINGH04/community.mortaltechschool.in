@@ -91,7 +91,8 @@ async function file(address: string, place: HTMLElement, title: string, from: nu
   video.onerror = onError;
   video.onloadedmetadata = () => { if (from) video.currentTime = from; };
   place.replaceChildren(video);
-  const play = () => void video.play().catch(() => {});
+  // A browser that blocks autoplay says so here. Then it waits for a press on Play.
+  const play = () => void video.play().catch((error: Error) => { if (error.name === "NotAllowedError") onPhase("paused"); });
   play();
   return {
     play, pause: () => video.pause(), seek: (s) => { video.currentTime = s; }, time: () => video.currentTime, length: () => video.duration || 0,

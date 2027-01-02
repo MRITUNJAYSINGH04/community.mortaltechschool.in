@@ -20,6 +20,7 @@ import { contact } from "@/lib/phone";
 import { bumpOf, canSell, getCatalog, getRates, getRegion, getSellable, getZones, movedTo } from "@/lib/region";
 import { getReviews } from "@/lib/reviews";
 import { hasAccount } from "@/lib/session";
+import { shareCard } from "@/lib/share";
 import { SITE } from "@/lib/site-url";
 import { hasProduct } from "@/lib/store";
 import { getUser } from "@/lib/users";
@@ -29,8 +30,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await getSellable((await params).slug);
   if (!p) return { title: "Not found" };
-  const picture = p.thumbnail && new URL(p.thumbnail, SITE).href;
-  return { title: p.title, description: p.summary || undefined, robots: p.hidden ? { index: false } : undefined, alternates: { canonical: p.hidden ? undefined : `/courses/${p.slug}` }, openGraph: { title: p.title, description: p.summary || undefined, ...(picture && { images: [picture] }) } };
+  return { title: p.title, description: p.summary || undefined, robots: p.hidden ? { index: false } : undefined, alternates: { canonical: p.hidden ? undefined : `/courses/${p.slug}` }, openGraph: shareCard(p.title, p.summary, `/p/${p.slug}`, p.thumbnail) };
 }
 
 /** One product on its own page, with nothing else to click. Made to be shared as a link. */

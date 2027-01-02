@@ -112,7 +112,7 @@ Everyone with an account or a purchase.
 
 ![Certificates](images/admin-certificates.webp)
 
-Students get theirs by themselves. Here you can also make one for anybody, correct a name, or delete one.
+Students get theirs by themselves, once they have finished enough lessons and enough time has passed to have watched them. Here you can also make one for anybody, correct a name, or delete one.
 
 ## Sheets
 
@@ -132,7 +132,7 @@ Students write them from their course. They show on the site only after you pres
 
 ## Inbox
 
-Read and answer your Gmail or other mail here. Connect it with an **app password**, not your normal one. You can also let a mailbox send the site's own mail.
+Read and answer your Gmail or other mail here. Connect it with an **app password**, not your normal one. You can also let a mailbox send the site's own mail. Sign-in codes pass through that one, so only you can open it: team members see the others.
 
 ---
 

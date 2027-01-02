@@ -37,7 +37,7 @@ export const PATCH = (request: Request, context: Context) =>
 export const DELETE = (request: Request, context: Context) =>
   answer(request, async () => {
     await requireAdmin("courses");
-    if (!(await deleteProduct(await idFrom(context)))) throw new Problem(409, "Students have this product, so it can't be deleted. Unpublish it instead: they keep access and nobody new can buy it.");
+    if (!(await deleteProduct(await idFrom(context)))) throw new Problem(409, "Students have this product, or someone started paying for it in the last 3 days, so it can't be deleted. Unpublish it instead: they keep access and nobody new can buy it.");
     refreshCatalog();
     return Response.json({ ok: true });
   });

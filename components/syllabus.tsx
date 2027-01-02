@@ -17,14 +17,16 @@ export function Syllabus({ product }: { product: Product }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState<Lesson | null>(null);
   const [text, setText] = useState<PreviewText | string | null>(null);
-  const isCourse = product.kind === "course";
+  const isCourse = product.kind === "course", asked = useRef("");
 
   async function preview(lesson: Lesson) {
+    asked.current = lesson.id;
     setOpen(lesson);
     setText(null);
     dialog.current?.showModal();
     if (lesson.kind === "video") return;
-    const reply = await fetch(`/api/lessons/${lesson.id}`).then((r) => r.json() as Promise<PreviewText & { message?: string }>, () => null);
+    const reply = await fetch(`/api/lessons/${lesson.id}`).then((r) => r.json() as Promise<PreviewText & { message?: string }>).catch(() => null);
+    if (asked.current !== lesson.id) return; // another one was opened meanwhile
     setText(!reply ? "We couldn't load this. Check your connection and try again." : (reply.message ?? reply));
   }
 

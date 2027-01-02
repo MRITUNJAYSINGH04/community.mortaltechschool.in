@@ -141,6 +141,7 @@ In `app/api/`.
 | [media/[id]/route.ts](../app/api/media/%5Bid%5D/route.ts) | `/api/media/[id]` | Hands out an uploaded file through an address that only works for a while: for Instagram and Facebook to fetch a picture that is on Google Drive, for the admin's preview of a Drive video, and for everything on your own computer. |
 | [notes/route.ts](../app/api/notes/route.ts) | `/api/notes` | Saves a student's note on a lesson. |
 | [payments/link/route.ts](../app/api/payments/link/route.ts) | `/api/payments/link` | Step 1 of paying on a payment link: makes the Razorpay order. |
+| [payments/razorpay/check/route.ts](../app/api/payments/razorpay/check/route.ts) | `/api/payments/razorpay/check` | Asks whether an order was paid after all, for a buyer whose payment window closed before Razorpay reported back. |
 | [payments/razorpay/create-order/route.ts](../app/api/payments/razorpay/create-order/route.ts) | `/api/payments/razorpay/create-order` | Step 1 of buying: works out the price on the server and makes the Razorpay order. |
 | [payments/razorpay/verify/route.ts](../app/api/payments/razorpay/verify/route.ts) | `/api/payments/razorpay/verify` | Step 2 of buying: the browser says it paid, and this proves it before opening the course. |
 | [payments/razorpay/webhook/route.ts](../app/api/payments/razorpay/webhook/route.ts) | `/api/payments/razorpay/webhook` | The backup for step 2: Razorpay itself tells us about payments and refunds. |
@@ -167,6 +168,7 @@ In `app/`.
 | [auth/callback/route.ts](../app/auth/callback/route.ts) | `/auth/callback` | Where Google and GitHub sign-in comes back to. |
 | [auth/connect/[app]/route.ts](../app/auth/connect/%5Bapp%5D/route.ts) | `/auth/connect/[app]` | Where Instagram, Google, LinkedIn and Microsoft send people back to after they allow something. |
 | [error.tsx](../app/error.tsx) |  | Shown when a page breaks. |
+| [global-error.tsx](../app/global-error.tsx) |  | Shown when even the outer frame of the site breaks. It has to bring its own page and colours. |
 | [go/[code]/[button]/route.ts](../app/go/%5Bcode%5D/%5Bbutton%5D/route.ts) | `/go/[code]/[button]` | The links behind the buttons in auto DMs. Counts the tap, then sends the person on. |
 | [layout.tsx](../app/layout.tsx) |  | The outermost frame of every page: fonts, the site's colours, and the small cursors that build the page. |
 | [learn/[slug]/page.tsx](../app/learn/%5Bslug%5D/page.tsx) | `/learn/[slug]` | The class room, for people who have the course. components/learn-room.tsx draws it. |
@@ -175,7 +177,7 @@ In `app/`.
 | [opengraph-image.tsx](../app/opengraph-image.tsx) |  | Draws the picture that shows when someone shares the site's link. |
 | [p/[slug]/page.tsx](../app/p/%5Bslug%5D/page.tsx) | `/p/[slug]` | A product on a page of its own, without the site's menu. Hidden products are sold this way. |
 | [pay/[slug]/page.tsx](../app/pay/%5Bslug%5D/page.tsx) | `/pay/[slug]` | A payment link's page. |
-| [robots.ts](../app/robots.ts) |  | Tells search engines which pages to leave out. Meta also looks here before it fetches a picture for a post. |
+| [robots.ts](../app/robots.ts) |  | Tells search engines which pages to leave out. Meta also looks here before it fetches a picture for a post, and WhatsApp before it shows a cover. |
 | [sitemap.ts](../app/sitemap.ts) |  | The list of pages for search engines. |
 
 ## Pieces of the admin panel
@@ -325,6 +327,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [drive.ts](../lib/drive.ts) | Reads a file from Google Drive without showing its link. |
 | [event-words.ts](../lib/event-words.ts) | Everything the site notes, in the words the Google Sheet and the dashboard use. |
 | [events.ts](../lib/events.ts) | Writes the site's log and reads it back for the dashboard. Each line also goes to the Google Sheet. |
+| [glide.ts](../lib/glide.ts) | How the page scrolls by itself. People who asked their phone or computer for less movement get a plain jump. |
 | [google.ts](../lib/google.ts) | Google: sign-in, the connected Sheet, and sending mail from the owner's Gmail. |
 | [group-links.ts](../lib/group-links.ts) | The kinds of group an invite link can lead to. |
 | [groups.ts](../lib/groups.ts) | Communities, their channels and their chat. |
@@ -363,6 +366,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [settings.ts](../lib/settings.ts) | Small settings kept in the database. |
 | [settle.ts](../lib/settle.ts) | Makes sure a payment is real, for the right order and amount, and collected. Then it opens what was bought. |
 | [setup-checks.ts](../lib/setup-checks.ts) | The green and orange list under Settings. |
+| [share.ts](../lib/share.ts) | What WhatsApp, LinkedIn and others show when someone shares a page. |
 | [sheet-fallback.ts](../lib/sheet-fallback.ts) | If the database is down, reads courses and lessons from the Google Sheet script instead. |
 | [sheet-names.ts](../lib/sheet-names.ts) | Writes countries, fields and contacts in plain words for the Sheet. |
 | [sheet.ts](../lib/sheet.ts) | Keeps the Google Sheet the same as the database, through the script in integrations/google-sheet. Database triggers put the ID of every changed row in sheet_queue. |
@@ -409,6 +413,7 @@ In `tests/`.
 | [learning.test.ts](../tests/learning.test.ts) | Progress, streaks and the pass mark. |
 | [links.test.ts](../tests/links.test.ts) | Links that admins paste. |
 | [pricing.test.ts](../tests/pricing.test.ts) | Prices in every country. |
+| [security.test.ts](../tests/security.test.ts) | The doors an audit found open, each with the way in that used to work. |
 | [session.test.ts](../tests/session.test.ts) | Logins, signatures and passwords. |
 | [settle.test.ts](../tests/settle.test.ts) | A real payment opens its course even when its signature can't be checked and nobody told us about it. A made-up one never does. |
 | [sheet.test.ts](../tests/sheet.test.ts) | The Google Sheet copy. |

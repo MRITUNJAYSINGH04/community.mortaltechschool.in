@@ -51,7 +51,8 @@ export type Product = {
   thumbnail: string; price: BasePrice; outcomes: string[]; tools: string[]; needs: string[];
   modules: { title: string; handsOn: boolean; lessons: Lesson[] }[];
   /** Products inside a bundle. */
-  includes: { slug: string; title: string }[];
+  /** `open` means it has a page of its own that visitors can see. */
+  includes: { slug: string; title: string; open?: boolean }[];
   lessons: number;
   lessonsReady: number;
   /** Everything attached, and how many of those are links to other sites. */

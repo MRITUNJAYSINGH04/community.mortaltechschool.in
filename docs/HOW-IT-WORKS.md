@@ -78,7 +78,9 @@ flowchart TD
 
 Why the difference? Without it, anyone could type a buyer's email, make up a password, and open what that buyer paid for.
 
-**In the code.** `lib/session.ts` makes and checks the cookies, which are signed with `JWT_SECRET`. `lib/users.ts` holds accounts. Student routes are in `app/api/auth/*`. The owner's email and password come from `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`. Team members are in the `admins` table, and `lib/sections.ts` lists the parts they can be given. Every admin page starts with `lib/page-guard.ts`, and every admin API with `requireAdmin` from `lib/http.ts`.
+Two more rules keep accounts safe. The first time someone proves an email is theirs, a password made before that is deleted, because a stranger could have set it. And a new password ends every older sign-in.
+
+**In the code.** `lib/session.ts` makes and checks the cookies, which are signed with `JWT_SECRET`. `stillSignedIn` in `lib/users.ts` looks up whether a sign-in is older than the last password. `lib/users.ts` holds accounts. Student routes are in `app/api/auth/*`. The owner's email and password come from `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`. Team members are in the `admins` table, and `lib/sections.ts` lists the parts they can be given. Every admin page starts with `lib/page-guard.ts`, and every admin API with `requireAdmin` from `lib/http.ts`.
 
 ## 4. Prices
 
@@ -133,6 +135,7 @@ A refund made in Razorpay comes back the same way and closes the course.
 - The site reads each payment from Razorpay and opens the course if it is **captured**, for the right order, the right amount and the right currency. Money that is only **authorized** is collected first
 - A signature that doesn't match is written in Vercel's logs and never keeps a buyer out. It only means that someone who isn't signed in has to sign in first
 - The browser asks five times over about twenty seconds. A payment that still isn't confirmed is kept in that browser and finishes by itself on the next visit
+- With UPI the money can arrive after the window is closed. The page then keeps asking for a while, and pressing **Enrol** again finds the first payment before it asks for another
 - The clock asks about an unpaid order after 2 minutes, then 3, 10 and 30 minutes, 2 hours, 12 hours and a day later, and then stops
 
 **In the code.**
@@ -143,8 +146,10 @@ A refund made in Razorpay comes back the same way and closes the course.
 | Keep asking, and remember an unconfirmed payment | `lib/confirm-payment.ts` |
 | Make the order | `app/api/payments/razorpay/create-order/route.ts` |
 | Check the payment | `app/api/payments/razorpay/verify/route.ts`, `lib/settle.ts` |
+| Was this order paid after all? | `app/api/payments/razorpay/check/route.ts`, and `paidEarlier` in `lib/settle.ts` |
 | The backup message | `app/api/payments/razorpay/webhook/route.ts` |
 | The clock's look at unpaid orders | `findPaid` in `lib/settle.ts`, started by `lib/worker.ts` |
+| Refunds nobody told us about, once a day | `findRefunds` in `lib/settle.ts` |
 | Open the course | `fulfil` in `lib/store.ts`. It only works once for each order |
 | Receipt and log | `lib/receipt.ts` |
 
@@ -175,7 +180,9 @@ Notes save by themselves, files open only for people who have the course, and ea
 
 ![A certificate's page](images/certificate.webp)
 
-**In the code.** `issueCertificate` in `lib/store.ts` checks the pass mark. `components/certificate.tsx` is the one drawing that the page, picture and PDF all use. `lib/certificate-path.ts` works out the address.
+Ticking every lesson in a minute doesn't work. The site adds up how long the finished videos are, and the certificate opens only when at least 40% of that time has passed since they joined. Someone who really watches never notices.
+
+**In the code.** `issueCertificate` in `lib/store.ts` checks the pass mark and the time. `components/certificate.tsx` is the one drawing that the page, picture and PDF all use. `lib/certificate-path.ts` works out the address.
 
 ## 8. The minute clock
 
@@ -321,10 +328,12 @@ Every table is listed in the [code map](CODE-MAP.md#database-tables).
 - Admin pages and API check who is asking **every time**, not only at the door
 - Prices, payments and access are decided on the server, never in the browser
 - Every payment is checked with Razorpay before anything opens
+- A new password ends older sign-ins, and a password someone else set for your email dies when you confirm it
+- Only the owner can open the mailbox that sends sign-in codes. Team members who may not open **Orders** see no amounts
 - Keys for social accounts and mail are encrypted in the database (`lib/seal.ts`)
 - Only scripts from this site may run on a page (the policy in `proxy.ts`)
 - Tries are counted, so passwords, codes and coupons can't be guessed
-- Supabase's own public address is closed for every table except published products
+- Supabase's own public address is closed for every table
 - Visits are counted without cookies, and without keeping the visitor's IP address
 - Changes in admin are written down with who made them
 

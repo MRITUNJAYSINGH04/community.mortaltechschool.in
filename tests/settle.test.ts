@@ -22,7 +22,7 @@ globalThis.fetch = (async (url: string, init: RequestInit) => {
 }) as typeof fetch;
 const { query } = await import("../lib/db.ts");
 const store = await import("../lib/store.ts");
-const { findPaid, open, UNSURE } = await import("../lib/settle.ts");
+const { findPaid, findRefunds, open, paidEarlier, UNSURE } = await import("../lib/settle.ts");
 
 const product = (await store.listAllProducts()).find((p) => p.slug === "ethical-hacking-masterclass")!;
 async function start(id: string, minutes: number, status?: string, amount = 100) {
@@ -68,4 +68,29 @@ test("it looks again later, and stops in the end", async () => {
   await query("update order_checks set looks = 3, next_at = now() where order_id = 'order_unpaid'");
   assert.equal(await findPaid(), 1, "paid late");
   assert.equal(await has("order_unpaid"), true);
+});
+
+test("someone who paid and lost the page is not asked to pay again", async () => {
+  await start("order_lost", 3, "captured");
+  assert.equal((await paidEarlier("order_lost@example.com", { product: product.id }))?.payment.id, "pay_order_lost");
+  assert.equal(await paidEarlier("stranger@example.com", { product: product.id }), null);
+  await start("order_waits", 3);
+  assert.equal(await paidEarlier("order_waits@example.com", { product: product.id }), null, "nothing was paid");
+});
+
+test("a refunded or failed payment says so, and opens nothing", async () => {
+  const back = await start("order_gone", 1, "refunded");
+  await assert.rejects(open(back, "pay_order_gone"), /refunded/);
+  await assert.rejects(open(back, "pay_bad_order_gone"), /didn't go through/);
+  assert.equal(await has("order_gone"), false);
+});
+
+test("a refund nobody told us about closes the course at night", async () => {
+  const paid = await start("order_later", 5, "captured");
+  await open(paid, "pay_order_later");
+  assert.equal(await findRefunds(), 0);
+  payments.order_later!.find((p) => p.id === "pay_order_later")!.status = "refunded";
+  assert.equal(await findRefunds(), 1);
+  assert.equal(await has("order_later"), false);
+  assert.equal(await findRefunds(), 0);
 });

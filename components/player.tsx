@@ -6,6 +6,7 @@ import type { Product } from "@/lib/catalog";
 import { openMedia, type Media, type Phase, type Source } from "@/lib/media-player";
 import { send } from "@/lib/send";
 import { clock } from "@/lib/time";
+import { glide } from "@/lib/glide";
 import { Cover, Icon } from "./ui";
 
 const SPEEDS = [1, 1.25, 1.5, 2];
@@ -39,6 +40,13 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
   const [full, setFull] = useState(false);
   useEffect(() => { ended.current = onEnded; });
 
+  // A video that never starts would otherwise show the cover for ever. If it starts after all, the message goes away again.
+  useEffect(() => {
+    if (phase !== "loading") return;
+    const timer = setTimeout(() => { setError("This is taking longer than it should. Check your connection, then try again."); setPhase("idle"); }, 20_000);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
   const alive = useRef(true);
   const start = useCallback(async (from = position.read(lessonId)) => {
     setPhase("loading");
@@ -49,7 +57,7 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
     setMark(reply.data.mark);
     try {
       const media = await openMedia(reply.data, slot.current!, title, from, {
-        onPhase: (next) => { if (!alive.current) return; setPhase(next); if (next === "ended") { position.save(lessonId, 0); ended.current(); } },
+        onPhase: (next) => { if (!alive.current) return; setPhase(next); if (next === "playing") setError(""); if (next === "ended") { position.save(lessonId, 0); ended.current(); } },
         onError: () => setError("This video can't be played right now. Email mortaltechschool@gmail.com and tell us which lesson."),
       });
       if (alive.current) player.current = media; else media.destroy();
@@ -63,7 +71,7 @@ export function Player({ lessonId, title, cover, autoplay, onEnded, handle }: {
   useImperativeHandle(handle, () => ({
     time: () => player.current?.time() ?? null,
     pause: () => player.current?.pause(),
-    jump: (seconds) => { if (player.current) { player.current.seek(seconds); player.current.play(); } else void start(seconds); frame.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
+    jump: (seconds) => { if (player.current) { player.current.seek(seconds); player.current.play(); } else void start(seconds); frame.current?.scrollIntoView({ block: "nearest", behavior: glide() }); },
   }), [start]);
 
   useEffect(() => {

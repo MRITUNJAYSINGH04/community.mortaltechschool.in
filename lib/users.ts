@@ -2,7 +2,7 @@
 import "server-only";
 import { randomBytes, scrypt, type ScryptOptions } from "node:crypto";
 import { cookies } from "next/headers";
-import { query } from "./db.ts";
+import { DatabaseDown, query } from "./db.ts";
 import { record } from "./events.ts";
 import { Problem } from "./http.ts";
 import { getRegion } from "./region.ts";
@@ -29,6 +29,9 @@ export async function signIn({ email, provider, name = "", avatar = "", verified
      returning ${FIELDS}`,
     [email, name.slice(0, 80), /^https:\/\//.test(avatar) ? avatar.slice(0, 500) : "", provider, region.country, region.currency, verified]);
   if (user!.status !== "active") throw new Problem(403, "This account is closed. Write to us if you think that's a mistake.");
+  // The owner of this email has shown up. Someone else may have made an account on it before by typing it, so that password and what it could open end here.
+  if (verified && (provider === "Google" || provider === "GitHub" || provider === "Email") && (await query("delete from passwords where email = $1 and not verified returning email", [email])).length)
+    await query("with e as (update enrolments set account = null where email = $1) update orders set account = null where email = $1", [email]);
   const jar = await cookies();
   // They may have paid in this browser a moment ago, before making the account. That order is theirs.
   const before = await readStudentToken(jar.get(STUDENT_COOKIE)?.value);
@@ -49,8 +52,8 @@ export const setAbout = (email: string, profession: string, detail: string) => q
 /** Puts a paid order, and what it opened, into an account. Only for someone who has shown the order is theirs. */
 async function keepOrder(orderId: string, email: string, userId: string): Promise<boolean> {
   const rows = await query(
-    `with o as (update orders set account = $3 where (id = $1 or payment_id = $1) and email = $2 and status = 'paid' and (account is null or account = $3) returning id, product_id)
-     update enrolments e set account = $3 from o where e.email = $2 and e.product_id = o.product_id and e.revoked_at is null and (e.order_id = o.id) returning e.id`, [orderId, email, userId]);
+    `with o as (update orders set account = $3 where (id = $1 or payment_id = $1) and email = $2 and status = 'paid' and (account is null or account = $3) returning id)
+     update enrolments e set account = $3 from o where e.email = $2 and e.revoked_at is null and e.order_id = o.id returning e.id`, [orderId, email, userId]);
   return rows.length > 0;
 }
 
@@ -66,8 +69,14 @@ const derive = (password: string, salt: Buffer) =>
 const seal = async (password: string) => { const salt = randomBytes(16); return `${salt.toString("base64url")}:${await derive(password, salt)}`; };
 
 /** Only call this for someone who has proved the email is theirs, or when the admin vouches for them. It replaces any password the account had. */
-export const setPassword = async (email: string, password: string) =>
-  query("insert into passwords (email, hash) values ($1, $2) on conflict (email) do update set hash = excluded.hash, updated_at = now(), verified = true", [email, await seal(password)]);
+export const setPassword = async (email: string, password: string) => {
+  await query("insert into passwords (email, hash) values ($1, $2) on conflict (email) do update set hash = excluded.hash, updated_at = now(), verified = true", [email, await seal(password)]);
+  // Whoever was signed in with the old password is signed out. The few seconds leave room for the clocks of two servers.
+  await query("update users set sessions_from = now() - interval '5 seconds' where email = $1", [email]);
+};
+/** False once the password was changed after this session began. Without the database nobody is signed out. */
+export const stillSignedIn = async (email: string, since: number) =>
+  (await query("select 1 from users where email = $1 and sessions_from > to_timestamp($2)", [email, since]).catch((error) => { if (error instanceof DatabaseDown) return []; throw error; })).length === 0;
 
 /**
  * Makes an account from an email or phone number and a password, with nothing sent to check it.

@@ -2,14 +2,16 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { after } from "next/server";
+import { cache } from "react";
 import { z } from "zod";
 import { DatabaseDown } from "./db.ts";
 import { currentAdmin, mayOpen } from "./admin.ts";
 import { isPhoneEmail } from "./phone.ts";
 import { Problem } from "./problem.ts";
 import { SECTIONS, type Admin, type Section } from "./sections.ts";
-import { readStudentToken, STUDENT_COOKIE } from "./session.ts";
+import { readStudentToken, STUDENT_COOKIE, type Viewer } from "./session.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
+import { stillSignedIn } from "./users.ts";
 
 export { Problem };
 
@@ -36,6 +38,7 @@ export async function answer(request: Request, run: () => Promise<Response>): Pr
     return reply;
   } catch (error) {
     if (error instanceof Problem) return Response.json({ message: error.message, ...error.extra }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    if (error instanceof z.ZodError) return Response.json({ message: "That address isn't right. Reload the page and try again." }, { status: 400, headers: { "Cache-Control": "no-store" } });
     if (error instanceof DatabaseDown) return Response.json({ message: "We can't save anything right now. Try again in a few minutes." }, { status: 503, headers: { "Retry-After": "120", "Cache-Control": "no-store" } });
     console.error(request.method, new URL(request.url).pathname, error);
     return Response.json({ message: "Something went wrong on our side. Please try again." }, { status: 500 });
@@ -57,7 +60,11 @@ export async function requireAdmin(section: Section | "any" | "owner" = "owner")
   return admin;
 }
 
-export const getViewer = async () => readStudentToken((await cookies()).get(STUDENT_COOKIE)?.value);
+/** The signed-in student. Asked once for each page or request. */
+export const getViewer = cache(async (): Promise<Viewer | null> => {
+  const found = await readStudentToken((await cookies()).get(STUDENT_COOKIE)?.value);
+  return found && (await stillSignedIn(found.email, found.since)) ? { email: found.email, orderId: found.orderId } : null;
+});
 
 export async function requireViewer() {
   const viewer = await getViewer();
@@ -66,7 +73,14 @@ export async function requireViewer() {
 }
 
 /** Vercel sets these headers itself, so a visitor cannot fake them there. */
-export const clientIp = (request: Request) =>
-  request.headers.get("x-vercel-forwarded-for") ?? request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+export const clientIp = ({ headers }: { headers: Headers }) => home(
+  headers.get("x-vercel-forwarded-for") ?? headers.get("x-real-ip") ?? headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local");
+/** One home gets billions of IPv6 addresses, so they count as one visitor. */
+export function home(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [start = "", end = ""] = ip.split("::"), a = start.split(":").filter(Boolean), b = end.split(":").filter(Boolean);
+  const all = ip.includes("::") ? [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
+  return `${all.slice(0, 4).join(":")}::`;
+}
 
 export const uuid = z.uuid("That item was not found.");

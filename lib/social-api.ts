@@ -2,6 +2,7 @@
 import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
 import { isBig, linkTo, openToSend, type Media } from "./storage.ts";
+import { withLink } from "./social-rules.ts";
 import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
 
 /**
@@ -19,17 +20,17 @@ export class SocialError extends Error {
 
 type Json = Record<string, unknown>;
 export async function ask<T = Json>(url: string, options: { method?: string; token?: string; json?: unknown; form?: Record<string, string> | FormData; headers?: Record<string, string> } = {}): Promise<{ data: T; headers: Headers }> {
-  let reply: Response;
+  let reply: Response, text: string;
   try {
     reply = await fetch(url, {
       method: options.method ?? (options.json || options.form ? "POST" : "GET"), cache: "no-store", signal: AbortSignal.timeout(45_000),
       headers: { ...(options.token && { Authorization: `Bearer ${options.token}` }), ...(options.json !== undefined && { "Content-Type": "application/json" }), ...options.headers },
       body: options.json !== undefined ? JSON.stringify(options.json) : options.form instanceof FormData ? options.form : options.form ? new URLSearchParams(options.form) : undefined,
     });
+    text = await reply.text();
   } catch {
     throw new SocialError(`${new URL(url).hostname} didn't answer.`, true);
   }
-  const text = await reply.text();
   let data: Json = {};
   try { data = text ? (JSON.parse(text) as Json) : {}; } catch { /* an empty or broken reply is handled by its status */ }
   if (reply.ok) return { data: data as T, headers: reply.headers };
@@ -138,7 +139,9 @@ export async function freshToken(a: OpenAccount): Promise<string> {
 
 /* ---------- Publishing ---------- */
 
-export type Work = { title: string; caption: string; link: string; privacy: string; media: Media[] };
+export type Work = { title: string; caption: string; link: string; privacy: string; media: Media[]; until?: number };
+/** How long an upload may take. The server itself is stopped after five minutes. */
+const patience = (work: Work, most = 270_000) => AbortSignal.timeout(Math.max(20_000, Math.min(most, (work.until ?? Infinity) - Date.now())));
 export type Step = { children?: string[]; container?: string; asset?: string; sending?: boolean };
 /** Either it is out, or it needs another look after `wait` seconds. */
 export type Outcome = { id: string; link: string } | { wait: number; step: Step };
@@ -146,7 +149,6 @@ type Publish = (account: OpenAccount, token: string, work: Work, step: Step, sav
 
 const isVideo = (m: Media) => m.type.startsWith("video/");
 const HOURS = 6 * 3600;
-const withLink = (work: Work) => [work.caption, work.link && !work.caption.includes(work.link) ? work.link : ""].filter(Boolean).join("\n\n");
 
 const instagram: Publish = async (a, token, work, step, save) => {
   const me = `${GRAPH}/${a.external_id}`;
@@ -160,7 +162,7 @@ const instagram: Publish = async (a, token, work, step, save) => {
     if (!isVideo(m)) return make({ image_url: await linkTo(m, HOURS), ...more });
     if (!isBig(m)) return make({ video_url: await linkTo(m, HOURS), ...more });
     const id = await make({ upload_type: "resumable", ...more });
-    await giveInstagram(id, token, m);
+    await giveInstagram(id, token, m, patience(work));
     return id;
   };
   if (!step.container) {
@@ -238,10 +240,10 @@ export function cutter(body: ReadableStream<Uint8Array>) {
 }
 
 /** Sends a big video straight to Instagram. Meta won't fetch it from our own address, and this also works for the biggest ones. */
-async function giveInstagram(container: string, token: string, m: Media) {
+async function giveInstagram(container: string, token: string, m: Media, signal: AbortSignal) {
   const reply = await fetch(`https://rupload.facebook.com/ig-api-upload/${META}/${container}`, {
     method: "POST", headers: { Authorization: `OAuth ${token}`, offset: "0", file_size: String(m.size), "Content-Length": String(m.size), "Content-Type": "application/octet-stream" },
-    body: await open(m), duplex: "half", cache: "no-store", signal: AbortSignal.timeout(270_000),
+    body: await open(m), duplex: "half", cache: "no-store", signal,
   } as RequestInit).catch(() => { throw new SocialError("Instagram stopped listening during the upload.", true); });
   const data = (await reply.json().catch(() => ({}))) as { success?: boolean; debug_info?: { retriable?: boolean; message?: string } };
   if (!reply.ok || !data.success) throw new SocialError(`Instagram didn't take the file. ${data.debug_info?.message ?? `Error ${reply.status}.`}`.slice(0, 280), data.debug_info?.retriable ?? reply.status >= 500, reply.status === 401);
@@ -276,8 +278,9 @@ const youtube: Publish = async (a, token, work, step, save) => {
   if (!session) throw new SocialError("YouTube didn't start the upload.", true);
   const body = await open(video);
   await save({ ...step, sending: true });
-  const reply = await fetch(session, { method: "PUT", headers: { "Content-Type": video.type, "Content-Length": String(video.size) }, body, duplex: "half", signal: AbortSignal.timeout(270_000) } as RequestInit & { duplex: "half" });
+  const reply = await fetch(session, { method: "PUT", headers: { "Content-Type": video.type, "Content-Length": String(video.size) }, body, duplex: "half", signal: patience(work) } as RequestInit & { duplex: "half" });
   const data = (await reply.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
+  if (reply.ok && !data.id) throw new SocialError("YouTube's answer was cut off.", true); // it may well be there
   if (!reply.ok || !data.id) throw new SocialError(data.error?.message ?? `YouTube replied with error ${reply.status}.`);
   return { id: data.id, link: `https://youtu.be/${data.id}` };
 };

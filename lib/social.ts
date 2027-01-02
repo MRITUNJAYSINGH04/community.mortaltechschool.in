@@ -1,6 +1,7 @@
 /* Connected accounts and posts. Keys are sealed, and never sent to a browser. */
 import "server-only";
 import { query, tx } from "./db.ts";
+import { Problem } from "./problem.ts";
 import { seal, unseal } from "./seal.ts";
 
 export const PLATFORMS = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", linkedin: "LinkedIn" } as const;
@@ -56,10 +57,13 @@ export type PostInput = { id: string | null; title: string; caption: string; lin
 /** Returns null if the post has already started going out, because changing it then would leave accounts with different versions. */
 export async function savePost(p: PostInput): Promise<string | null> {
   return tx(async (run) => {
+    // Held until the post is saved, so the clean-up can't delete a file at the same moment.
+    const files = [...new Set(p.media)];
+    if (files.length && (await run("select id from media where id = any($1::uuid[]) and ready and not gone order by id for update", [files])).length < files.length) throw new Problem(409, "One of the files has been deleted from storage. Take it out and add it again.");
     const values = [p.title, p.caption, p.link, p.privacy, JSON.stringify(p.media), p.draft ? "draft" : "queued", p.runAt];
     let id = p.id;
     if (id) {
-      if ((await run("select 1 from social_targets where post_id = $1 and (status in ('posted', 'working') or step <> '{}'::jsonb)", [id])).length) return null;
+      if ((await run("select 1 from social_targets where post_id = $1 and (status in ('posted', 'working') or step <> '{}'::jsonb) for update", [id])).length) return null;
       if (!(await run("update social_posts set title=$1, caption=$2, link=$3, privacy=$4, media=$5::jsonb, status=$6, run_at=$7::timestamptz where id = $8 returning id", [...values, id])).length) return null;
       await run("delete from social_targets where post_id = $1", [id]);
     } else {

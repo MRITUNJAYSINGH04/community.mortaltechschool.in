@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(SITE),
     title: { default: seo.title, template: "%s | Mortal Tech School" },
     description: seo.text,
-    openGraph: { type: "website", siteName: "Mortal Tech School", url: SITE },
+    openGraph: { type: "website", siteName: "Mortal Tech School" },
   };
 }
 export const viewport: Viewport = { themeColor: "#050507" };

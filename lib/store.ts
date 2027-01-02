@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import type { Extra, LessonKind, PageWords, Product } from "./catalog.ts";
 import { certificatePath, slugOf, type Own } from "./certificate-path.ts";
 import { DatabaseDown, query, tx } from "./db.ts";
+import { Problem } from "./problem.ts";
 import { ownedFromSheet, pageFromSheet, videoFromSheet } from "./sheet-fallback.ts";
 import type { Viewer } from "./session.ts";
 import { who } from "./who.ts";
@@ -18,7 +19,7 @@ const PRODUCT = `
       coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'kind', l.kind, 'part', l.part, 'seconds', l.seconds, 'ready', l.ready, 'preview', l.preview and l.ready) order by l.position)
         from lessons l where l.module_id = m.id), '[]')) order by m.position)
       from modules m where m.product_id = p.id), '[]') as modules,
-    coalesce((select jsonb_agg(jsonb_build_object('slug', c.slug, 'title', c.title) order by c.position)
+    coalesce((select jsonb_agg(jsonb_build_object('slug', c.slug, 'title', c.title, 'open', c.published and not c.hidden) order by c.position)
       from bundle_items b join products c on c.id = b.product_id where b.bundle_id = p.id), '[]') as includes,
     (select count(*)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as lessons,
     (select count(*) filter (where l.ready)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as "lessonsReady",
@@ -74,12 +75,14 @@ export type OwnedCourse = Pick<Product, "id" | "slug" | "kind" | "format" | "tra
   guides: { id: string; title: string }[];
   /** The lesson they last opened, and when. */
   last: string | null; lastAt: Date | null;
+  /** The admin switched certificates off for this course. */
+  noCertificate?: boolean;
 };
 
 export const listOwned = (viewer: Viewer) =>
   orSheet(query<OwnedCourse>(
     `with g as (${GRANTS})
-     select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail, p.pass_percent as "passPercent",
+     select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail, p.pass_percent as "passPercent", coalesce((p.page ->> 'noCertificate')::boolean, false) as "noCertificate",
        (select count(*)::int from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) as lessons,
        (select l.title from lessons l join modules m on m.id = l.module_id where m.product_id = p.id and l.ready
          and not exists (select 1 from progress x where x.lesson_id = l.id and x.email = $1) order by m.position, l.position limit 1) as next,
@@ -113,6 +116,8 @@ export type LearnPage = {
   live?: { title: string; at: string; link: string }[];
   /** The lesson they last opened. */
   last: string | null;
+  /** The admin switched certificates off for this course. */
+  noCertificate?: boolean;
   /** True while the page comes from the Google Sheet, when progress and notes can't be saved. */
   readOnly?: boolean;
 };
@@ -121,7 +126,7 @@ export type LearnPage = {
 export async function getLearnPage(viewer: Viewer, slug: string): Promise<LearnPage | null> {
   const [page] = await orSheet(query<LearnPage>(
     `with g as (${GRANTS})
-     select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail, p.pass_percent as "passPercent", coalesce(p.extra->'live', '[]'::jsonb) as live,
+     select p.id, p.slug, p.kind, p.format, p.track, p.title, p.thumbnail, p.pass_percent as "passPercent", coalesce((p.page ->> 'noCertificate')::boolean, false) as "noCertificate", coalesce(p.extra->'live', '[]'::jsonb) as live,
        (select jsonb_build_object('id', c.id, 'at', c.issued_at, 'path', coalesce(c.path, 'verify/' || c.id), 'own', ${OWN}) from certificates c where c.product_id = p.id and c.email = $1) as certificate,
        (select v.lesson_id from visits v where v.product_id = p.id and v.email = $1) as last,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'guide', exists (select 1 from lessons l where l.module_id = m.id and l.body <> ''), 'lessons', coalesce((
@@ -295,15 +300,17 @@ export const fulfilLink = async (orderId: string, paymentId: string) =>
   (await query("update orders set status = 'paid', payment_id = $2, paid_at = now() where id = $1 and status = 'created' and product_id is null returning id", [orderId, paymentId])).length > 0;
 
 /**
- * Closes what a refunded payment opened, unless the same person has another paid order for it.
+ * Closes what a refunded payment opened, unless the same person has another paid order for it that still has time left.
  * The order is matched by its own ID too, because a payment can be refunded before we ever heard that it succeeded.
  */
 export const refund = (orderId: string, paymentId: string) =>
   query(
     `with o as (update orders set status = 'refunded', payment_id = $2 where payment_id = $2 or (id = $1 and payment_id is null) returning id)
-     , held as (select e.id, (select p.id from orders p where p.email = e.email and p.product_id = e.product_id and p.status = 'paid' and p.id not in (select id from o) order by p.paid_at limit 1) as other
-         from enrolments e where e.order_id in (select id from o) and e.revoked_at is null)
-     update enrolments e set order_id = coalesce(held.other, e.order_id), revoked_at = case when held.other is null then now() end from held where e.id = held.id`,
+     , held as (select e.id, other.id as other, other.until from enrolments e left join lateral (
+         select p.id, p.paid_at + make_interval(days => (x.page ->> 'days')::int) as until from orders p join products x on x.id = e.product_id
+         where p.email = e.email and e.product_id in (p.product_id, p.bump_id) and p.status = 'paid' and p.id not in (select id from o) and (x.page ->> 'days' is null or p.paid_at + make_interval(days => (x.page ->> 'days')::int) > now())
+         order by p.paid_at desc limit 1) other on true where e.order_id in (select id from o) and e.revoked_at is null)
+     update enrolments e set order_id = coalesce(held.other, e.order_id), revoked_at = case when held.other is null then now() end, expires_at = case when held.other is null then e.expires_at else held.until end from held where e.id = held.id`,
     [orderId, paymentId],
   );
 
@@ -312,9 +319,18 @@ export const refund = (orderId: string, paymentId: string) =>
 /** Six random digits, so a number says nothing about how many there are. Certificates from before have a longer ID, which still works. */
 const newNumber = () => String(randomInt(100_000, 1_000_000));
 
-const EARNED = `p.kind = 'course' and not coalesce((p.page ->> 'noCertificate')::boolean, false) and p.id in (select product_id from g) and exists (select 1 from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)
+/** Enough lessons are done. */
+const ENOUGH = `p.kind = 'course' and not coalesce((p.page ->> 'noCertificate')::boolean, false) and p.id in (select product_id from g) and exists (select 1 from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)
   and (select count(*) from progress where email = $1 and lesson_id in (select l.id from lessons l join modules m on m.id = l.module_id where m.product_id = p.id)) * 100
     >= (select count(*) from lessons l join modules m on m.id = l.module_id where m.product_id = p.id) * p.pass_percent`;
+/** The earliest moment someone could have gone through the lessons they ticked: twice as fast as the videos play, with some room, counted from when they got the course. */
+const REAL = `(select min(g.created_at) from g where g.product_id = p.id) + make_interval(secs => 0.4 * coalesce((select sum(l.seconds) from progress x join lessons l on l.id = x.lesson_id join modules m on m.id = l.module_id where x.email = $1 and m.product_id = p.id), 0))`;
+/** When a certificate opens for someone who ticked lessons faster than they can be watched. Null if that isn't what is missing. */
+export const certificateOpens = async (viewer: Viewer, productId: string) =>
+  (await query<{ at: Date }>(`with g as (${GRANTS}) select ${REAL} as at from products p where p.id = $3 and ${REAL} > now() and ${ENOUGH}`, [viewer.email, viewer.orderId, productId]))[0]?.at ?? null;
+
+const EARNED = `${ENOUGH} and ${REAL} <= now()`;
+
 
 /** The course this lesson belongs to, once enough of it is done and while it has no certificate yet. */
 export const passedCourse = async (viewer: Viewer, lessonId: string) =>
@@ -403,14 +419,14 @@ export async function checkCode(email: string, hash: string): Promise<boolean> {
 export const saveLead = (email: string, interest: string) => query("insert into leads (email, interest) values ($1, $2) on conflict do nothing", [email, interest]);
 
 export type Member = { email: string; name: string; phone?: string; profession: string; category?: string };
-/** Joining again updates what we know about someone. */
-export const saveMember = (m: Member) => query(
-  "insert into community_members (email, name, phone, profession, category) values ($1,$2,$3,$4,$5) on conflict (email) do update set name = excluded.name, phone = excluded.phone, profession = excluded.profession, category = excluded.category",
-  [m.email, m.name, m.phone ?? "", m.profession, m.category ?? ""]);
+/** Joining again updates what we know about someone, but only for the person themselves: anyone can type an email. */
+export const saveMember = (m: Member, themselves: boolean) => query(
+  "insert into community_members (email, name, phone, profession, category) values ($1,$2,$3,$4,$5) on conflict (email) do update set name = excluded.name, phone = excluded.phone, profession = excluded.profession, category = excluded.category where $6::boolean",
+  [m.email, m.name, m.phone ?? "", m.profession, m.category ?? "", themselves]);
 
 /* ---------- Admin ---------- */
 
-export type EditorLesson = { id: string | null; title: string; kind: LessonKind; part: string; video: string; summary: string; body: string; link: string; seconds: number | null; preview: boolean; files: EditorFile[] };
+export type EditorLesson = { key?: string; id: string | null; title: string; kind: LessonKind; part: string; video: string; summary: string; body: string; link: string; seconds: number | null; preview: boolean; files: EditorFile[] };
 /** `link` is a bare Drive ID, or an https address for something outside Drive. */
 export type EditorFile = { id: string | null; title: string; link: string };
 export type EditorProduct = {
@@ -438,9 +454,12 @@ export const getForEditing = async (id: string) =>
 /** Saves a product and its whole syllabus together, or not at all. IDs are kept, so students keep their progress. */
 export async function saveProduct(p: EditorProduct): Promise<"saved" | "stale" | "missing" | "slug"> {
   return tx(async (run) => {
-    const [current] = await run<{ stamp: string }>("select updated_at::text as stamp from products where id = $1 for update", [p.id]);
+    const [current] = await run<{ stamp: string; kind: string }>("select updated_at::text as stamp, kind from products where id = $1 for update", [p.id]);
     if (!current) return "missing";
     if (current.stamp !== p.updatedAt) return "stale";
+    // Buyers of a bundle get in through what it contains, so changing what it is would shut them out.
+    if (current.kind !== p.kind && [current.kind, p.kind].includes("bundle") && (await run("select 1 from enrolments where product_id = $1 limit 1", [p.id])).length)
+      throw new Problem(409, "People already have this, so it can't change to or from a bundle. They would lose what they have. Make a new product instead.", { field: "kind" });
     if ((await run("select 1 from products where slug = $1 and id <> $2", [p.slug, p.id])).length) return "slug";
 
     // Links people already shared lead to the new address.
@@ -503,10 +522,11 @@ export async function createProduct(kind: Product["kind"], title: string, format
   return row!.id;
 }
 
-/** Anything a student has bought or been given cannot be deleted. Unpublish it instead. */
+/** Anything a student has bought or been given, also as part of a bundle, cannot be deleted. Nor can something a person may be paying for right now. Unpublish it instead. */
 export async function deleteProduct(id: string): Promise<boolean> {
   return tx(async (run) => {
-    if ((await run("select 1 from enrolments where product_id = $1 union all select 1 from orders where product_id = $1 and status <> 'created' limit 1", [id])).length) return false;
+    if ((await run(`select 1 from enrolments where product_id = $1 union all select 1 from orders where $1 in (product_id, bump_id) and (status <> 'created' or created_at > now() - interval '3 days')
+      union all select 1 from bundle_items b join enrolments e on e.product_id = b.bundle_id where b.product_id = $1 union all select 1 from certificates where product_id = $1 limit 1`, [id])).length) return false;
     await run("delete from orders where product_id = $1", [id]);
     const [gone] = await run<{ title: string }>("delete from products where id = $1 returning title", [id]);
     if (gone) await log(`Deleted ${gone.title}`, id, run);

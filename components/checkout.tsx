@@ -4,7 +4,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isFree, isPreorder, type Product } from "@/lib/catalog";
-import { confirmPaid, pending, type Paid } from "@/lib/confirm-payment";
+import { confirmPaid, paidAfterAll, pending, type Paid } from "@/lib/confirm-payment";
 import { format, lessPercent, plus } from "@/lib/pricing";
 import { loadRazorpay, type Receipt } from "@/lib/razorpay-window";
 import { trafficSource } from "@/lib/source";
@@ -54,7 +54,7 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
   const selling = onSale.includes(product.slug);
   const free = isFree(product);
   const least = (code: string, using = coupon) => price(product, code, false, using);
-  const extra = (code: string) => (bump && page.bump ? lessPercent(price(bump, code), page.bump.percent, code) : 0);
+  const extra = (code: string) => (bump && page.bump ? lessPercent(price(bump, code, false, null), page.bump.percent, code) : 0);
   /** `own` is what the buyer typed, where they decide the price. It only counts in the currency they typed it in. */
   const own = page.anyPrice ? Math.max(Number(chosen) || 0, least(currency)) : 0;
   const cost = (code: string, using = coupon) => plus(own && code === currency ? own : least(code, using), added ? extra(code) : 0);
@@ -84,9 +84,11 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
     const found = shared && !special && !free ? await tryCode(product, shared) : null;
     start(typeof found === "string" ? null : found);
   });
+  /** On a shared computer, a payment someone else left behind is not this person's. */
+  const saved = () => { const receipt = pending.read(product.slug); return receipt && (!receipt.buyer || !me || receipt.buyer === me) ? receipt : null; };
   /** A payment from an earlier visit that was never confirmed finishes by itself, with nothing to press. */
   const finishEarlier = useEffectEvent(() => {
-    const receipt = pending.read(product.slug);
+    const receipt = saved();
     if (!me || !receipt || confirming.has(product.slug)) return false;
     dialog.current?.showModal();
     void confirmPayment(receipt);
@@ -97,7 +99,7 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
   const show = (next: View) => { setView(next); if (!dialog.current?.open) dialog.current?.showModal(); };
 
   function open(using = coupon) {
-    const receipt = pending.read(product.slug);
+    const receipt = saved();
     if (receipt) { show({ step: "busy", message: "Confirming your payment" }); void confirmPayment(receipt); }
     else if (!selling || asks) show({ step: "form" });
     else void pay({ currency, price: cost(currency, using) }, using);
@@ -119,12 +121,14 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
     const reply = await confirmPaid(product.slug, receipt);
     confirming.delete(product.slug);
     if (reply.ok) {
-      setView({ step: "paid", ...reply.data });
+      show({ step: "paid", ...reply.data });
       // Straight into the course, unless there is a message to read first.
       if (!reply.data.thanks?.text && !reply.data.thanks?.link) setTimeout(() => location.assign(reply.data.url), 1200);
       return;
     }
-    setView({ step: "unconfirmed", receipt, message: reply.message });
+    // Refunded, failed or unknown: asking again won't help, and they can start a new payment.
+    if (reply.status === 404 || reply.status === 410) return show({ step: "problem", message: reply.message });
+    show({ step: "unconfirmed", receipt, message: reply.message });
   }
 
   async function pay(now: Offer, using = coupon): Promise<void> {
@@ -133,6 +137,8 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
     const [reply, loaded] = await Promise.all([send<Order>("/api/payments/razorpay/create-order", { product: product.slug, currency: now.currency, price: now.price, coupon: using?.code, ...(own > 0 && now.currency === currency && { chosen: own }), ...(added && { bump: true }), ...(questions.length > 0 && { answers: questions.map((q, i) => known(q) || (answers[i] ?? "")) }), source: trafficSource() }), loadRazorpay()]);
     if (!reply.ok) {
       if (reply.status === 401) { setOpening(false); return askAccount(); }
+      const paid = reply.data.paid as Receipt | undefined;
+      if (paid) { setOpening(false); show({ step: "busy", message: "Confirming your payment" }); return confirmPayment(paid); }
       const fresh = reply.data.offer as Offer | undefined;
       // Signing in can bring up someone's own lower price. Nobody needs to be asked about paying less.
       if (fresh && fresh.currency === now.currency && fresh.price < now.price) return pay(fresh, using);
@@ -151,8 +157,8 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
       key: order.key, order_id: order.orderId, amount: order.amount, currency: order.currency,
       name: "Mortal Tech School", description: order.title, prefill: order.prefill, theme: { color: "#050507" },
       handler: (receipt: Receipt) => {
-        pending.save(product.slug, receipt);
-        dialog.current?.showModal();
+        pending.save(product.slug, { ...receipt, buyer: me });
+        if (!dialog.current?.open) dialog.current?.showModal();
         void confirmPayment(receipt);
       },
       modal: {
@@ -160,6 +166,12 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
           // A bank can refuse one currency and accept another. Offer dollars, but never switch without asking.
           // Someone who just closes the window is simply back on the page.
           if (failure && !["USD", "INR"].includes(order.currency)) show({ step: "form", message: `The payment didn't go through: ${failure}`, offer: { currency: "USD", price: cost("USD") } });
+          void paidAfterAll(order.orderId).then((receipt) => {
+            if (!receipt || confirming.has(product.slug)) return;
+            pending.save(product.slug, { ...receipt, buyer: me });
+            show({ step: "busy", message: "Confirming your payment" });
+            void confirmPayment(receipt);
+          });
         },
       },
     });
@@ -192,7 +204,7 @@ export function EnrolButton({ product, className = "", label, bump = null }: { p
             {preorder && <p className="mt-4 border-l-2 border-warn pl-3 text-sm"><strong>This is a pre-order.</strong> It isn&apos;t ready yet. You pay now, and {product.kind === "course" ? "each lesson" : "every file"} opens in your account as soon as we add it.</p>}
             {page.anyPrice && !view.offer && <label className="mt-5 block"><span className="label">Pay what you want ({currency})</span><input type="number" inputMode="decimal" min={least(currency)} step="0.01" value={chosen} placeholder={String(least(currency))} onChange={(e) => setChosen(e.target.value)} className="field font-mono" /><span className="mt-1 block text-sm text-muted">At least {format(least(currency), currency)}.</span></label>}
             {questions.map((q, i) => !known(q) && <label key={i} className="mt-4 block"><span className="label">{q.label}{!q.required && " (optional)"}</span><input type={q.kind === "phone" ? "tel" : "text"} required={q.required} maxLength={500} autoComplete={q.kind === "phone" ? "tel" : undefined} value={answers[i] ?? ""} onChange={(e) => setAnswers(questions.map((_, n) => (n === i ? e.target.value : answers[n] ?? "")))} className="field" /></label>)}
-            {bump && page.bump && <label className="mt-5 flex cursor-pointer gap-3 border border-dashed border-edge p-4"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={added} onChange={(e) => { setAdded(e.target.checked); setView({ step: "form" }); }} /><span><strong>Add {bump.title} for {format(extra(offer.currency), offer.currency)}</strong>{page.bump.percent > 0 && <s className="ml-2 text-sm text-low">{format(price(bump, offer.currency), offer.currency)}</s>}{page.bump.text && <span className="mt-0.5 block text-sm text-muted">{page.bump.text}</span>}</span></label>}
+            {bump && page.bump && <label className="mt-5 flex cursor-pointer gap-3 border border-dashed border-edge p-4"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-signal" checked={added} onChange={(e) => { setAdded(e.target.checked); setView({ step: "form" }); }} /><span><strong>Add {bump.title} for {format(extra(offer.currency), offer.currency)}</strong>{page.bump.percent > 0 && <s className="ml-2 text-sm text-low">{format(price(bump, offer.currency, false, null), offer.currency)}</s>}{page.bump.text && <span className="mt-0.5 block text-sm text-muted">{page.bump.text}</span>}</span></label>}
             <button className="btn btn-main mt-4 w-full">Pay {format(offer.price, offer.currency)}</button>
           </form>
         ) : view.step === "switched" ? (

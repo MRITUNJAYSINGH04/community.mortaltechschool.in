@@ -10,12 +10,12 @@ import { checkVideo, readLengths } from "@/lib/youtube-player";
 import { Markdown } from "../markdown";
 import { Icon } from "../ui";
 import { Arrows, Files, Text } from "./fields";
-import type { Change } from "./product-editor";
+import { lessonKey, type Change } from "./product-editor";
 import { YouTubePicker } from "./youtube-picker";
 
 type Spot = { m: number; l: number };
 const same = (a: Spot | null, b: Spot) => a?.m === b.m && a.l === b.l;
-const newLesson = (title = "", video = "", part = ""): EditorLesson => ({ id: null, title, kind: "video", part, video, summary: "", body: "", link: "", seconds: null, preview: false, files: [] });
+const newLesson = (title = "", video = "", part = ""): EditorLesson => ({ key: lessonKey(), id: null, title, kind: "video", part, video, summary: "", body: "", link: "", seconds: null, preview: false, files: [] });
 /** Matches the rule the server uses to decide whether a lesson can be opened. */
 const isReady = (l: EditorLesson) => Boolean(l.video.trim() || l.body.trim() || l.link.trim() || l.files.length);
 
@@ -140,7 +140,7 @@ export function Curriculum({ product, change, channels }: { product: EditorProdu
                   <div className="flex flex-wrap gap-3">
                     <button type="button" className="btn btn-small" onClick={() => addLesson(m)}>Add {isCourse ? "lesson" : "item"}</button>
                     {isCourse && <button type="button" className="btn btn-small" onClick={() => addPart(m)}>Add sub-section</button>}
-                    <button type="button" className="btn btn-small ml-auto text-muted" onClick={() => { if (confirm(`Remove "${module.title}" and its ${module.lessons.length} ${isCourse ? "lessons" : "items"}?`)) { change((d) => { d.modules.splice(m, 1); }); setSpot(null); } }}>Remove {isCourse ? "module" : "part"}</button>
+                    <button type="button" className="btn btn-small ml-auto text-muted" onClick={() => { if (confirm(`Remove "${module.title}" and its ${module.lessons.length} ${isCourse ? "lessons" : "items"}?${isCourse ? " Students lose their progress and notes for them when you save." : ""}`)) { change((d) => { d.modules.splice(m, 1); }); setSpot(null); } }}>Remove {isCourse ? "module" : "part"}</button>
                   </div>
                   {isCourse && <PasteLinks onAdd={(lines) => {
                     change((d) => {
@@ -162,8 +162,8 @@ export function Curriculum({ product, change, channels }: { product: EditorProdu
       </div>
 
       {lesson && spot ? (
-        <LessonPanel key={`${spot.m}-${spot.l}-${lesson.id}`} lesson={lesson} spot={spot} count={product.modules[spot.m]!.lessons.length} isCourse={isCourse}
-          parts={[...new Set(product.modules[spot.m]!.lessons.map((l) => l.part).filter((p) => p.trim()))]} change={(edit) => change((d) => { const l = d.modules[spot.m]?.lessons[spot.l]; if (l) edit(l); })}
+        <LessonPanel key={lesson.key} lesson={lesson} spot={spot} count={product.modules[spot.m]!.lessons.length} isCourse={isCourse}
+          parts={[...new Set(product.modules[spot.m]!.lessons.map((l) => l.part).filter((p) => p.trim()))]} change={(edit) => change((d) => { const l = d.modules.flatMap((x) => x.lessons).find((x) => x.key === lesson.key); if (l) edit(l); })}
           onMove={(to) => moveLesson(spot, { m: spot.m, l: to })} onClose={() => setSpot(null)}
           onRemove={() => { if (!lesson.id || confirm(`Remove "${lesson.title}"? Students lose their progress and notes for it when you save.`)) { change((d) => { d.modules[spot.m]!.lessons.splice(spot.l, 1); }); setSpot(null); } }} />
       ) : (

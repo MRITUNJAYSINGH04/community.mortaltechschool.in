@@ -94,7 +94,14 @@ export type Cell = string | number | null;
 export type Sheet = { columns: { name: string; kind: "text" | "number" | "date" }[]; groups: number[]; rows: Cell[][] };
 const text = (name: string) => ({ name, kind: "text" as const }), number = (name: string) => ({ name, kind: "number" as const }), date = (name: string) => ({ name, kind: "date" as const });
 
-export async function getSheet(id: SheetId, names: { field: (category: string | null, profession: string) => string; contact: (email: string) => string; country: (code: string | null) => string }): Promise<Sheet> {
+export async function getSheet(id: SheetId, names: { field: (category: string | null, profession: string) => string; contact: (email: string) => string; country: (code: string | null) => string }, money = true): Promise<Sheet> {
+  const sheet = await readSheet(id, names);
+  const paid = money ? -1 : sheet.columns.findIndex((c) => c.name.startsWith("Paid"));
+  if (paid < 0) return sheet;
+  const keep = <T,>(list: T[]) => list.filter((_, i) => i !== paid);
+  return { columns: keep(sheet.columns), groups: sheet.groups.map((g) => (g > paid ? g - 1 : g)), rows: sheet.rows.map(keep) };
+}
+async function readSheet(id: SheetId, names: Parameters<typeof getSheet>[1]): Promise<Sheet> {
   const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
   if (id === "learners") {
     const [rows, rates] = await Promise.all([query<{ name: string; email: string; provider: string; country: string | null; profession: string | null; detail: string | null; joined: Date | null; last: Date | null; products: string[]; done: number; certificates: number; paid: Record<string, number> | null; blocked: boolean }>(

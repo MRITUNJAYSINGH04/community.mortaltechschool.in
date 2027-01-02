@@ -7,7 +7,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
-import { query } from "./db.ts";
+import { query, tx } from "./db.ts";
 import { openDriveFile } from "./drive.ts";
 import { GoogleProblem, deleteDrive, driveReady, driveSize, readDrive, startDrive } from "./google.ts";
 import { Problem } from "./problem.ts";
@@ -55,17 +55,21 @@ async function slot(where: string): Promise<string> {
   if (!reply.ok || !made.url) throw new Error(`Supabase Storage refused an upload: ${made.message ?? reply.status}`);
   return `${url()}/storage/v1${made.url}`;
 }
-/** Files that no waiting post needs any more. Posted ones stay for some days, so "Use again" works. */
+/** The same, and the very first upload makes the private bucket. */
+const firstSlot = (where: string) => slot(where).catch(async () => { await call("bucket", { id: BUCKET, name: BUCKET, public: false }); return slot(where); });
+/** A post still needs its files while it is a draft, waiting or failed, and for some days after it went out. */
+const needed = (days: number) => `exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '${days} days'))))`;
+/** Files that no waiting post needs any more, and uploads that never finished. Posted ones stay for some days, so "Use again" works. */
 export const unneeded = (days: number) => query<Media>(
-  `select ${FIELDS} from media m where m.purpose = 'social' and (m.ready or m.path like 'drive:%' or m.path like 'parts:%') and not m.gone and m.path not like 'link:%'
+  `select ${FIELDS} from media m where (m.purpose = 'social' or not m.ready) and (m.ready or m.path like 'drive:%' or m.path like 'parts:%' or m.created_at < now() - interval '2 days') and not m.gone and m.path not like 'link:%'
      and (m.created_at < now() - interval '2 days' or exists (select 1 from social_posts p where p.media ? m.id::text))
-     and not exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - make_interval(days => $1::int))))) order by m.created_at limit 50`, [days]);
+     and not ${needed(days)} order by m.created_at limit 50`);
 async function makeRoom(size: number) {
   let { bytes } = await storageUsed();
   for (const m of bytes + size > ALL ? await unneeded(0) : []) {
     if (bytes + size <= ALL) break;
-    await removeMedia(m);
-    if (kept(m)?.[0] !== "drive") bytes -= m.size;
+    if (kept(m)?.[0] === "drive") continue; // that room is in Google Drive
+    if (await removeMedia(m, 0)) bytes -= m.size;
   }
   if (bytes + size > ALL) throw new Problem(409, `There is room for ${Math.max(0, Math.floor((ALL - bytes) / 1_048_576))} MB right now, because other posts are still waiting with their videos. Post or delete some of those first, or paste a Google Drive link.`);
 }
@@ -84,18 +88,13 @@ export async function startUpload(file: { name: string; type: string; size: numb
     if (cloudStorage()) {
       await makeRoom(file.size);
       const place = `parts:${PART}:${file.purpose}/${id}`;
-      const parts = await Promise.all(partsOf({ path: place, size: file.size }).names.map(slot));
+      const [one, ...others] = partsOf({ path: place, size: file.size }).names, parts = [await firstSlot(one!), ...(await Promise.all(others.map(slot)))];
       await keep(place);
       return { id, url: "", parts, part: PART };
     }
   }
   let target = `/api/admin/uploads/${id}`;
-  if (cloudStorage()) {
-    target = await slot(where).catch(async () => {
-      await call("bucket", { id: BUCKET, name: BUCKET, public: false }); // the first upload makes the private bucket
-      return slot(where);
-    });
-  }
+  if (cloudStorage()) target = await firstSlot(where);
   await keep(where);
   return { id, url: target };
 }
@@ -123,7 +122,7 @@ async function* readParts(media: Media, from: number, to: number): AsyncGenerato
   for (let at = from, failures = 0; at <= to; ) {
     const n = Math.floor(at / size), start = at - n * size, end = Math.min(size - 1, to - n * size);
     try {
-      const reply = await fetch(`${url()}/storage/v1/object/authenticated/${BUCKET}/${names[n]}`, { headers: { apikey: key(), Authorization: `Bearer ${key()}`, Range: `bytes=${start}-${end}` }, cache: "no-store" });
+      const reply = await fetch(`${url()}/storage/v1/object/authenticated/${BUCKET}/${names[n]}`, { headers: { apikey: key(), Authorization: `Bearer ${key()}`, Range: `bytes=${start}-${end}` }, cache: "no-store", signal: AbortSignal.timeout(280_000) });
       if (!reply.ok || !reply.body) throw new Error(`Supabase Storage replied ${reply.status}`);
       for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) { yield chunk; at += chunk.length; failures = 0; }
     } catch (error) {
@@ -163,7 +162,7 @@ export async function openMedia(media: Media, range?: string): Promise<Opened | 
     if (start > end) return null;
     return { body: Readable.toWeb(kind ? Readable.from(readParts(media, start, end)) : createReadStream(localPath(media), { start, end })) as never, size: String(end - start + 1), range: a ? `bytes ${start}-${end}/${media.size}` : null };
   }
-  const reply = kind === "drive" ? await readDrive(id!, range) : await fetch(await linkTo(media, 6 * 3600), { headers: range ? { Range: range } : {}, cache: "no-store" });
+  const reply = kind === "drive" ? await readDrive(id!, range) : await fetch(await linkTo(media, 6 * 3600), { headers: range ? { Range: range } : {}, cache: "no-store", signal: AbortSignal.timeout(280_000) });
   return reply.ok && reply.body ? { body: reply.body, size: reply.headers.get("content-length"), range: reply.headers.get("content-range") } : null;
 }
 
@@ -214,22 +213,35 @@ export async function linkTo(media: Media, seconds: number, as = ""): Promise<st
   return `${url()}/storage/v1${made.signedURL}${as ? `&download=${encodeURIComponent(as)}` : ""}`;
 }
 
-/** Frees the space. The row stays, so a post can still say what it contained. */
-export async function removeMedia(media: Media) {
+/** Frees the space, unless a post has started to need the file meanwhile. The row stays, so a post can still say what it contained. */
+export async function removeMedia(media: Media, days: number | "never used"): Promise<boolean> {
+  const mine = await tx(async (run) => {
+    if (!(await run("select 1 from media where id = $1 and not gone for update", [media.id])).length) return false;
+    const free = days === "never used" ? "not exists (select 1 from social_posts p where p.media ? m.id::text)" : `not ${needed(days)}`;
+    return (await run(`update media m set gone = true where id = $1 and ${free} returning id`, [media.id])).length > 0;
+  });
+  if (!mine) return false;
+  try { await erase(media); } catch (error) {
+    await query("update media set gone = false where id = $1", [media.id]); // still there, so the next clean-up tries again
+    throw error;
+  }
+  return true;
+}
+async function erase(media: Media) {
   const [kind, id] = kept(media) ?? [];
+  const drop = async (prefixes: string[]) => { const reply = await call(`object/${BUCKET}`, { prefixes }, "DELETE"); if (!reply.ok && reply.status !== 404) throw new Error(`Supabase Storage couldn't delete a file: ${reply.status}`); };
   // A file the admin linked to is theirs, so it stays. Our own copy in their Drive goes.
   if (kind === "drive") await deleteDrive(id!);
-  else if (kind === "parts") await call(`object/${BUCKET}`, { prefixes: partsOf(media).names }, "DELETE");
+  else if (kind === "parts") await drop(partsOf(media).names);
   else if (kind) { /* nothing of ours */ }
-  else if (cloudStorage()) await call(`object/${BUCKET}`, { prefixes: [media.path] }, "DELETE");
+  else if (cloudStorage()) await drop([media.path]);
   else await rm(localPath(media), { force: true });
-  await query("update media set gone = true where id = $1", [media.id]);
 }
 
 /** When the admin takes a file out of a post they are still writing. A file that some post uses stays. */
 export async function dropUnused(id: string) {
   const [media] = await query<Media>(`select ${FIELDS} from media m where id = $1 and purpose = 'social' and not gone and not exists (select 1 from social_posts p where p.media ? m.id::text)`, [id]);
-  if (media) await removeMedia(media);
+  if (media) await removeMedia(media, "never used");
 }
 
 export const storageUsed = async () => (await query<{ bytes: number; files: number }>("select coalesce(sum(size), 0)::float8 as bytes, count(*)::int as files from media where (ready or path like 'parts:%') and not gone and path not like 'drive:%' and path not like 'link:%'"))[0]!;

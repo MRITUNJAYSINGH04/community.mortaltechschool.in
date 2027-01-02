@@ -30,7 +30,17 @@ export const GET = (request: Request, { params }: { params: Promise<{ token: str
   });
 
 async function openFile(url: string, range: string) {
-  const reply = await fetch(url, { headers: { Range: range }, cache: "no-store" });
-  if (!reply.ok || !reply.body) return null;
+  let reply: Response | null = null;
+  // Each place it is sent on to has to be a public https address too.
+  for (let hop = 0, at = url; hop < 5; hop++) {
+    const to = new URL(at);
+    if (to.protocol !== "https:" || !/\.[a-z]{2,}$/i.test(to.hostname) || /\.(local|internal|localhost)$/i.test(to.hostname)) return null;
+    reply = await fetch(to, { headers: { Range: range }, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(280_000) });
+    const next = reply.status >= 300 && reply.status < 400 ? reply.headers.get("location") : null;
+    if (!next) break;
+    void reply.body?.cancel().catch(() => {});
+    at = new URL(next, to).href;
+  }
+  if (!reply?.ok || !reply.body) return null;
   return { body: reply.body, type: reply.headers.get("content-type") ?? "video/mp4", size: reply.headers.get("content-length"), range: reply.headers.get("content-range") };
 }

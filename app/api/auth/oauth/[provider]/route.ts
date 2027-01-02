@@ -12,7 +12,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { provider } = await params;
   const next = safeNext(request.nextUrl.searchParams.get("next"));
   // Google comes straight to us when the owner has switched it on. Otherwise it goes through Supabase, like GitHub.
-  const own = provider === "google" && (await googleLogin()) ? await startGoogle(originOf(request)) : null;
+  const own = await (async () => (provider === "google" && (await googleLogin()) ? startGoogle(originOf(request)) : null))().catch((error: Error) => { console.error("Google sign-in couldn't start:", error.message); return null; });
   if (own) {
     (await cookies()).set(OAUTH_COOKIE, seal(JSON.stringify({ provider, verifier: own.verifier, state: own.state, next })), oauthCookie);
     return NextResponse.redirect(own.href, { headers: { "Cache-Control": "no-store" } });

@@ -14,12 +14,13 @@ export const POST = (request: Request) =>
   answer(request, async () => {
     const body = await read(request, z.object({ email, reset: z.boolean().optional() }));
     if (!(await mailReady())) throw new Problem(503, `Sign-in email isn't working right now. Write to ${SUPPORT}.`);
-    if (!(await allow(`code-ip:${clientIp(request)}`, 15, 60)) || !(await allow(`code:${body.email}`, 4, 15))) throw new Problem(429, "Too many codes requested. Wait 15 minutes and try again.");
-    if (!(await allow(`code-day:${body.email}`, 10, 24 * 60))) throw new Problem(429, "You've had 10 codes today. Use Google, GitHub or your password, or try again tomorrow.");
+    if (!(await allow(`code-ip:${clientIp(request)}`, 15, 60)) || !(await allow(`code:${body.email}:${clientIp(request)}`, 4, 15))) throw new Problem(429, "Too many codes requested. Wait 15 minutes and try again.");
+    if (!(await allow(`code-ip-day:${clientIp(request)}`, 40, 24 * 60)) || !(await allow(`code-day:${body.email}:${clientIp(request)}`, 10, 24 * 60)) || !(await allow(`code-day:${body.email}`, 20, 24 * 60))) throw new Problem(429, "You've had too many codes today. Use Google, GitHub or your password, or try again tomorrow.");
     // The email plan has a daily limit. Codes leave some of it for receipts, and new addresses leave some for people who already have an account.
     const limit = Number(process.env.MAIL_DAILY_LIMIT) || 100;
-    if (!(await allow("code-all", Math.floor(limit * 0.85), 24 * 60))) throw new Problem(429, "We can't send more codes today. Use Google, GitHub or your password, or try again tomorrow.");
+    // Refused sign-ups must not use up the codes that are kept for people with an account, so they are counted first.
     if (!(await getUser(body.email)) && !(await allow("code-new", Math.floor(limit * 0.6), 24 * 60))) throw new Problem(429, "We can't send more sign-up emails today. Try Google or GitHub, or come back tomorrow.");
+    if (!(await allow("code-all", Math.floor(limit * 0.85), 24 * 60))) throw new Problem(429, "We can't send more codes today. Use Google, GitHub or your password, or try again tomorrow.");
     const code = String(randomInt(100_000_000)).padStart(8, "0");
     await saveCode(body.email, keyedHash(`${body.email}:${code}`));
     const site = process.env.VERCEL_ENV === "production" ? SITE : new URL(request.url).origin;

@@ -40,8 +40,7 @@ const LOG = [
 const TABLES = "short_links places products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks dm_followups yt_rules yt_jobs slugs pay_links offers order_checks".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
-  "drop policy if exists published on products;",
-  "create policy published on products for select using (published);",
+  "drop policy if exists published on products;", // it once let anyone with the public Supabase key read whole rows, class links included
 ].join("\n");
 
 /** Safe to run again: it only creates what is missing. */
@@ -226,6 +225,7 @@ alter table passwords add column if not exists created_at timestamptz not null d
 alter table users add column if not exists phone text;
 alter table users add column if not exists profession text;
 alter table users add column if not exists detail text;
+alter table users add column if not exists sessions_from timestamptz;
 create unique index if not exists users_phone on users (phone);
 alter table orders add column if not exists account uuid;
 alter table orders add column if not exists coupon text;
