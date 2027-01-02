@@ -68,6 +68,7 @@ flowchart TD
 | It works for some comments only | The comment has to have your word in it. Your own comments are never answered |
 | DMs are slow, about 2 minutes | That is the normal look-up time. For seconds, set up **Auto DM**, **Speed** |
 | Only the first DM comes, and no follow-up | The person has to tap the button or write back first. Also check the follow-up times: over 24 hours Instagram refuses |
+| A video says "Request processing failed" or "too big for Instagram" | It is 4K or too heavy. Press **Use again**, then **Make it fit Instagram** under the video, and post it |
 | **Log in again** on an account | Accounts, connect it once more. It happens after a password change, or after 60 days for LinkedIn |
 | "We lost contact just as this was being posted" | Look at the account first. Only press **Try again** if the post isn't there, or it would be there twice |
 | YouTube connection ends every 7 days | In Google Cloud, **Audience**, press **Publish app** |

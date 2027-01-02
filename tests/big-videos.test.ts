@@ -13,8 +13,8 @@ globalThis.fetch = (async (input: string) => {
   return Response.json(body, { status });
 }) as unknown as typeof fetch;
 const { cutter, instagramMessages } = await import("../lib/social-api.ts");
-const { problemsFor, TOO_BIG } = await import("../lib/social-rules.ts");
-const { bitrateFor, sizeFor } = await import("../lib/shrink-video.ts");
+const { problemsFor, TOO_BIG, TOO_WIDE } = await import("../lib/social-rules.ts");
+const { bitrateFor, fitOf, HEAVY, indexFirst, LIGHT, roomFor, sizeFor } = await import("../lib/shrink-video.ts");
 
 test("parts go up in order, and only a part that failed is sent again", async () => {
   const { sendParts } = await import("../lib/upload.ts"), sent: string[] = [], percents: number[] = [];
@@ -92,4 +92,30 @@ test("the smaller copy fits", () => {
   for (const seconds of [3, 60, 300, 900]) assert.ok(((bitrateFor(most, seconds) + 320_000) * seconds) / 8 < most, String(seconds));
   assert.deepEqual(sizeFor(3840, 2160), { width: 1920, height: 1080 });
   assert.deepEqual(sizeFor(1080, 1920), { width: 1080, height: 1920 });
+});
+test("a 4K video is stopped for Instagram before posting, and only there", () => {
+  const draft = (width: number, height: number) => ({ title: "T", caption: "C", media: [{ type: "video/mp4", size: 180_000_000, width, height, seconds: 65 }] });
+  assert.deepEqual(problemsFor("instagram", draft(2160, 3840)), [TOO_WIDE]);
+  assert.deepEqual(problemsFor("instagram", draft(3840, 2160)), [TOO_WIDE]);
+  assert.deepEqual(problemsFor("instagram", draft(1080, 1920)), []);
+  assert.deepEqual(problemsFor("youtube", draft(2160, 3840)), []);
+});
+test("a video is only changed when Instagram needs it", () => {
+  const mb = 1024 * 1024, hd = { width: 1080, height: 1920 };
+  assert.equal(fitOf({ width: 2160, height: 3840, size: 180_832_985, seconds: 65, front: false }), "must");
+  assert.equal(fitOf({ ...hd, size: 30 * mb, seconds: 40 }), "fine");
+  assert.equal(fitOf({ ...hd, size: 30 * mb, seconds: 40, front: false }), "tidy");
+  assert.equal(fitOf({ ...hd, size: 120 * mb, seconds: 60 }), "better");
+  assert.equal(fitOf({ ...hd, size: 150 * mb, seconds: 600 }), "fine");
+  assert.equal(fitOf({ ...hd, size: 250 * mb, seconds: 600 }), "better");
+  assert.equal(fitOf({ ...hd, size: 40 * mb, seconds: 5 }), "must");
+  for (const seconds of [3, 65, 90, 300, 900]) assert.ok(((bitrateFor(roomFor(seconds), seconds) + 320_000) * seconds) / 8 < (roomFor(seconds) === LIGHT ? 50 * mb : HEAVY * 1.1), String(seconds));
+});
+test("it sees whether the index of a video comes first", async () => {
+  const box = (name: string, size: number) => { const b = new Uint8Array(size); new DataView(b.buffer).setUint32(0, size); b.set([...name].map((c) => c.charCodeAt(0)), 4); return b; };
+  const long = box("mdat", 32); new DataView(long.buffer).setUint32(0, 1);
+  assert.equal(await indexFirst(new Blob([box("ftyp", 32), box("moov", 50), box("mdat", 99)])), true);
+  assert.equal(await indexFirst(new Blob([box("ftyp", 32), box("free", 8), box("mdat", 99), box("moov", 50)])), false);
+  assert.equal(await indexFirst(new Blob([box("ftyp", 32), long])), false);
+  assert.equal(await indexFirst(new Blob(["no video"])), true);
 });

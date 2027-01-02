@@ -142,7 +142,7 @@ Read and answer your Gmail or other mail here. Connect it with an **app password
 
 ![Social posts](images/admin-social-posts.webp)
 
-Write once, tick the accounts, press **Upload** and pick pictures or a video from your computer or phone, up to 500 MB. It shows at once and you can play it. Write the caption while it uploads, then post now or at a time you pick. To use a file that is already on Google Drive, paste its link and press **Add**. The free storage holds 1 GB at a time. Videos are deleted from it two days after they are posted, or sooner when a new one needs the room. Instagram itself takes up to 300 MB, so bigger videos are made smaller first, in your browser. Keep the page open until that is done. Each account shows **posted**, or why it didn't work, with a button to try again.
+Write once, tick the accounts, press **Upload** and pick pictures or a video from your computer or phone, up to 500 MB. It shows at once and you can play it. Write the caption while it uploads, then post now or at a time you pick. To use a file that is already on Google Drive, paste its link and press **Add**. The free storage holds 1 GB at a time. Videos are deleted from it two days after they are posted, or sooner when a new one needs the room. Instagram takes no 4K and no more than 300 MB. With **Make videos fit Instagram** ticked, such a video is first made into a lighter 1080p copy, in your browser. Keep the page open until that is done. In a post you saved earlier, press **Make it fit Instagram** under the video. To send the full 4K to YouTube, take the tick away. Each account shows **posted**, or why it didn't work, with a button to try again.
 
 ### A post with several pages (carousel)
 

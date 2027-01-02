@@ -9,6 +9,9 @@ export const withLink = ({ caption, link }: { caption: string; link?: string }) 
 /** Instagram's own limit, the same for every app. */
 export const INSTAGRAM_MOST = 300 * 1024 * 1024;
 export const TOO_BIG = "Instagram takes videos up to 300 MB.";
+/** Also Instagram's own. A 4K video is wider than this, and then it only says "Request processing failed". */
+export const INSTAGRAM_WIDEST = 1920;
+export const TOO_WIDE = "This video is too big for Instagram, which takes up to 1920 pixels across (4K is more).";
 const isVideo = (m: { type: string }) => m.type.startsWith("video/");
 
 /** YouTube counts bytes, and a Hindi letter or an emoji takes three or four. */
@@ -25,6 +28,7 @@ export function problemsFor(platform: Platform, { title, caption, link, media, e
     if (media.some((m) => m.type.startsWith("image/") && m.type !== "image/jpeg")) out.push("Instagram only takes JPEG pictures.");
     if (media.some((m) => !isVideo(m) && m.width && m.height && (m.width / m.height < 0.795 || m.width / m.height > 1.92))) out.push("Instagram pictures have to be between 4:5 (tall) and 1.91:1 (wide). Press \"Arrange and trim\" to fix it.");
     if (videos.some((v) => v.size > INSTAGRAM_MOST)) out.push(TOO_BIG);
+    if (videos.some((v) => (v.width ?? 0) > INSTAGRAM_WIDEST)) out.push(TOO_WIDE);
     if (videos.some((v) => v.seconds && (v.seconds < 3 || v.seconds > 900))) out.push("Instagram reels have to be between 3 seconds and 15 minutes.");
     const together = extras?.together ?? [], tags = Object.values(extras?.pages ?? {}).map((p) => p.tags ?? []), odd = [...together, ...tags.flat()].find((n) => !HANDLE.test(n));
     if (odd) out.push(`"${odd.slice(0, 40)}" isn't an Instagram name. Use letters, numbers, dots and underscores.`);
