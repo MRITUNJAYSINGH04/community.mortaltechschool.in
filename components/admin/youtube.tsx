@@ -176,7 +176,7 @@ function Videos({ rows, onAgain }: { rows: YtVideo[]; onAgain: () => void }) {
 /* ---------- Uploading ---------- */
 
 const sendThumbnail = async (channel: string, video: string, picture: File): Promise<string> => {
-  const jpeg = await toJpeg(picture, false);
+  const jpeg = await toJpeg(picture, null);
   const reply = await fetch(`${API}/thumbnail?id=${channel}&video=${video}`, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: jpeg }).catch(() => null);
   return reply?.ok ? "" : ((await reply?.json().catch(() => null)) as { message?: string } | null)?.message ?? "The thumbnail couldn't be sent.";
 };

@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { answer, Problem, read, requireAdmin, uuid } from "@/lib/http";
 import { openAccounts, PLATFORMS, removePost, retryTarget, savePost } from "@/lib/social";
+import { LONGEST_ALT, MOST_PAGES, MOST_TAGS, MOST_TOGETHER } from "@/lib/carousel";
 import { problemsFor } from "@/lib/social-rules";
 import { getMedia } from "@/lib/storage";
 import { log } from "@/lib/store";
@@ -13,7 +14,8 @@ export const maxDuration = 300;
 const Body = z.object({
   id: uuid.nullable(), title: z.string().trim().max(100), caption: z.string().trim().max(5000), privacy: z.enum(["public", "unlisted", "private"]),
   link: z.string().trim().max(1000).refine((v) => !v || (v.startsWith("https://") && URL.canParse(v)), "The link has to start with https://."),
-  media: z.array(uuid).max(20), accounts: z.array(uuid).max(200), runAt: z.iso.datetime({ offset: true }).nullable(), draft: z.boolean(),
+  media: z.array(uuid).max(MOST_PAGES), accounts: z.array(uuid).max(200), runAt: z.iso.datetime({ offset: true }).nullable(), draft: z.boolean(),
+  extras: z.object({ pages: z.record(uuid, z.object({ alt: z.string().trim().max(LONGEST_ALT).optional(), tags: z.array(z.string().max(60)).max(MOST_TAGS).optional() })).optional(), together: z.array(z.string().max(60)).max(MOST_TOGETHER).optional() }).optional(),
 });
 
 export const POST = (request: Request) =>

@@ -1,6 +1,7 @@
 /* Talks to Instagram, Facebook, YouTube and LinkedIn, only through their official APIs. */
 import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
+import { tagged, type Extras } from "./carousel.ts";
 import { isBig, linkTo, openToSend, type Media } from "./storage.ts";
 import { withLink } from "./social-rules.ts";
 import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
@@ -139,7 +140,7 @@ export async function freshToken(a: OpenAccount): Promise<string> {
 
 /* ---------- Publishing ---------- */
 
-export type Work = { title: string; caption: string; link: string; privacy: string; media: Media[]; until?: number };
+export type Work = { title: string; caption: string; link: string; privacy: string; media: Media[]; extras?: Extras; until?: number };
 /** How long an upload may take. The server itself is stopped after five minutes. */
 const patience = (work: Work, most = 270_000) => AbortSignal.timeout(Math.max(20_000, Math.min(most, (work.until ?? Infinity) - Date.now())));
 export type Step = { children?: string[]; container?: string; asset?: string; sending?: boolean };
@@ -165,20 +166,29 @@ const instagram: Publish = async (a, token, work, step, save) => {
     await giveInstagram(id, token, m, patience(work));
     return id;
   };
+  // Words for people who can't see it, and the people on it. Instagram takes both for pictures only.
+  const about = (m: Media): Json => { const { alt, tags } = work.extras?.pages?.[m.id] ?? {}; return isVideo(m) ? {} : { ...(alt && { alt_text: alt }), ...(tags?.length && { user_tags: tagged(tags) }) }; };
+  const words: Json = { caption: work.caption, ...(work.extras?.together?.length && { collaborators: work.extras.together }) };
   if (!step.container) {
     if (work.media.length === 1) {
       const [m] = work.media as [Media];
-      return { wait: isVideo(m) ? 20 : 3, step: { container: await add(m, { caption: work.caption, ...(isVideo(m) && { media_type: "REELS", share_to_feed: true }) }) } };
+      return { wait: isVideo(m) ? 20 : 3, step: { container: await add(m, { ...words, ...about(m), ...(isVideo(m) && { media_type: "REELS", share_to_feed: true }) }) } };
     }
-    if (!step.children) {
-      const children: string[] = [];
-      for (const m of work.media) children.push(await add(m, { is_carousel_item: true, ...(isVideo(m) && { media_type: "VIDEO" }) }));
+    const children = step.children ?? [], started = Date.now();
+    if (children.length < work.media.length) {
+      // Each page is noted as soon as Instagram has it. Twenty pages can take longer than one go, and a break must not start them all again.
+      while (children.length < work.media.length) {
+        const m = work.media[children.length]!;
+        children.push(await add(m, { is_carousel_item: true, ...about(m), ...(isVideo(m) && { media_type: "VIDEO" }) }));
+        await save({ children });
+        if (children.length < work.media.length && Date.now() - started > 90_000) return { wait: 1, step: { children } };
+      }
       return { wait: work.media.some(isVideo) ? 20 : 3, step: { children } };
     }
-    for (const child of step.children) if ((await state(child)) !== "FINISHED") return { wait: 20, step };
-    return { wait: 3, step: { ...step, container: await make({ media_type: "CAROUSEL", children: step.children.join(","), caption: work.caption }) } };
+    if ((await Promise.all(children.map(state))).some((s) => s !== "FINISHED")) return { wait: work.media.some(isVideo) ? 20 : 6, step };
+    return { wait: 3, step: { ...step, container: await make({ media_type: "CAROUSEL", children: children.join(","), ...words }) } };
   }
-  if ((await state(step.container)) !== "FINISHED") return { wait: 20, step };
+  if ((await state(step.container)) !== "FINISHED") return { wait: work.media.some(isVideo) ? 20 : 6, step };
   await save({ ...step, sending: true });
   const { data } = await ask<{ id: string }>(`${me}/media_publish`, { token, json: { creation_id: step.container } });
   const link = await ask<{ permalink?: string }>(`${GRAPH}/${data.id}?fields=permalink`, { token }).then((r) => r.data.permalink, () => undefined);
@@ -314,7 +324,8 @@ const linkedin: Publish = async (a, token, work, step, save) => {
       await put(value.uploadUrl, await open(m), m.size, true);
       ids.push(value.image);
     }
-    content = ids.length === 1 ? { media: { id: ids[0] } } : { multiImage: { images: ids.map((id) => ({ id })) } };
+    const named = ids.map((id, i) => { const alt = work.extras?.pages?.[work.media[i]!.id]?.alt; return { id, ...(alt && { altText: alt }) }; });
+    content = named.length === 1 ? { media: named[0] } : { multiImage: { images: named } };
   }
   await save({ ...step, sending: true });
   const { headers: sent } = await ask(`${api}/posts`, {

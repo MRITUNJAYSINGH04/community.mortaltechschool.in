@@ -192,6 +192,7 @@ In `components/admin/`.
 | [appearance.tsx](../components/admin/appearance.tsx) | Admin: the editor for the site's words, colours, pictures and motion. |
 | [auto-dm.tsx](../components/admin/auto-dm.tsx) | Admin: the Auto DM page, with its figures, list, emails and history. dm-wizard.tsx makes or edits one. |
 | [bars.tsx](../components/admin/bars.tsx) | A short ranked list with a thin bar behind each number. |
+| [carousel-grid.tsx](../components/admin/carousel-grid.tsx) | Admin: the pop-up that shows a post page by page, as Instagram will. Drag pages into order, choose their shape, and pick the part of each picture that shows. |
 | [certificate-maker.tsx](../components/admin/certificate-maker.tsx) | Admin: makes a certificate by hand. |
 | [choices.tsx](../components/admin/choices.tsx) | One of a few big cards can be chosen. |
 | [communities.tsx](../components/admin/communities.tsx) | Admin: communities, channels and chat. |
@@ -311,6 +312,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [app-steps.ts](../lib/app-steps.ts) | The steps shown while connecting Instagram, YouTube, LinkedIn or Outlook for the first time. |
 | [apps.ts](../lib/apps.ts) | The developer apps behind the social connections. Secrets are sealed in the `settings` table. |
 | [auto-dm.ts](../lib/auto-dm.ts) | Instagram auto DMs: finds people who commented or wrote, decides what each should get, sends it, and then the follow-ups. lib/worker.ts runs it. |
+| [carousel.ts](../lib/carousel.ts) | A post with several pages (a carousel): the order, the shape of the pages, and which part of each picture shows. Used by the pop-up that arranges them, and checked in tests. |
 | [catalog.ts](../lib/catalog.ts) | What a course or product is: its types, names and small sums. Used on the server and in the browser. |
 | [certificate-files.tsx](../lib/certificate-files.tsx) | Finds certificates, and draws them as a PDF or a picture. |
 | [certificate-path.ts](../lib/certificate-path.ts) | Works out a certificate's address and number. |
@@ -379,7 +381,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [site-url.ts](../lib/site-url.ts) | The site's own address. |
 | [site.ts](../lib/site.ts) | Facts about the school: the instructor, contact details and the logo. |
 | [social-api.ts](../lib/social-api.ts) | Talks to Instagram, Facebook, YouTube and LinkedIn, only through their official APIs. |
-| [social-picture.ts](../lib/social-picture.ts) | Instagram only takes JPEG, up to 1440 wide. This turns any picture into one in the browser, and can trim it to a shape Instagram accepts. |
+| [social-picture.ts](../lib/social-picture.ts) | Instagram only takes JPEG, from 320 to 1440 wide. This turns any picture into one in the browser, and trims it to the shape it gets. |
 | [social-rules.ts](../lib/social-rules.ts) | What each platform accepts in a post. |
 | [social.ts](../lib/social.ts) | Connected accounts and posts. Keys are sealed, and never sent to a browser. |
 | [source.ts](../lib/source.ts) | Where a visitor came from: a tag we put on a shared link, or the site that sent them. Kept for this visit only, so a sale can be matched to it. |
@@ -407,6 +409,7 @@ In `tests/`.
 | [app-secret.test.ts](../tests/app-secret.test.ts) | The secret that signs logins. |
 | [auto-dm.test.ts](../tests/auto-dm.test.ts) | Auto DMs: comments on older posts, switching one off, and an account that has to be connected again. |
 | [big-videos.test.ts](../tests/big-videos.test.ts) | Reading Instagram messages when Instagram says it is too much, and the sums behind big videos. |
+| [carousel.test.ts](../tests/carousel.test.ts) | Posts with several pages: order, shape, trimming and the limits. |
 | [database-url.test.ts](../tests/database-url.test.ts) | The database address. |
 | [dm-text.test.ts](../tests/dm-text.test.ts) | Words that start an auto DM. |
 | [fake-sheet.mjs](../tests/fake-sheet.mjs) | Runs the real Apps Script against a pretend Google Sheet, so the script itself is tested and not a copy of it. |

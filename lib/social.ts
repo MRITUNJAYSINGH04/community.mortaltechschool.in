@@ -1,5 +1,6 @@
 /* Connected accounts and posts. Keys are sealed, and never sent to a browser. */
 import "server-only";
+import type { Extras } from "./carousel.ts";
 import { query, tx } from "./db.ts";
 import { Problem } from "./problem.ts";
 import { seal, unseal } from "./seal.ts";
@@ -45,29 +46,29 @@ export const removeAccount = async (id: string) => (await query<{ name: string }
 export type TargetStatus = "waiting" | "working" | "posted" | "failed";
 export type Target = { id: string; account: string; platform: Platform; name: string; status: TargetStatus; link: string | null; problem: string; postedAt: string | null };
 export type PostMedia = { id: string; name: string; type: string; size: number; width: number | null; height: number | null; seconds: number | null };
-export type Post = { id: string; title: string; caption: string; link: string; privacy: "public" | "unlisted" | "private"; status: "draft" | "queued"; run_at: Date | null; created_at: Date; media: (PostMedia & { gone: boolean })[]; targets: Target[] };
+export type Post = { id: string; title: string; caption: string; link: string; privacy: "public" | "unlisted" | "private"; status: "draft" | "queued"; extras: Extras; run_at: Date | null; created_at: Date; media: (PostMedia & { gone: boolean })[]; targets: Target[] };
 export const listPosts = () =>
   query<Post>(
-    `select p.id, p.title, p.caption, p.link, p.privacy, p.status, p.run_at, p.created_at,
+    `select p.id, p.title, p.caption, p.link, p.privacy, p.status, p.extras, p.run_at, p.created_at,
        coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'type', m.type, 'size', m.size, 'width', m.width, 'height', m.height, 'seconds', m.seconds, 'gone', m.gone) order by o.n) from jsonb_array_elements_text(p.media) with ordinality o(id, n) join media m on m.id = o.id::uuid), '[]') as media,
        coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'account', a.id, 'platform', a.platform, 'name', a.name, 'status', t.status, 'link', t.link, 'problem', t.problem, 'postedAt', t.posted_at) order by a.platform, a.name) from social_targets t join social_accounts a on a.id = t.account_id where t.post_id = p.id), '[]') as targets
      from social_posts p order by coalesce(p.run_at, p.created_at) desc limit 200`);
 
-export type PostInput = { id: string | null; title: string; caption: string; link: string; privacy: "public" | "unlisted" | "private"; media: string[]; accounts: string[]; runAt: string | null; draft: boolean };
+export type PostInput = { id: string | null; title: string; caption: string; link: string; privacy: "public" | "unlisted" | "private"; media: string[]; extras?: Extras; accounts: string[]; runAt: string | null; draft: boolean };
 /** Returns null if the post has already started going out, because changing it then would leave accounts with different versions. */
 export async function savePost(p: PostInput): Promise<string | null> {
   return tx(async (run) => {
     // Held until the post is saved, so the clean-up can't delete a file at the same moment.
     const files = [...new Set(p.media)];
     if (files.length && (await run("select id from media where id = any($1::uuid[]) and ready and not gone order by id for update", [files])).length < files.length) throw new Problem(409, "One of the files has been deleted from storage. Take it out and add it again.");
-    const values = [p.title, p.caption, p.link, p.privacy, JSON.stringify(p.media), p.draft ? "draft" : "queued", p.runAt];
+    const values = [p.title, p.caption, p.link, p.privacy, JSON.stringify(p.media), p.draft ? "draft" : "queued", p.runAt, JSON.stringify(p.extras ?? {})];
     let id = p.id;
     if (id) {
       if ((await run("select 1 from social_targets where post_id = $1 and (status in ('posted', 'working') or step <> '{}'::jsonb) for update", [id])).length) return null;
-      if (!(await run("update social_posts set title=$1, caption=$2, link=$3, privacy=$4, media=$5::jsonb, status=$6, run_at=$7::timestamptz where id = $8 returning id", [...values, id])).length) return null;
+      if (!(await run("update social_posts set title=$1, caption=$2, link=$3, privacy=$4, media=$5::jsonb, status=$6, run_at=$7::timestamptz, extras=$8::jsonb where id = $9 returning id", [...values, id])).length) return null;
       await run("delete from social_targets where post_id = $1", [id]);
     } else {
-      id = (await run<{ id: string }>("insert into social_posts (title, caption, link, privacy, media, status, run_at) values ($1,$2,$3,$4,$5::jsonb,$6,$7::timestamptz) returning id", values))[0]!.id;
+      id = (await run<{ id: string }>("insert into social_posts (title, caption, link, privacy, media, status, run_at, extras) values ($1,$2,$3,$4,$5::jsonb,$6,$7::timestamptz,$8::jsonb) returning id", values))[0]!.id;
     }
     // A few seconds apart, so many accounts don't all post in the same instant.
     await run(

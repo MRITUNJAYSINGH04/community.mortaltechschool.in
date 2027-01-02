@@ -258,6 +258,8 @@ Where a file for a post is kept (`lib/storage.ts`):
 
 A video over 50 MB is sent to each platform in a stream, so it never has to fit in memory. The server first makes one copy on its own disk, so Supabase hands the video out once and not once for each account: the free plan allows 5 GB of that a month. Instagram takes up to 300 MB, so `lib/shrink-video.ts` first makes bigger ones smaller, in the browser.
 
+**Posts with several pages.** `components/admin/carousel-grid.tsx` is the pop-up where the pages are put in order, and `lib/carousel.ts` holds the limits and the trimming sums. Trimming happens in the browser (`lib/social-picture.ts`): the grid only shows less of each picture, and when it closes, the pictures that changed are made and uploaded again. Tags, descriptions and partners are in `social_posts.extras`, by file. Instagram gets each page on its own first. Each one is noted in `social_targets.step`, so a break in the middle carries on with the next page.
+
 Connecting an account always happens on the platform's own login page. The site never asks for a social media password. The keys it gets back are encrypted in `social_accounts`.
 
 ## 11. The log and the Google Sheet

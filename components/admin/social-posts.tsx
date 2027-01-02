@@ -4,12 +4,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { byName, differs, handles, MOST_TOGETHER, moved as shift, PLAIN, ratioOf, shapeOf, type Cut, type Extras, type Frame, type Shape } from "@/lib/carousel";
 import type { Account, Platform, Post } from "@/lib/social";
 import { INSTAGRAM_MOST, problemsFor, TOO_BIG } from "@/lib/social-rules";
 import { shrinkVideo } from "@/lib/shrink-video";
-import { toJpeg } from "@/lib/social-picture";
+import { lightCopy, toJpeg } from "@/lib/social-picture";
 import { addFromDrive, forgetFile, measure, uploadFile } from "@/lib/upload";
 import { send } from "@/lib/send";
+import { CarouselGrid } from "./carousel-grid";
 import { Note } from "./note";
 import { Face, PlatformIcon } from "./platform";
 import { PostMediaTile, type PostFile } from "./post-media";
@@ -17,9 +19,15 @@ import { useAct } from "./use-act";
 
 type Mine = Pick<Account, "id" | "platform" | "name" | "handle" | "avatar" | "problem">;
 type Row = Omit<Post, "run_at" | "created_at"> & { run_at: string | null; created_at: string };
-type Draft = { id: string | null; title: string; caption: string; link: string; privacy: Post["privacy"]; media: PostFile[]; accounts: string[]; at: string };
+type Draft = { id: string | null; title: string; caption: string; link: string; privacy: Post["privacy"]; media: PostFile[]; accounts: string[]; at: string; together: string };
 const NAMES: Record<Platform, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", linkedin: "LinkedIn" };
-const EMPTY: Draft = { id: null, title: "", caption: "", link: "", privacy: "public", media: [], accounts: [], at: "" };
+const EMPTY: Draft = { id: null, title: "", caption: "", link: "", privacy: "public", media: [], accounts: [], at: "", together: "" };
+const keyOf = (m: PostFile) => m.local ?? m.id, isPicture = (m: PostFile) => m.type.startsWith("image/");
+/** What is sent along with the files: words for people who can't see them, and names. */
+const extrasOf = (d: Draft): Extras => {
+  const pages = Object.fromEntries(d.media.filter((m) => isPicture(m) && (m.alt?.trim() || m.tags?.trim())).map((m) => [m.id, { ...(m.alt?.trim() && { alt: m.alt.trim() }), ...(m.tags?.trim() && { tags: handles(m.tags) }) }]));
+  return { ...(Object.keys(pages).length && { pages }), ...(d.together.trim() && { together: handles(d.together) }) };
+};
 const local = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 const show = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -27,57 +35,96 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
   const router = useRouter(), { act, busy, note, setNote } = useAct();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [looking, setLooking] = useState(false);
-  const given = useRef(new Map<string, File>()), going = useRef(new Map<string, AbortController>()), queue = useRef(Promise.resolve());
-  const [fit, setFit] = useState(true), [small, setSmall] = useState(true), [drive, setDrive] = useState("");
+  const given = useRef(new Map<string, File>()), seen = useRef(new Map<string, Promise<unknown>>()), sizes = useRef(new Map<string, { width: number; height: number }>()), grid = useRef<HTMLDialogElement>(null), going = useRef(new Map<string, AbortController>()), queue = useRef(Promise.resolve());
+  const [shape, setShape] = useState<Shape>("page1"), [small, setSmall] = useState(true), [drive, setDrive] = useState("");
   const moved = draft.media.find((m) => m.state && m.state !== "Waiting") ?? draft.media.find((m) => m.state), uploading = Boolean(moved), unready = draft.media.some((m) => m.state || m.failed);
   useEffect(() => { if (!uploading) return; const warn = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", warn); return () => removeEventListener("beforeunload", warn); }, [uploading]);
   const top = useRef<HTMLFormElement>(null);
   const set = (part: Partial<Draft>) => setDraft((d) => ({ ...d, ...part }));
   const platforms = (Object.keys(NAMES) as Platform[]).filter((p) => accounts.some((a) => a.platform === p));
   const chosen = accounts.filter((a) => draft.accounts.includes(a.id)), to = platforms.filter((p) => chosen.some((a) => a.platform === p));
-  const problems = to.flatMap((p) => problemsFor(p, draft));
+  const problems = to.flatMap((p) => problemsFor(p, { ...draft, extras: extrasOf(draft) }));
+  // What an upload looks at when its turn comes, which can be long after it was added.
+  const now = useRef({ media: draft.media, shape });
+  useEffect(() => { now.current = { media: draft.media, shape }; }, [draft.media, shape]);
   const moving = posts.some((p) => p.status === "queued" && p.targets.some((t) => t.status === "working" || (t.status === "waiting" && (!p.run_at || new Date(p.run_at) <= new Date()))));
   useEffect(() => { if (!moving) return; const timer = setInterval(() => router.refresh(), 6000); return () => clearInterval(timer); }, [moving, router]);
 
-  const change = (id: string, part: Partial<PostFile>) => setDraft((d) => ({ ...d, media: d.media.map((m) => (m.id === id ? { ...m, ...part } : m)) }));
+  const change = (key: string, part: Partial<PostFile>) => setDraft((d) => ({ ...d, media: d.media.map((m) => (keyOf(m) === key ? { ...m, ...part } : m)) }));
+  const sizeOf = (m: PostFile | undefined) => m && (m.natural ?? { width: m.width, height: m.height });
+  const cutFor = (m: PostFile, { media, shape }: { media: PostFile[]; shape: Shape }): Cut => ({ ratio: shapeOf(shape, sizeOf(media[0])), frame: m.frame ?? PLAIN });
+  /** Reads how big the file is, and makes a light picture of it to show. */
+  const look = (key: string, file: File) => file.type.startsWith("image/")
+    ? lightCopy(file).then(({ look: source, width, height }) => { if (width && height) sizes.current.set(key, { width, height }); change(key, { source, preview: source, ...(width && height && { width, height, natural: { width, height } }) }); })
+    : measure(file).then((size) => { if (size.width && size.height) sizes.current.set(key, { width: size.width, height: size.height }); change(key, size); });
   /** Shows the files at once. They upload one after another while the rest of the post is written. */
   function add(event: ChangeEvent<HTMLInputElement>) {
     const files = [...(event.target.files ?? [])].map((file) => ({ id: `new-${crypto.randomUUID()}`, file }));
     event.target.value = "";
     setNote(null);
-    setDraft((d) => ({ ...d, media: [...d.media, ...files.map(({ id, file }): PostFile => ({ id, local: id, name: file.name, type: file.type, size: shrinks(file) ? INSTAGRAM_MOST : file.size, width: null, height: null, seconds: null, preview: URL.createObjectURL(file), state: "Waiting" }))] }));
-    for (const { id, file } of files) { given.current.set(id, file); start(id); }
+    setDraft((d) => ({ ...d, media: [...d.media, ...files.map(({ id, file }): PostFile => ({ id, local: id, name: file.name, type: file.type, size: shrinks(file) ? INSTAGRAM_MOST : file.size, width: null, height: null, seconds: null, preview: file.type.startsWith("image/") ? undefined : URL.createObjectURL(file), state: "Waiting" }))] }));
+    let before: Promise<unknown> = Promise.resolve(); // one at a time: twenty photos opened at once can be too much for a phone
+    for (const { id, file } of files) { given.current.set(id, file); before = before.then(() => look(id, file)).catch(() => {}); seen.current.set(id, before); start(id); }
+    if (files.length && draft.media.length + files.length > 1 && !grid.current?.open) grid.current?.showModal();
   }
   const shrinks = (file: File) => small && file.type.startsWith("video/") && file.size > INSTAGRAM_MOST;
-  function start(id: string) {
-    const file = given.current.get(id)!, control = new AbortController(), lighter = shrinks(file);
-    going.current.set(id, control);
-    change(id, { state: "Waiting", percent: 0, failed: undefined });
+  /** A picture from a saved post is fetched back, so it can be trimmed again. */
+  const again = async (m: PostFile) => {
+    const reply = m.preview ? await fetch(m.preview, { cache: "no-store" }).catch(() => null) : null;
+    if (!reply?.ok) return null;
+    const file = new File([await reply.blob()], m.name, { type: m.type });
+    given.current.set(keyOf(m), file);
+    await look(keyOf(m), file);
+    return file;
+  };
+  function start(key: string) {
+    const control = new AbortController(), go = (part: Partial<PostFile>) => { if (!control.signal.aborted) change(key, part); };
+    going.current.get(key)?.abort();
+    going.current.set(key, control);
+    change(key, { local: key, state: "Waiting", percent: 0, failed: undefined });
     queue.current = queue.current.then(async () => {
-      if (control.signal.aborted) return;
-      change(id, await measure(file));
-      const failed = (message: string) => { if (!control.signal.aborted) change(id, { failed: message, state: undefined }); };
+      await seen.current.get(key);
+      const first = now.current.media[0];
+      if (first) await seen.current.get(keyOf(first));
+      const mine = now.current.media.find((m) => keyOf(m) === key);
+      if (control.signal.aborted || !mine) return;
+      const failed = (message: string) => go({ failed: message, state: undefined });
+      const file = given.current.get(key) ?? (await again(mine)), old = mine.id.startsWith("new-") ? null : mine.id;
+      if (!file) return failed("This picture couldn't be opened again. Take it out and add it once more.");
       let ready = file;
-      if (file.type.startsWith("image/")) { ready = await toJpeg(file, fit); change(id, { preview: URL.createObjectURL(ready) }); }
-      else if (lighter) {
-        const made = await shrinkVideo(file, INSTAGRAM_MOST, (percent) => change(id, { state: "Making it fit Instagram", percent }), control.signal);
+      if (isPicture(mine)) {
+        // Taken from what was just read, because the page itself may be a moment behind.
+        const cut = cutFor(mine, { shape: now.current.shape, media: now.current.media.map((m) => ({ ...m, natural: sizes.current.get(keyOf(m)) ?? m.natural })) });
+        ready = await toJpeg(file, cut.ratio, cut.frame); go({ preview: URL.createObjectURL(ready), cut });
+      } else if (shrinks(file)) {
+        const made = await shrinkVideo(file, INSTAGRAM_MOST, (percent) => go({ state: "Making it fit Instagram", percent }), control.signal);
         if (!made.ok) return failed(`${made.message} Or untick "Make bigger videos fit Instagram" and try again.`);
         ready = made.file;
       }
-      change(id, { state: "Uploading", percent: 0 });
-      const reply = await uploadFile(ready, "social", (percent) => change(id, percent < 100 ? { percent } : { state: "Nearly done", percent }), control.signal);
+      go({ state: "Uploading", percent: 0 });
+      const reply = await uploadFile(ready, "social", (percent) => go(percent < 100 ? { percent } : { state: "Nearly done", percent }), control.signal);
       if (!reply.ok) return failed(reply.message);
       if (control.signal.aborted) return void forgetFile(reply.file.id);
-      given.current.delete(id);
-      change(id, { ...reply.file, state: undefined, percent: undefined });
-    }).catch((error: Error) => { console.error(error); change(id, { failed: "Something went wrong. Try again.", state: undefined }); });
+      if (!isPicture(mine)) given.current.delete(key); // pictures are kept, in case they are trimmed another way
+      go({ ...reply.file, state: undefined, percent: undefined });
+      if (old) void forgetFile(old);
+    }).catch((error: Error) => { console.error(error); go({ failed: "Something went wrong. Try again.", state: undefined }); });
   }
   function remove(m: PostFile) {
-    going.current.get(m.id)?.abort();
-    given.current.delete(m.id);
-    if (m.preview?.startsWith("blob:")) URL.revokeObjectURL(m.preview);
-    setDraft((d) => ({ ...d, media: d.media.filter((x) => x.id !== m.id) }));
+    const key = keyOf(m);
+    going.current.get(key)?.abort();
+    given.current.delete(key); seen.current.delete(key); sizes.current.delete(key);
+    for (const address of [m.preview, m.source]) if (address?.startsWith("blob:")) URL.revokeObjectURL(address);
+    setDraft((d) => ({ ...d, media: d.media.filter((x) => keyOf(x) !== key) }));
     if (!m.id.startsWith("new-")) void forgetFile(m.id);
+  }
+  const reorder = (from: string, to: string | number) => setDraft((d) => { const at = (key: string) => d.media.findIndex((m) => keyOf(m) === key); return { ...d, media: shift(d.media, at(from), typeof to === "number" ? to : at(to)) }; });
+  /** When the pop-up closes, every picture whose shape or place changed is made and sent again. */
+  function arranged() {
+    for (const m of draft.media) {
+      if (!isPicture(m) || m.failed || m.state === "Waiting") continue;
+      if (differs(m.cut ?? { ratio: ratioOf(m), frame: PLAIN }, cutFor(m, { media: draft.media, shape }), ratioOf(sizeOf(m)))) start(keyOf(m));
+    }
   }
   async function addDrive() {
     if (!drive.trim() || looking) return;
@@ -86,15 +133,16 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
     setLooking(false);
     if (!reply.ok) return setNote({ text: reply.message, bad: true });
     setDraft((d) => ({ ...d, media: [...d.media, { ...reply.file, preview: reply.look }] })); setDrive("");
+    if (draft.media.length) grid.current?.showModal();
   }
   async function save(asDraft: boolean) {
-    const reply = await act("/api/admin/social/posts", { id: draft.id, title: draft.title, caption: draft.caption, link: draft.link, privacy: draft.privacy, media: draft.media.map((m) => m.id), accounts: draft.accounts, runAt: draft.at ? new Date(draft.at).toISOString() : null, draft: asDraft }, "POST",
+    const reply = await act("/api/admin/social/posts", { id: draft.id, title: draft.title, caption: draft.caption, link: draft.link, privacy: draft.privacy, media: draft.media.map((m) => m.id), accounts: draft.accounts, extras: extrasOf(draft), runAt: draft.at ? new Date(draft.at).toISOString() : null, draft: asDraft }, "POST",
       asDraft ? "Draft saved." : draft.at ? `Scheduled for ${show(new Date(draft.at).toISOString())}.` : "Posting now. You can leave this page.");
-    if (reply.ok) { draft.media.forEach((m) => m.preview?.startsWith("blob:") && URL.revokeObjectURL(m.preview)); setDraft(EMPTY); }
+    if (reply.ok) { for (const m of draft.media) for (const address of [m.preview, m.source]) if (address?.startsWith("blob:")) URL.revokeObjectURL(address); given.current.clear(); seen.current.clear(); sizes.current.clear(); setDraft(EMPTY); setShape("page1"); }
   }
   const submit = (event: FormEvent) => { event.preventDefault(); void save(false); };
-  const edit = (p: Row, copy = false) => { for (const m of p.media.filter((x) => !x.gone)) void send<{ look: string }>(`/api/admin/uploads?id=${m.id}`, undefined, "GET").then((reply) => { if (reply.ok) change(m.id, { preview: reply.data.look }); });
-    setDraft({ id: copy ? null : p.id, title: p.title, caption: p.caption, link: p.link, privacy: p.privacy, media: p.media.filter((m) => !m.gone), accounts: p.targets.map((t) => t.account), at: !copy && p.run_at ? local(p.run_at) : "" }); top.current?.scrollIntoView(); };
+  const edit = (p: Row, copy = false) => { setShape("page1"); for (const m of p.media.filter((x) => !x.gone)) void send<{ look: string }>(`/api/admin/uploads?id=${m.id}`, undefined, "GET").then((reply) => { if (reply.ok) change(m.id, { preview: reply.data.look }); });
+    setDraft({ id: copy ? null : p.id, title: p.title, caption: p.caption, link: p.link, privacy: p.privacy, media: p.media.filter((m) => !m.gone).map((m) => { const { alt, tags } = p.extras.pages?.[m.id] ?? {}; return { ...m, alt, tags: tags?.join(", ") }; }), together: p.extras.together?.join(", ") ?? "", accounts: p.targets.map((t) => t.account), at: !copy && p.run_at ? local(p.run_at) : "" }); top.current?.scrollIntoView(); };
   const tick = (ids: string[], on: boolean) => set({ accounts: on ? [...new Set([...draft.accounts, ...ids])] : draft.accounts.filter((id) => !ids.includes(id)) });
   const able = accounts.filter((a) => !a.problem).map((a) => a.id);
 
@@ -108,11 +156,11 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
         <div className="grid min-w-0 gap-5">
           <div>
             <span className="label">Pictures or video</span>
-            {draft.media.length > 0 && <ul className={`mb-4 grid items-start gap-3 ${draft.media.length === 1 ? "max-w-sm" : "sm:grid-cols-2 xl:grid-cols-3"}`}>{draft.media.map((m) => <PostMediaTile key={m.local ?? m.id} file={m} onRemove={() => remove(m)} onRetry={() => start(m.id)} />)}</ul>}
+            {draft.media.length > 0 && <ul className={`mb-4 grid items-start gap-3 ${draft.media.length === 1 ? "max-w-sm" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4"}`}>{draft.media.map((m, i) => <PostMediaTile key={keyOf(m)} file={m} page={draft.media.length > 1 ? i + 1 : undefined} onRemove={() => remove(m)} onRetry={() => start(keyOf(m))} />)}</ul>}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><label className="btn focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">{draft.media.length ? "Add more" : "Upload"}<input type="file" multiple accept="image/*,video/mp4,video/quicktime" className="sr-only" onChange={add} /></label>
-              <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={fit} onChange={(e) => setFit(e.target.checked)} />Trim pictures to fit Instagram</label>
+              {draft.media.some((m) => draft.media.length > 1 || isPicture(m)) && <button type="button" className="btn btn-main" onClick={() => grid.current?.showModal()}>Arrange and trim</button>}
               <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={small} onChange={(e) => setSmall(e.target.checked)} />Make bigger videos fit Instagram (300 MB)</label></div>
-            <p className="mt-2 text-sm text-muted">{uploading ? "Keep this page open until the upload is done. You can write the caption meanwhile." : "From your computer or phone. MP4 or MOV, up to 500 MB."}</p>
+            <p className="mt-2 text-sm text-muted">{uploading ? "Keep this page open until the upload is done. You can write the caption meanwhile." : "From your computer or phone. Choose up to 20 at once for a post with pages. Videos: MP4 or MOV, up to 500 MB."}</p>
             <div className="mt-4"><label className="label" htmlFor="from-drive">Or paste a Google Drive link</label>
               <div className="flex flex-wrap gap-2"><input id="from-drive" type="url" maxLength={1000} placeholder="https://drive.google.com/file/d/…" className="field min-w-0 flex-1 basis-56" value={drive} onChange={(e) => setDrive(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addDrive(); } }} /><button type="button" className="btn" disabled={!drive.trim() || looking} onClick={addDrive}>{looking ? "Looking…" : "Add"}</button></div>
               <span className="mt-1 block text-sm text-low">In Google Drive press Share, and choose Anyone with the link. Keep the file there until the post is out.</span></div>
@@ -120,6 +168,7 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
           <label><span className="label">Caption</span><textarea rows={7} maxLength={5000} className="field" value={draft.caption} onChange={(e) => set({ caption: e.target.value })} /><span className="mt-1 block text-right font-mono text-xs text-low">{draft.caption.length}</span></label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label><span className="label">Link (optional)</span><input type="url" maxLength={1000} placeholder="https://" className="field" value={draft.link} onChange={(e) => set({ link: e.target.value })} /><span className="mt-1 block text-sm text-low">Added to Facebook, LinkedIn and YouTube. Instagram captions can&apos;t hold links.</span></label>
+            {to.includes("instagram") && draft.media.length > 0 && <label><span className="label">Share the post with (optional)</span><input maxLength={200} placeholder="@name, @name" autoCapitalize="none" spellCheck={false} className="field" value={draft.together} onChange={(e) => set({ together: e.target.value })} /><span className="mt-1 block text-sm text-low">Up to {MOST_TOGETHER} Instagram names. They get an invitation, and it shows on their profile too when they accept.</span></label>}
             {(to.includes("youtube") || draft.title) && <label><span className="label">YouTube title</span><input maxLength={100} className="field" value={draft.title} onChange={(e) => set({ title: e.target.value })} /></label>}
             {to.includes("youtube") && <label><span className="label">Who can watch on YouTube</span><select className="field" value={draft.privacy} onChange={(e) => set({ privacy: e.target.value as Draft["privacy"] })}><option value="public">Everyone</option><option value="unlisted">People with the link</option><option value="private">Only me</option></select></label>}
           </div>
@@ -142,6 +191,8 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
           <Note note={note} />
         </div>
       </form>
+      <CarouselGrid ref={grid} media={draft.media} keyOf={keyOf} shape={shape} ratio={shapeOf(shape, sizeOf(draft.media[0]))} onShape={setShape} onMove={reorder} onSort={() => setDraft((d) => ({ ...d, media: byName(d.media) }))}
+        onChange={(key: string, part: { frame?: Frame; alt?: string; tags?: string }) => change(key, part)} onRemove={remove} onAdd={add} onClose={arranged} />
       {list("Coming up", coming)}
       {list("Drafts", drafts)}
       {list("Posted", done)}

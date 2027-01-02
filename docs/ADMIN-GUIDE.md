@@ -144,6 +144,19 @@ Read and answer your Gmail or other mail here. Connect it with an **app password
 
 Write once, tick the accounts, press **Upload** and pick pictures or a video from your computer or phone, up to 500 MB. It shows at once and you can play it. Write the caption while it uploads, then post now or at a time you pick. To use a file that is already on Google Drive, paste its link and press **Add**. The free storage holds 1 GB at a time. Videos are deleted from it two days after they are posted, or sooner when a new one needs the room. Instagram itself takes up to 300 MB, so bigger videos are made smaller first, in your browser. Keep the page open until that is done. Each account shows **posted**, or why it didn't work, with a button to try again.
 
+### A post with several pages (carousel)
+
+![Arranging the pages of a post](images/admin-carousel.webp)
+
+Choose 2 to 20 pictures or videos at once, and a grid opens that shows how the post will go out: page 1, page 2, page 3. To open it again, press **Arrange and trim**.
+
+- **Order:** drag a page by its dots, or use the arrows. **Sort by file name** puts `slide 2` before `slide 10`
+- **Shape:** tall, square, wide, or the same as page 1. Instagram gives every page the same shape, so choose it here instead of letting Instagram cut
+- **Press a picture** to choose the part that shows, zoom in, or show the whole picture with a colour around it. You can also tag people and describe the picture for people who can't see it
+- **Share the post with:** up to 3 Instagram names, under the caption. They get an invitation from Instagram
+
+Facebook and LinkedIn get the same pictures in the same order, but they don't take a mix of pictures and video. If a name is private or spelled wrong, Instagram can refuse the whole post. Then the post says so under **Posted**: fix the name with **Use again**.
+
 ## Auto DM
 
 ![Auto DM](images/admin-auto-dm.webp)
