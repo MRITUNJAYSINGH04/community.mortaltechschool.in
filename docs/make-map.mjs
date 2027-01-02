@@ -33,6 +33,7 @@ const TABLES = {
     coupons: "Discount codes",
     offers: "A price made for one person",
     pay_links: "Payment links",
+    order_checks: "When the clock last asked Razorpay about an order that looks unpaid",
   },
   "Groups": {
     communities: "Communities",

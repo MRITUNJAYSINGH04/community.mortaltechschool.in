@@ -146,6 +146,7 @@ Later: save a row with a time, take it in `runDue` in `lib/worker.ts`, and add i
 | File | What it makes sure of |
 | --- | --- |
 | `tests/store.test.ts` | Orders, access, refunds and certificates on a real practice database |
+| `tests/settle.test.ts` | A real payment always opens its course, and a made-up one never does |
 | `tests/pricing.test.ts` | Every country sees the right price |
 | `tests/session.test.ts` | Logins and signatures can't be faked |
 | `tests/follow-ups.test.ts`, `tests/dm-text.test.ts` | Auto DMs |

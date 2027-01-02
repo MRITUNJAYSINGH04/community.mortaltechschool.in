@@ -95,7 +95,7 @@ The order of the rules:
 
 ## 5. Buying
 
-**In simple words.** The buyer presses **Enrol**, pays in Razorpay's window, and the course opens in the same moment. The site never sees the card. Two different messages can tell us about a payment: the buyer's browser, and Razorpay itself. So it works even if the buyer closes the tab right after paying.
+**In simple words.** The buyer presses **Enrol**, pays in Razorpay's window, and the course opens in the same moment. The site never sees the card. Three things can tell us about a payment: the buyer's browser, a message from Razorpay, and the minute clock, which asks Razorpay about orders that look unpaid. So it works even if the buyer closes the tab right after paying, and even if Razorpay's message never arrives.
 
 ```mermaid
 sequenceDiagram
@@ -119,6 +119,7 @@ sequenceDiagram
   S-->>U: Receipt by email
   R->>S: webhook: the same news again
   S->>S: Already done, so nothing twice
+  Note over S,R: No news after 2 minutes? The clock asks Razorpay itself
 ```
 
 Someone without an account makes one in the same window first:
@@ -127,14 +128,23 @@ Someone without an account makes one in the same window first:
 
 A refund made in Razorpay comes back the same way and closes the course.
 
+**Razorpay's own answer decides, not the signature.** A Razorpay account can have several secrets for one key. Each of them can make orders, but a payment is signed with only one. If the site holds another one, every real payment looks forged. That happened on 2 January 2027: the money arrived and the course stayed shut. So now:
+
+- The site reads each payment from Razorpay and opens the course if it is **captured**, for the right order, the right amount and the right currency. Money that is only **authorized** is collected first
+- A signature that doesn't match is written in Vercel's logs and never keeps a buyer out. It only means that someone who isn't signed in has to sign in first
+- The browser asks five times over about twenty seconds. A payment that still isn't confirmed is kept in that browser and finishes by itself on the next visit
+- The clock asks about an unpaid order after 2 minutes, then 3, 10 and 30 minutes, 2 hours, 12 hours and a day later, and then stops
+
 **In the code.**
 
 | Step | File |
 | --- | --- |
 | The button, questions, coupon and window | `components/checkout.tsx`, `lib/razorpay-window.ts` |
+| Keep asking, and remember an unconfirmed payment | `lib/confirm-payment.ts` |
 | Make the order | `app/api/payments/razorpay/create-order/route.ts` |
 | Check the payment | `app/api/payments/razorpay/verify/route.ts`, `lib/settle.ts` |
 | The backup message | `app/api/payments/razorpay/webhook/route.ts` |
+| The clock's look at unpaid orders | `findPaid` in `lib/settle.ts`, started by `lib/worker.ts` |
 | Open the course | `fulfil` in `lib/store.ts`. It only works once for each order |
 | Receipt and log | `lib/receipt.ts` |
 

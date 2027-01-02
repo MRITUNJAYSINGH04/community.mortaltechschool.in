@@ -47,8 +47,10 @@ flowchart TD
 | What you see | What to do |
 | --- | --- |
 | **Notify me** shows in place of **Enrol** | The product has no lesson or file yet, or the Razorpay keys are missing |
-| Someone paid but has no access | Find the payment in Razorpay. Is it **Captured**? Then **Learners**, **Give someone access**. Then check the webhook, in the next line |
-| This happens often | Razorpay, **Webhooks**: the address must be `https://www.mortaltechschool.in/api/payments/razorpay/webhook`, and its secret the same as `RAZORPAY_WEBHOOK_SECRET` in Vercel. Razorpay shows each call and the answer |
+| Someone paid but has no access | Wait a few minutes: the site asks Razorpay by itself. They can also open **My learning** and add the payment ID from their receipt. Still shut? Find the payment in Razorpay. Is it **Captured**? Then **Learners**, **Give someone access** |
+| "We could not confirm this payment" | The same. If it happens to everyone, the Razorpay keys in Vercel have stopped working. Make a new secret in Razorpay, put it in Vercel as `RAZORPAY_KEY_SECRET`, and redeploy |
+| Vercel's logs say a signature didn't match | Buyers still get their course. Razorpay has more than one secret for your key, and Vercel holds one that payments aren't signed with |
+| Razorpay says the webhook fails | Razorpay, **Webhooks**: the address must be `https://www.mortaltechschool.in/api/payments/razorpay/webhook`, and its secret the same as `RAZORPAY_WEBHOOK_SECRET` in Vercel. Razorpay shows each call and the answer |
 | "The price was updated" | The price or exchange rate changed while the page was open. The buyer presses pay again |
 | Payment in dollars is refused | Ask Razorpay to turn on **International Payments**. Until then the site offers rupees |
 | A refund didn't close the course | The webhook needs the event `refund.processed`. Part refunds don't close a course, on purpose |

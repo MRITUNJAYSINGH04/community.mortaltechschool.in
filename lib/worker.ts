@@ -3,6 +3,7 @@ import "server-only";
 import { findPeople, sendFollowUps, sendMessages, tidyDms } from "./auto-dm.ts";
 import { query } from "./db.ts";
 import { keyedHash } from "./session.ts";
+import { findPaid, UNSURE } from "./settle.ts";
 import { sheetReady, syncSheet } from "./sheet.ts";
 import { SITE } from "./site-url.ts";
 import { freshToken, publish, readFollowers, SocialError, type Step } from "./social-api.ts";
@@ -53,6 +54,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** Posts what is due and answers people. Safe to start many times at once. It keeps going for a few minutes while something is nearly ready. */
 export async function runDue(seconds = 240) {
   const end = Date.now() + seconds * 1000;
+  await findPaid().catch((error: Error) => console.error("Unpaid orders couldn't be checked:", error.message));
   try {
     await Promise.all([findPeople(), findComments()]);
     for (;;) {
@@ -94,6 +96,20 @@ export async function daily() {
 export const clockKey = () => keyedHash("clock");
 const JOB = "mts-clock", DAILY = "mts-daily";
 
+const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const wake = (route: string) => `select net.http_post(url := ${text(SITE + route)}, headers := jsonb_build_object('Authorization', ${text(`Bearer ${clockKey()}`)}, 'Content-Type', 'application/json'), body := '{}'::jsonb)`;
+/** What the database runs every minute. It only calls the site when something is waiting. */
+const clockJob = () => `${wake("/api/cron/clock")}
+  where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
+     or exists (select 1 ${UNSURE})
+     or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
+     or exists (select 1 from public.dm_followups where status = 'waiting' and due_at <= now())
+     or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
+     or exists (select 1 from public.yt_jobs where status = 'waiting' and next_at <= now())
+     or (exists (select 1 from public.sheet_queue where queued_at < now() - interval '40 seconds') and exists (select 1 from public.settings where key = 'google_sheet')
+         and (extract(minute from now())::int % 10 = 0 or not exists (select 1 from public.admin_state where key = 'sheet' and value <> '')))
+     or (extract(minute from now())::int % 2 = 0 and (exists (select 1 from public.dm_rules where active) or exists (select 1 from public.yt_rules where active)))`;
+
 /**
  * Vercel's free plan only runs a job once a day, so Supabase wakes the site instead. It looks every minute, and only calls when something is due.
  * Returns false where that isn't possible, such as on your own computer.
@@ -102,19 +118,8 @@ export async function startClock(): Promise<boolean> {
   try {
     await query("create extension if not exists pg_cron");
     await query("create extension if not exists pg_net");
-    const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
-    const call = (route: string) => `select net.http_post(url := ${text(SITE + route)}, headers := jsonb_build_object('Authorization', ${text(`Bearer ${clockKey()}`)}, 'Content-Type', 'application/json'), body := '{}'::jsonb)`;
-    const job = `${call("/api/cron/clock")}
-      where exists (select 1 from public.social_targets t join public.social_posts p on p.id = t.post_id where p.status = 'queued' and t.status in ('waiting', 'working') and t.next_at <= now())
-         or exists (select 1 from public.dm_jobs where status = 'waiting' and next_at <= now())
-         or exists (select 1 from public.dm_followups where status = 'waiting' and due_at <= now())
-         or exists (select 1 from public.dm_jobs where status = 'asked' and sent_at > now() - interval '20 minutes')
-         or exists (select 1 from public.yt_jobs where status = 'waiting' and next_at <= now())
-         or (exists (select 1 from public.sheet_queue where queued_at < now() - interval '40 seconds') and exists (select 1 from public.settings where key = 'google_sheet')
-             and (extract(minute from now())::int % 10 = 0 or not exists (select 1 from public.admin_state where key = 'sheet' and value <> '')))
-         or (extract(minute from now())::int % 2 = 0 and (exists (select 1 from public.dm_rules where active) or exists (select 1 from public.yt_rules where active)))`;
-    await query("select cron.schedule($1, '* * * * *', $2)", [JOB, job]);
-    await query("select cron.schedule($1, '30 20 * * *', $2)", [DAILY, call("/api/cron/clock?daily=1")]); // 2 at night in India
+    await query("select cron.schedule($1, '* * * * *', $2)", [JOB, clockJob()]);
+    await query("select cron.schedule($1, '30 20 * * *', $2)", [DAILY, wake("/api/cron/clock?daily=1")]); // 2 at night in India
     return true;
   } catch (error) {
     console.error("The clock couldn't be started:", (error as Error).message);
@@ -127,4 +132,10 @@ export async function clockRuns(): Promise<boolean> {
     if (!(await query("select 1 where to_regclass('cron.job') is not null")).length) return false;
     return (await query("select 1 from cron.job where jobname in ($1, $2) and active", [JOB, DAILY])).length === 2;
   } catch { return false; }
+}
+/** A new version of the site can look for more things. This gives a running clock its new list, and never starts one that is off. */
+export async function freshClock() {
+  if (!(await clockRuns())) return;
+  const [now] = await query<{ command: string }>("select command from cron.job where jobname = $1", [JOB]);
+  if (now && now.command !== clockJob()) await startClock();
 }

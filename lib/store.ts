@@ -249,10 +249,10 @@ export async function hasProduct(viewer: Viewer, productId: string): Promise<{ t
 }
 
 /** `slug` and `kind` are null for a payment made through a payment link. */
-export type PaidOrder = { account: string | null; id: string; email: string; title: string; slug: string | null; kind: string | null; extra: Extra; amount: number; currency: string; status: string };
+export type PaidOrder = { account: string | null; id: string; email: string; title: string; slug: string | null; kind: string | null; extra: Extra; amount: number; currency: string; status: string; paymentId: string | null };
 
 export const getOrder = async (id: string) =>
-  (await query<PaidOrder>("select o.id, o.email, o.title, o.amount, o.currency, o.status, o.account, p.slug, p.kind, coalesce(p.extra, (select jsonb_build_object('thanks', l.thanks) from pay_links l where l.id = o.link_id), '{}') as extra from orders o left join products p on p.id = o.product_id where o.id = $1", [id]))[0];
+  (await query<PaidOrder>("select o.id, o.email, o.title, o.amount, o.currency, o.status, o.account, o.payment_id as \"paymentId\", p.slug, p.kind, coalesce(p.extra, (select jsonb_build_object('thanks', l.thanks) from pay_links l where l.id = o.link_id), '{}') as extra from orders o left join products p on p.id = o.product_id where o.id = $1", [id]))[0];
 
 /** When access bought today ends, or null if it doesn't. */
 const UNTIL = (product: string) => `(select now() + make_interval(days => (x.page ->> 'days')::int) from products x where x.id = ${product}::uuid)`;

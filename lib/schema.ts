@@ -37,7 +37,7 @@ const LOG = [
  * Supabase puts every table behind a public web address, so each one is locked unless a policy opens it.
  * Only published products are open. Everything else stays shut even to signed-in students, who get their own data from this site and never from Supabase.
  */
-const TABLES = "short_links places products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks dm_followups yt_rules yt_jobs slugs pay_links offers".split(" ");
+const TABLES = "short_links places products modules lessons resources bundle_items orders enrolments progress notes certificates login_codes rate_limits leads community_members admin_log images users events sheet_queue passwords admin_state visits study_days site_versions admins settings coupons traffic visitors reviews media mailboxes communities channels chat_messages telegram_chats social_accounts social_posts social_targets social_stats dm_rules dm_jobs dm_heard dm_clicks dm_followups yt_rules yt_jobs slugs pay_links offers order_checks".split(" ");
 const POLICIES = [
   ...TABLES.map((t) => `alter table ${t} enable row level security;`),
   "drop policy if exists published on products;",
@@ -303,6 +303,7 @@ create table if not exists offers (id uuid primary key default gen_random_uuid()
 create table if not exists short_links (code text primary key, url text not null, title text not null default '', clicks int not null default 0, last_click timestamptz, created_at timestamptz not null default now());
 create table if not exists places (day date not null, country text not null default '', region text not null default '', city text not null, views int not null default 0, primary key (day, country, region, city));
 alter table events add column if not exists ok boolean not null default true;
+create table if not exists order_checks (order_id text primary key references orders on delete cascade, looks int not null default 0, next_at timestamptz not null default now());
 ${QUEUE}
 ${LOG}
 ${POLICIES}
