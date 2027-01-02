@@ -1,7 +1,7 @@
 /* Talks to Instagram, Facebook, YouTube and LinkedIn, only through their official APIs. */
 import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
-import { inDrive, linkTo, openMedia, type Media } from "./storage.ts";
+import { isBig, linkTo, openToSend, type Media } from "./storage.ts";
 import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
 
 /**
@@ -158,7 +158,7 @@ const instagram: Publish = async (a, token, work, step, save) => {
   };
   const add = async (m: Media, more: Json) => {
     if (!isVideo(m)) return make({ image_url: await linkTo(m, HOURS), ...more });
-    if (!inDrive(m)) return make({ video_url: await linkTo(m, HOURS), ...more });
+    if (!isBig(m)) return make({ video_url: await linkTo(m, HOURS), ...more });
     const id = await make({ upload_type: "resumable", ...more });
     await giveInstagram(id, token, m);
     return id;
@@ -186,7 +186,7 @@ const instagram: Publish = async (a, token, work, step, save) => {
 const facebook: Publish = async (a, token, work, step, save) => {
   const page = `${GRAPH}/${a.external_id}`, out = (id: string) => ({ id, link: `https://www.facebook.com/${id}` });
   const video = work.media.find(isVideo);
-  if (video && inDrive(video)) {
+  if (video && isBig(video)) {
     const { session, id } = await giveFacebook(a.external_id, token, video);
     await save({ sending: true });
     await ask(`https://graph-video.facebook.com/${META}/${a.external_id}/videos`, { token, json: { upload_phase: "finish", upload_session_id: session, description: withLink(work), ...(work.title && { title: work.title }) } });
@@ -209,9 +209,9 @@ const facebook: Publish = async (a, token, work, step, save) => {
 
 /** Streams the file from where it is kept, so a big video never has to fit in memory. */
 async function open(m: Media): Promise<ReadableStream<Uint8Array>> {
-  const found = await openMedia(m).catch(() => null);
+  const found = await openToSend(m).catch(() => null);
   if (!found) throw new SocialError("The file couldn't be read. If it is a Google Drive link, check that anyone with the link can open it.", true);
-  return found.body;
+  return found;
 }
 /** Takes a file apart in order, as many bytes at a time as asked for. Only one piece is in memory at a time. */
 export function cutter(body: ReadableStream<Uint8Array>) {
@@ -237,7 +237,7 @@ export function cutter(body: ReadableStream<Uint8Array>) {
   };
 }
 
-/** Sends a video that is kept on Google Drive straight to Instagram. Meta won't fetch it from our own address, and this also works for the biggest ones. */
+/** Sends a big video straight to Instagram. Meta won't fetch it from our own address, and this also works for the biggest ones. */
 async function giveInstagram(container: string, token: string, m: Media) {
   const reply = await fetch(`https://rupload.facebook.com/ig-api-upload/${META}/${container}`, {
     method: "POST", headers: { Authorization: `OAuth ${token}`, offset: "0", file_size: String(m.size), "Content-Length": String(m.size), "Content-Type": "application/octet-stream" },

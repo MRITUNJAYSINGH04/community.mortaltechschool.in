@@ -8,7 +8,7 @@ import { sheetReady, syncSheet } from "./sheet.ts";
 import { SITE } from "./site-url.ts";
 import { freshToken, publish, readFollowers, SocialError, type Step } from "./social-api.ts";
 import { openAccounts, saveFollowers, setProblem } from "./social.ts";
-import { removeMedia, type Media } from "./storage.ts";
+import { removeMedia, unneeded, type Media } from "./storage.ts";
 import { findComments, sendReplies, tidyReplies } from "./youtube.ts";
 
 type Due = { id: string; account_id: string; step: Step; tries: number; title: string; caption: string; link: string; privacy: string; media: Media[] };
@@ -82,9 +82,7 @@ export async function daily() {
   }
   await tidyDms().catch((error: Error) => console.error("The auto DMs couldn't be tidied:", error.message));
   await tidyReplies();
-  const old = await query<Media>(
-    `select m.* from media m where m.purpose = 'social' and (m.ready or m.path like 'drive:%') and not m.gone and m.path not like 'link:%' and m.created_at < now() - interval '2 days'
-       and not exists (select 1 from social_posts p where p.media ? m.id::text and (p.status = 'draft' or exists (select 1 from social_targets t where t.post_id = p.id and (t.status <> 'posted' or t.posted_at > now() - interval '2 days')))) limit 50`);
+  const old = await unneeded(2);
   for (const m of old) await removeMedia(m).catch((error: Error) => console.error("A file couldn't be deleted:", error.message));
   if (await clockRuns()) await startClock(); // so a new version of the site also gets its new clock
   await query("delete from visitors where day < (now() at time zone 'Asia/Kolkata')::date - 400");
