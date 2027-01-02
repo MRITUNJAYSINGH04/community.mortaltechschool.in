@@ -11,7 +11,7 @@ import { fileSize } from "@/lib/upload";
 export type PostFile = PostMedia & { local?: string; preview?: string; state?: string; percent?: number; failed?: string; source?: string; natural?: { width: number; height: number }; frame?: Frame; cut?: Cut; alt?: string; tags?: string };
 const long = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-export function PostMediaTile({ file: m, page, onRemove, onRetry }: { file: PostFile; page?: number; onRemove: () => void; onRetry: () => void }) {
+export function PostMediaTile({ file: m, page, onFit, onRemove, onRetry }: { file: PostFile; page?: number; onFit?: () => void; onRemove: () => void; onRetry: () => void }) {
   const [blind, setBlind] = useState(""), video = m.type.startsWith("video/"), hidden = !m.preview || blind === m.preview;
   return (
     <li className="relative min-w-0 overflow-hidden rounded-md border border-line bg-canvas">
@@ -25,6 +25,7 @@ export function PostMediaTile({ file: m, page, onRemove, onRetry }: { file: Post
         {m.failed ? <p role="alert" className="text-warn">{m.failed}</p> : m.state ? (
           <div><p className="text-muted">{m.state}{m.percent !== undefined && `: ${m.percent}%`}</p><div role="progressbar" aria-label={m.name} aria-valuenow={m.percent ?? 0} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full bg-signal transition-[width]" style={{ width: `${m.percent ?? 0}%` }} /></div></div>
         ) : <p className="text-low"><span className="text-ok">Ready</span>, {fileSize(m.size)}{m.seconds ? `, ${long(m.seconds)}` : ""}</p>}
+        {onFit && <button type="button" className="btn btn-small btn-main justify-self-start" onClick={onFit}>Make it fit Instagram</button>}
         <p className="flex gap-4">{m.failed && <button type="button" className="link" onClick={onRetry}>Try again</button>}<button type="button" className="link text-muted" onClick={onRemove}>Remove<span className="sr-only"> {m.name}</span></button></p>
       </div>
     </li>

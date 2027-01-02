@@ -3,7 +3,7 @@ import "server-only";
 import { appKeys, type AppKeys } from "./apps.ts";
 import { tagged, type Extras } from "./carousel.ts";
 import { isBig, linkTo, openToSend, type Media } from "./storage.ts";
-import { withLink } from "./social-rules.ts";
+import { INSTAGRAM_WIDEST, TOO_WIDE, withLink } from "./social-rules.ts";
 import { saveToken, type NewAccount, type OpenAccount } from "./social.ts";
 
 /**
@@ -162,13 +162,19 @@ const instagram: Publish = async (a, token, work, step, save) => {
   const add = async (m: Media, more: Json) => {
     if (!isVideo(m)) return make({ image_url: await linkTo(m, HOURS), ...more });
     if (!isBig(m)) return make({ video_url: await linkTo(m, HOURS), ...more });
-    const id = await make({ upload_type: "resumable", ...more });
-    await giveInstagram(id, token, m, patience(work));
-    return id;
+    for (let again = true; ; again = false) {
+      const id = await make({ upload_type: "resumable", ...more });
+      try { await giveInstagram(id, token, m, patience(work)); return id; } catch (error) {
+        // Meta's advice for this one: start a new upload. Once is enough, because the file is the same.
+        if (!again || !/processing failed/i.test((error as Error).message)) throw error;
+      }
+    }
   };
   // Words for people who can't see it, and the people on it. Instagram takes both for pictures only.
   const about = (m: Media): Json => { const { alt, tags } = work.extras?.pages?.[m.id] ?? {}; return isVideo(m) ? {} : { ...(alt && { alt_text: alt }), ...(tags?.length && { user_tags: tagged(tags) }) }; };
   const words: Json = { caption: work.caption, ...(work.extras?.together?.length && { collaborators: work.extras.together }) };
+  // It would take the whole file and then only say that something failed.
+  if (!step.container && work.media.some((m) => isVideo(m) && (m.width ?? 0) > INSTAGRAM_WIDEST)) throw new SocialError(`${TOO_WIDE} Press "Use again" and then "Make it fit Instagram".`);
   if (!step.container) {
     if (work.media.length === 1) {
       const [m] = work.media as [Media];

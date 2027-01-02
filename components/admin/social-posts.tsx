@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { byName, differs, handles, MOST_TOGETHER, moved as shift, PLAIN, ratioOf, shapeOf, type Cut, type Extras, type Frame, type Shape } from "@/lib/carousel";
 import type { Account, Platform, Post } from "@/lib/social";
-import { INSTAGRAM_MOST, problemsFor, TOO_BIG } from "@/lib/social-rules";
-import { shrinkVideo } from "@/lib/shrink-video";
+import { INSTAGRAM_MOST, problemsFor, TOO_BIG, TOO_WIDE } from "@/lib/social-rules";
+import { fitOf, indexFirst, readVideo, shrinkVideo } from "@/lib/shrink-video";
 import { lightCopy, toJpeg } from "@/lib/social-picture";
 import { addFromDrive, forgetFile, measure, uploadFile } from "@/lib/upload";
 import { send } from "@/lib/send";
@@ -43,7 +43,7 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
   const set = (part: Partial<Draft>) => setDraft((d) => ({ ...d, ...part }));
   const platforms = (Object.keys(NAMES) as Platform[]).filter((p) => accounts.some((a) => a.platform === p));
   const chosen = accounts.filter((a) => draft.accounts.includes(a.id)), to = platforms.filter((p) => chosen.some((a) => a.platform === p));
-  const problems = to.flatMap((p) => problemsFor(p, { ...draft, extras: extrasOf(draft) }));
+  const problems = to.flatMap((p) => problemsFor(p, { ...draft, media: draft.media.map((m) => (small && m.state && !isPicture(m) ? { ...m, width: null, size: Math.min(m.size, INSTAGRAM_MOST) } : m)), extras: extrasOf(draft) })); // a video that is still being made smaller is fine
   // What an upload looks at when its turn comes, which can be long after it was added.
   const now = useRef({ media: draft.media, shape });
   useEffect(() => { now.current = { media: draft.media, shape }; }, [draft.media, shape]);
@@ -62,13 +62,12 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
     const files = [...(event.target.files ?? [])].map((file) => ({ id: `new-${crypto.randomUUID()}`, file }));
     event.target.value = "";
     setNote(null);
-    setDraft((d) => ({ ...d, media: [...d.media, ...files.map(({ id, file }): PostFile => ({ id, local: id, name: file.name, type: file.type, size: shrinks(file) ? INSTAGRAM_MOST : file.size, width: null, height: null, seconds: null, preview: file.type.startsWith("image/") ? undefined : URL.createObjectURL(file), state: "Waiting" }))] }));
+    setDraft((d) => ({ ...d, media: [...d.media, ...files.map(({ id, file }): PostFile => ({ id, local: id, name: file.name, type: file.type, size: file.size, width: null, height: null, seconds: null, preview: file.type.startsWith("image/") ? undefined : URL.createObjectURL(file), state: "Waiting" }))] }));
     let before: Promise<unknown> = Promise.resolve(); // one at a time: twenty photos opened at once can be too much for a phone
     for (const { id, file } of files) { given.current.set(id, file); before = before.then(() => look(id, file)).catch(() => {}); seen.current.set(id, before); start(id); }
     if (files.length && draft.media.length + files.length > 1 && !grid.current?.open) grid.current?.showModal();
   }
-  const shrinks = (file: File) => small && file.type.startsWith("video/") && file.size > INSTAGRAM_MOST;
-  /** A picture from a saved post is fetched back, so it can be trimmed again. */
+  /** A file from a saved post is fetched back, so it can be trimmed or made smaller. */
   const again = async (m: PostFile) => {
     const reply = m.preview ? await fetch(m.preview, { cache: "no-store" }).catch(() => null) : null;
     if (!reply?.ok) return null;
@@ -77,7 +76,8 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
     await look(keyOf(m), file);
     return file;
   };
-  function start(key: string) {
+  /** With `fit`, a video is made to fit Instagram even without the tick. */
+  function start(key: string, fit = small) {
     const control = new AbortController(), go = (part: Partial<PostFile>) => { if (!control.signal.aborted) change(key, part); };
     going.current.get(key)?.abort();
     going.current.set(key, control);
@@ -90,16 +90,21 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
       if (control.signal.aborted || !mine) return;
       const failed = (message: string) => go({ failed: message, state: undefined });
       const file = given.current.get(key) ?? (await again(mine)), old = mine.id.startsWith("new-") ? null : mine.id;
-      if (!file) return failed("This picture couldn't be opened again. Take it out and add it once more.");
+      if (!file) return failed("This file couldn't be opened again. Take it out and add it once more.");
       let ready = file;
       if (isPicture(mine)) {
         // Taken from what was just read, because the page itself may be a moment behind.
         const cut = cutFor(mine, { shape: now.current.shape, media: now.current.media.map((m) => ({ ...m, natural: sizes.current.get(keyOf(m)) ?? m.natural })) });
         ready = await toJpeg(file, cut.ratio, cut.frame); go({ preview: URL.createObjectURL(ready), cut });
-      } else if (shrinks(file)) {
-        const made = await shrinkVideo(file, INSTAGRAM_MOST, (percent) => go({ state: "Making it fit Instagram", percent }), control.signal);
-        if (!made.ok) return failed(`${made.message} Or untick "Make bigger videos fit Instagram" and try again.`);
-        ready = made.file;
+      } else if (fit) {
+        const needs = fitOf({ ...((await readVideo(file)) ?? mine), size: file.size, front: await indexFirst(file) });
+        if (needs !== "fine") {
+          const made = await shrinkVideo(file, needs === "tidy", (percent) => go({ state: needs === "tidy" ? "Getting it ready" : "Making it fit Instagram", percent }), control.signal);
+          if (control.signal.aborted) return;
+          // Without "must", the file as it is has a good chance too.
+          if (!made.ok && needs === "must") return failed(`${made.message} Or untick "Make videos fit Instagram" and try again.`);
+          if (made.ok) { ready = made.file; go({ preview: URL.createObjectURL(ready) }); if (mine.preview?.startsWith("blob:")) URL.revokeObjectURL(mine.preview); } // what is shown is what will be posted
+        }
       }
       go({ state: "Uploading", percent: 0 });
       const reply = await uploadFile(ready, "social", (percent) => go(percent < 100 ? { percent } : { state: "Nearly done", percent }), control.signal);
@@ -156,11 +161,11 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
         <div className="grid min-w-0 gap-5">
           <div>
             <span className="label">Pictures or video</span>
-            {draft.media.length > 0 && <ul className={`mb-4 grid items-start gap-3 ${draft.media.length === 1 ? "max-w-sm" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4"}`}>{draft.media.map((m, i) => <PostMediaTile key={keyOf(m)} file={m} page={draft.media.length > 1 ? i + 1 : undefined} onRemove={() => remove(m)} onRetry={() => start(keyOf(m))} />)}</ul>}
+            {draft.media.length > 0 && <ul className={`mb-4 grid items-start gap-3 ${draft.media.length === 1 ? "max-w-sm" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4"}`}>{draft.media.map((m, i) => <PostMediaTile key={keyOf(m)} file={m} page={draft.media.length > 1 ? i + 1 : undefined} onRemove={() => remove(m)} onRetry={() => start(keyOf(m))} onFit={!isPicture(m) && !m.state && !m.failed && fitOf(m) === "must" ? () => start(keyOf(m), true) : undefined} />)}</ul>}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><label className="btn focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">{draft.media.length ? "Add more" : "Upload"}<input type="file" multiple accept="image/*,video/mp4,video/quicktime" className="sr-only" onChange={add} /></label>
               {draft.media.some((m) => draft.media.length > 1 || isPicture(m)) && <button type="button" className="btn btn-main" onClick={() => grid.current?.showModal()}>Arrange and trim</button>}
-              <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={small} onChange={(e) => setSmall(e.target.checked)} />Make bigger videos fit Instagram (300 MB)</label></div>
-            <p className="mt-2 text-sm text-muted">{uploading ? "Keep this page open until the upload is done. You can write the caption meanwhile." : "From your computer or phone. Choose up to 20 at once for a post with pages. Videos: MP4 or MOV, up to 500 MB."}</p>
+              <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" className="size-4 accent-signal" checked={small} onChange={(e) => setSmall(e.target.checked)} />Make videos fit Instagram (1080p)</label></div>
+            <p className="mt-2 text-sm text-muted">{uploading ? "Keep this page open until the upload is done. You can write the caption meanwhile." : "From your computer or phone. Choose up to 20 at once for a post with pages. Videos: MP4 or MOV, up to 500 MB. To send 4K to YouTube, take the tick away."}</p>
             <div className="mt-4"><label className="label" htmlFor="from-drive">Or paste a Google Drive link</label>
               <div className="flex flex-wrap gap-2"><input id="from-drive" type="url" maxLength={1000} placeholder="https://drive.google.com/file/d/…" className="field min-w-0 flex-1 basis-56" value={drive} onChange={(e) => setDrive(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addDrive(); } }} /><button type="button" className="btn" disabled={!drive.trim() || looking} onClick={addDrive}>{looking ? "Looking…" : "Add"}</button></div>
               <span className="mt-1 block text-sm text-low">In Google Drive press Share, and choose Anyone with the link. Keep the file there until the post is out.</span></div>
@@ -186,7 +191,7 @@ export function SocialPosts({ accounts, posts }: { accounts: Mine[]; posts: Row[
             )}
           </fieldset>
           <label><span className="label">When</span><input type="datetime-local" className="field" value={draft.at} onChange={(e) => set({ at: e.target.value })} /><span className="mt-1 block text-sm text-low">Leave it empty to post now. This is your own local time.</span></label>
-          {problems.length > 0 && <ul className="grid gap-1.5 border-l-2 border-warn pl-3 text-sm">{problems.map((p) => <li key={p}>{p}{p === TOO_BIG && " Upload the file here with \"Make bigger videos fit Instagram\" ticked, or untick Instagram."}</li>)}</ul>}
+          {problems.length > 0 && <ul className="grid gap-1.5 border-l-2 border-warn pl-3 text-sm">{problems.map((p) => <li key={p}>{p}{(p === TOO_BIG || p === TOO_WIDE) && " Press \"Make it fit Instagram\" under the video, or untick Instagram."}</li>)}</ul>}
           <div className="flex flex-wrap gap-3"><button className="btn btn-main" disabled={busy || unready || !chosen.length || problems.length > 0}>{moved ? `Uploading${moved.percent ? ` ${moved.percent}%` : ""}…` : <>{draft.at ? "Schedule" : "Post now"}{chosen.length > 1 && ` to ${chosen.length}`}</>}</button><button type="button" className="btn" disabled={busy || unready} onClick={() => save(true)}>Save draft</button>{draft.id && <button type="button" className="btn" onClick={() => setDraft(EMPTY)}>Stop editing</button>}</div>
           <Note note={note} />
         </div>

@@ -373,7 +373,7 @@ In `lib/`. Files that start with `import "server-only"` can never reach a browse
 | [sheet-names.ts](../lib/sheet-names.ts) | Writes countries, fields and contacts in plain words for the Sheet. |
 | [sheet.ts](../lib/sheet.ts) | Keeps the Google Sheet the same as the database, through the script in integrations/google-sheet. Database triggers put the ID of every changed row in sheet_queue. |
 | [short-links.ts](../lib/short-links.ts) | Short links. |
-| [shrink-video.ts](../lib/shrink-video.ts) | Makes a smaller copy of a video in the browser, for Instagram's 300 MB. Nothing is sent anywhere while it works. |
+| [shrink-video.ts](../lib/shrink-video.ts) | Makes a copy of a video in the browser that meets Instagram's rules: at most 1080p, not too heavy, and with its index at the front. Nothing is sent anywhere while it works. |
 | [signed-in.ts](../lib/signed-in.ts) | The last step after signing in with Google or GitHub. |
 | [site-content.ts](../lib/site-content.ts) | Everything that can be changed under Appearance, with what it says until someone changes it. |
 | [site-input.ts](../lib/site-input.ts) | Checks what Appearance sends before it is saved. |
